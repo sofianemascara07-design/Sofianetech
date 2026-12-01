@@ -7,14 +7,34 @@
 <title>Cockpit Coolray : traducteur chinois</title>
 <link rel="manifest" href="manifest.json">
 <style>
-.top-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:.85rem}.back-link{color:var(--acc);text-decoration:none;font-weight:700}.back-link:hover{text-decoration:underline}
-:root{--bg:#0e1116;--panel:#171c24;--line:#2a3240;--tx:#e8ecf1;--mut:#8b97a8;--acc:#f2a33a;--red:#e5484d;--org:#f2a33a;--grn:#46c37b;color-scheme:dark}
+:root{--bg:#0e1116;--panel:#171c24;--line:#2a3240;--tx:#e8ecf1;--mut:#8b97a8;--acc:#f2a33a;--cya:#38bdf8;--red:#e5484d;--org:#f2a33a;--grn:#46c37b;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--tx);font-family:Arial,"Noto Sans","Noto Sans SC","Noto Sans Arabic",sans-serif;line-height:1.4}
 body{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 .wrap{max-width:860px;margin:0 auto;padding:16px}
+.top-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:.85rem}
+.back-link{color:var(--acc);text-decoration:none;font-weight:700}
+.back-link:hover{text-decoration:underline}
 h1{font-size:1.25rem;margin:4px 0 2px}
 .sub{color:var(--mut);font-size:.9rem;margin:0 0 14px}
+.cam-box{background:var(--panel);border:2px dashed #2e435c;border-radius:14px;padding:14px;margin-bottom:14px}
+.cam-box.drag{border-color:var(--acc);background:#1f1c14}
+.cam-title{font-size:.95rem;font-weight:700;color:var(--cya);margin:0 0 4px}
+.cam-sub{color:var(--mut);font-size:.82rem;margin:0 0 10px}
+.cam-actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn-cam{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:#202734;color:var(--tx);font:inherit;font-size:.88rem;font-weight:700;cursor:pointer}
+.btn-cam.pri{background:var(--acc);border-color:var(--acc);color:#1a1205}
+.btn-cam.live{background:#122a38;border-color:#266387;color:#7dd3fc}
+.live-wrap{margin-top:10px;background:#000;border:1px solid #266387;border-radius:12px;padding:10px}
+.live-wrap video{width:100%;max-height:300px;object-fit:cover;border-radius:8px;display:block}
+.live-bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;justify-content:flex-end}
+.photo-res{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.thumb-row{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.thumb{width:120px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.status-msg{font-size:.86rem;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#121720;margin-bottom:8px;flex:1;min-width:200px}
+.status-msg.err{border-color:var(--red);color:#fca5a5;background:#261216}
+.status-msg.ok{border-color:var(--grn);color:#bbf7d0;background:#102218}
+.status-msg.warn-lvl{border-color:var(--org);color:#fde68a;background:#241c0d}
 .bar{position:sticky;top:0;background:var(--bg);padding:8px 0 10px;z-index:2}
 input[type=search]{width:100%;font:inherit;font-size:1.1rem;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--tx)}
 input[type=search]:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -24,27 +44,55 @@ button{font:inherit;min-height:44px;padding:8px 16px;border-radius:22px;border:1
 button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a1205;font-weight:700}
 .count{color:var(--mut);font-size:.85rem;margin:10px 2px}
 .card{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 10px}
-.card.Rouge{border-left-color:var(--red)}.card.Orange{border-left-color:var(--org)}.card.Vert{border-left-color:var(--grn)}
+.card.Rouge{border-left-color:var(--red)}.card.Orange{border-left-color:var(--org)}.card.Vert{border-left-color:var(--grn)}.card.Info{border-left-color:var(--cya)}
 .zh{font-size:1.5rem;font-weight:700}
 .py{color:var(--mut);font-size:.95rem;margin-top:2px}
 .main{font-size:1.2rem;margin-top:10px}
 .main[dir=rtl]{text-align:right;font-size:1.35rem}
 .oth{color:var(--mut);font-size:.9rem;margin-top:6px}
-.oth span[dir=rtl]{unicode-bidi:isolate}
-.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:.8rem;color:var(--mut)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:.8rem;color:var(--mut);align-items:center}
 .tag{border:1px solid var(--line);border-radius:6px;padding:2px 8px}
 .tag.chk{border-color:var(--org);color:var(--org)}
+.mini-btn{min-height:32px;padding:4px 10px;border-radius:8px;font-size:.78rem;background:#202734;color:var(--cya);border:1px solid #2e435c}
 .warn{border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--mut);font-size:.85rem;margin-top:18px}
 .empty{padding:28px 8px;color:var(--mut);text-align:center}
 </style>
 </head>
 <body>
 <div class="wrap">
-<div class="top-nav"><a class="back-link" href="/">&larr; Retour AutoPro Hub</a><span style="color:var(--mut)">PWA Hors-Ligne v2 · 58 entrées</span></div>
+<div class="top-nav">
+  <a class="back-link" href="/">&larr; Retour AutoPro Hub</a>
+  <span style="color:var(--mut)">PWA Hors-Ligne v3 · Caméra + 58 entrées</span>
+</div>
 <h1>Cockpit Coolray : traducteur chinois</h1>
-<p class="sub">Tape en français, en anglais, en arabe, en pinyin, ou colle le texte chinois.</p>
+<p class="sub">Prenez une photo du compteur/écran chinois ou tapez en français, anglais, arabe, pinyin ou chinois.</p>
+
+<section class="cam-box" id="camBox" aria-label="Caméra et transfert photo">
+  <div class="cam-title">📷 Caméra &amp; Transfert Photo Cockpit Chinois</div>
+  <p class="cam-sub">Filmez directement l'écran ou un voyant depuis votre smartphone, ou déposez une photo.</p>
+  <div class="cam-actions">
+    <label class="btn-cam pri">
+      <span>📷 Appareil Photo</span>
+      <input id="camFile" type="file" accept="image/*" capture="environment" hidden>
+    </label>
+    <button type="button" id="btnLiveCam" class="btn-cam live">🎥 Caméra Live</button>
+    <label class="btn-cam">
+      <span>🖼️ Transférer Photo</span>
+      <input id="pickFile" type="file" accept="image/*" hidden>
+    </label>
+  </div>
+  <div id="liveWrap" class="live-wrap" hidden>
+    <video id="camVideo" autoplay playsinline muted></video>
+    <div class="live-bar">
+      <button type="button" id="btnSnap" class="btn-cam pri">Capturer &amp; Traduire</button>
+      <button type="button" id="btnStopCam" class="btn-cam">Fermer</button>
+    </div>
+  </div>
+  <div id="photoOut"></div>
+</section>
+
 <div class="bar">
-<input id="q" type="search" placeholder="Ex : huile, airbag, 安全气囊, ceinture" autocomplete="off" aria-label="Rechercher">
+<input id="q" type="search" placeholder="Ex : huile, airbag, 安全气囊, 360, ventilation" autocomplete="off" aria-label="Rechercher">
 <div class="chips" id="types" role="group" aria-label="Type"></div>
 <div class="chips" id="langs" role="group" aria-label="Langue"></div>
 </div>
@@ -53,13 +101,23 @@ button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1
 <p class="warn">Aide à la lecture uniquement. Pour un voyant rouge, arrête-toi en lieu sûr et consulte le manuel ou un garage. Les entrées marquées « À vérifier » ne sont pas encore confirmées.</p>
 </div>
 <script>
-const DATA=[{"type": "voyant", "categorie": "Rouge", "chinois": "机油压力过低", "pinyin": "jīyóu yālì guò dī", "francais": "Pression d’huile basse", "english": "Low oil pressure", "arabe": "ضغط زيت المحرك منخفض", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Rouge", "chinois": "冷却液温度过高", "pinyin": "lěngquèyè wēndù guò gāo", "francais": "Surchauffe moteur", "english": "Coolant temperature too high", "arabe": "درجة حرارة سائل التبريد مرتفعة", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Rouge", "chinois": "制动系统故障", "pinyin": "zhìdòng xìtǒng gùzhàng", "francais": "Défaut du système de freinage", "english": "Brake system fault", "arabe": "عطل في نظام الفرامل", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Rouge", "chinois": "蓄电池 / 充电系统故障", "pinyin": "xùdiànchí / chōngdiàn xìtǒng gùzhàng", "francais": "Défaut batterie / charge", "english": "Battery / charging fault", "arabe": "عطل في البطارية / نظام الشحن", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Rouge", "chinois": "安全气囊故障", "pinyin": "ānquán qìnáng gùzhàng", "francais": "Défaut airbag (SRS)", "english": "Airbag (SRS) fault", "arabe": "عطل في الوسادة الهوائية", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Rouge", "chinois": "变速箱过热 / 故障", "pinyin": "biànsùxiāng guòrè / gùzhàng", "francais": "Surchauffe / défaut de boîte", "english": "Transmission overheating / fault", "arabe": "ارتفاع حرارة / عطل علبة السرعات", "statut": "À vérifier", "notes": "Type de boîte (7DCT, CVT, 5MT) à confirmer selon la version"}, {"type": "voyant", "categorie": "Orange", "chinois": "发动机故障灯", "pinyin": "fādòngjī gùzhàng dēng", "francais": "Témoin moteur", "english": "Check engine", "arabe": "مصباح عطل المحرك", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Orange", "chinois": "EPC 故障灯", "pinyin": "EPC gùzhàng dēng", "francais": "Défaut gestion moteur", "english": "Engine power control fault", "arabe": "عطل في التحكم بقدرة المحرك", "statut": "À vérifier", "notes": "EPC est un terme Volkswagen ; confirmer le libellé exact chez Geely"}, {"type": "voyant", "categorie": "Orange", "chinois": "胎压异常", "pinyin": "tāiyā yìcháng", "francais": "Pression des pneus anormale", "english": "Abnormal tire pressure", "arabe": "ضغط الإطارات غير طبيعي", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Orange", "chinois": "车身稳定系统", "pinyin": "chēshēn wěndìng xìtǒng", "francais": "Contrôle de stabilité (ESC)", "english": "Stability control (ESC)", "arabe": "نظام الثبات الإلكتروني", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Orange", "chinois": "电子助力转向故障", "pinyin": "diànzǐ zhùlì zhuǎnxiàng gùzhàng", "francais": "Défaut direction assistée", "english": "Power steering fault", "arabe": "عطل في المقود المساعد الكهربائي", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Orange", "chinois": "颗粒捕集器再生", "pinyin": "kēlì bǔjíqì zàishēng", "francais": "Régénération du filtre à particules", "english": "Particulate filter regeneration", "arabe": "تجديد فلتر الجسيمات", "statut": "À vérifier", "notes": "Présence et affichage de ce voyant à confirmer pour le modèle"}, {"type": "voyant", "categorie": "Orange", "chinois": "前碰撞预警受限", "pinyin": "qián pèngzhuàng yùjǐng shòuxiàn", "francais": "Alerte de collision limitée", "english": "Forward collision warning limited", "arabe": "إنذار التصادم الأمامي محدود", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Vert", "chinois": "自动驻车", "pinyin": "zìdòng zhùchē", "francais": "Maintien automatique à l’arrêt", "english": "Auto Hold", "arabe": "الإيقاف التلقائي (Auto Hold)", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Vert", "chinois": "车道保持辅助", "pinyin": "chēdào bǎochí fǔzhù", "francais": "Maintien dans la voie", "english": "Lane keeping assist", "arabe": "مساعد البقاء في المسار", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Vert", "chinois": "换挡提示", "pinyin": "huàndǎng tíshì", "francais": "Indicateur de rapport", "english": "Gear shift indicator", "arabe": "مؤشر تغيير السرعة", "statut": "À vérifier", "notes": "Boîte manuelle seulement"}, {"type": "message", "categorie": "Démarrage", "chinois": "请踩下制动踏板按启动按钮", "pinyin": "qǐng cǎixià zhìdòng tàbǎn àn qǐdòng ànniǔ", "francais": "Appuyez sur le frein, puis sur Start", "english": "Press the brake pedal, then the start button", "arabe": "اضغط على دواسة الفرامل ثم زر التشغيل", "statut": "Base catalogue", "notes": "Boîtes automatiques"}, {"type": "message", "categorie": "Démarrage", "chinois": "请踩下离合器踏板启动", "pinyin": "qǐng cǎixià líhéqì tàbǎn qǐdòng", "francais": "Appuyez sur l’embrayage pour démarrer", "english": "Press the clutch pedal to start", "arabe": "اضغط على دواسة القابض للتشغيل", "statut": "Base catalogue", "notes": "Boîte manuelle"}, {"type": "message", "categorie": "Clé", "chinois": "未检测到智能钥匙", "pinyin": "wèi jiǎncè dào zhìnéng yàoshi", "francais": "Clé intelligente non détectée", "english": "Smart key not detected", "arabe": "لم يتم اكتشاف المفتاح الذكي", "statut": "Base catalogue", "notes": ""}, {"type": "message", "categorie": "Clé", "chinois": "钥匙电量低，请更换电池", "pinyin": "yàoshi diànliàng dī, qǐng gēnghuàn diànchí", "francais": "Pile de la clé faible, remplacez-la", "english": "Key battery low, please replace", "arabe": "بطارية المفتاح منخفضة، يرجى استبدالها", "statut": "Base catalogue", "notes": ""}, {"type": "message", "categorie": "Sécurité", "chinois": "请系好安全带", "pinyin": "qǐng jìhǎo ānquándài", "francais": "Attachez votre ceinture", "english": "Please fasten your seat belt", "arabe": "يرجى ربط حزام الأمان", "statut": "Base catalogue", "notes": ""}, {"type": "message", "categorie": "Sécurité", "chinois": "车门未关好", "pinyin": "chēmén wèi guānhǎo", "francais": "Porte mal fermée", "english": "Door not properly closed", "arabe": "الباب غير مغلق جيدًا", "statut": "Base catalogue", "notes": ""}, {"type": "message", "categorie": "Conduite", "chinois": "请将档位挂入P档", "pinyin": "qǐng jiāng dǎngwèi guàrù P dǎng", "francais": "Placez le levier sur P", "english": "Please shift to P", "arabe": "يرجى وضع ناقل الحركة على الوضع P", "statut": "Base catalogue", "notes": ""}, {"type": "message", "categorie": "Entretien", "chinois": "保养提示", "pinyin": "bǎoyǎng tíshì", "francais": "Rappel d’entretien", "english": "Maintenance reminder", "arabe": "تذكير بالصيانة", "statut": "Base catalogue", "notes": ""}, {"type": "menu", "categorie": "Réglages", "chinois": "设置 / 系统设置", "pinyin": "shèzhì / xìtǒng shèzhì", "francais": "Paramètres système", "english": "System settings", "arabe": "إعدادات النظام", "statut": "Base catalogue", "notes": ""}, {"type": "menu", "categorie": "Réglages", "chinois": "语言设置", "pinyin": "yǔyán shèzhì", "francais": "Langue", "english": "Language settings", "arabe": "إعدادات اللغة", "statut": "À vérifier", "notes": "Souvent chinois seulement sur les unités chinoises"}, {"type": "menu", "categorie": "Réglages", "chinois": "时间与日期", "pinyin": "shíjiān yǔ rìqī", "francais": "Date et heure", "english": "Date and time", "arabe": "التاريخ والوقت", "statut": "Base catalogue", "notes": ""}, {"type": "menu", "categorie": "Réglages", "chinois": "自动同步", "pinyin": "zìdòng tóngbù", "francais": "Synchronisation automatique", "english": "Auto sync", "arabe": "المزامنة التلقائية", "statut": "Base catalogue", "notes": "À désactiver pour régler l’heure à la main"}, {"type": "menu", "categorie": "Réglages", "chinois": "无线网络", "pinyin": "wúxiàn wǎngluò", "francais": "Wi-Fi (réseau sans fil)", "english": "Wi-Fi (wireless network)", "arabe": "الشبكة اللاسلكية (واي فاي)", "statut": "Base catalogue", "notes": "Partage de connexion"}, {"type": "menu", "categorie": "Réglages", "chinois": "蓝牙", "pinyin": "lányá", "francais": "Bluetooth", "english": "Bluetooth", "arabe": "بلوتوث", "statut": "Base catalogue", "notes": "Appels mains libres"}, {"type": "menu", "categorie": "Réglages", "chinois": "显示与亮度", "pinyin": "xiǎnshì yǔ liàngdù", "francais": "Affichage et luminosité", "english": "Display and brightness", "arabe": "العرض والسطوع", "statut": "Base catalogue", "notes": ""}, {"type": "menu", "categorie": "Réglages", "chinois": "日夜间模式", "pinyin": "rì yèjiān móshì", "francais": "Mode jour / nuit", "english": "Day / night mode", "arabe": "الوضع النهاري / الليلي", "statut": "Base catalogue", "notes": ""}, {"type": "menu", "categorie": "Véhicule", "chinois": "车辆设置", "pinyin": "chēliàng shèzhì", "francais": "Réglages du véhicule", "english": "Vehicle settings", "arabe": "إعدادات المركبة", "statut": "Base catalogue", "notes": "Carrosserie et sécurité"}, {"type": "menu", "categorie": "Véhicule", "chinois": "灯光设置", "pinyin": "dēngguāng shèzhì", "francais": "Réglages d’éclairage", "english": "Lighting settings", "arabe": "إعدادات الإضاءة", "statut": "Base catalogue", "notes": ""}, {"type": "menu", "categorie": "Véhicule", "chinois": "氛围灯", "pinyin": "fēnwéi dēng", "francais": "Éclairage d’ambiance", "english": "Ambient light", "arabe": "إضاءة الأجواء", "statut": "Base catalogue", "notes": "LED intérieures"}, {"type": "menu", "categorie": "Véhicule", "chinois": "自动大灯", "pinyin": "zìdòng dàdēng", "francais": "Feux automatiques", "english": "Auto headlights", "arabe": "المصابيح الأمامية التلقائية", "statut": "Base catalogue", "notes": ""}, {"type": "menu", "categorie": "Véhicule", "chinois": "门窗与锁", "pinyin": "ménchuāng yǔ suǒ", "francais": "Portes, vitres et verrouillage", "english": "Doors, windows and locks", "arabe": "الأبواب والنوافذ والأقفال", "statut": "Base catalogue", "notes": ""}, {"type": "menu", "categorie": "Véhicule", "chinois": "锁车自动折叠后视镜", "pinyin": "suǒ chē zìdòng zhédié hòushìjìng", "francais": "Rabattement auto des rétroviseurs au verrouillage", "english": "Auto-fold mirrors on lock", "arabe": "طي المرايا تلقائيًا عند القفل", "statut": "Base catalogue", "notes": ""}, {"type": "menu", "categorie": "Véhicule", "chinois": "胎压复位", "pinyin": "tāiyā fùwèi", "francais": "Réinitialisation de la pression des pneus (TPMS)", "english": "Tire pressure reset (TPMS)", "arabe": "إعادة ضبط ضغط الإطارات", "statut": "Base catalogue", "notes": "À faire après ajustement de la pression"}, {"type": "menu", "categorie": "Caméra", "chinois": "全景影像 / 360度", "pinyin": "quánjǐng yǐngxiàng / 360 dù", "francais": "Caméra panoramique 360°", "english": "360° surround camera", "arabe": "كاميرا بانورامية 360°", "statut": "Base catalogue", "notes": "Aide au stationnement"}, {"type": "menu", "categorie": "Caméra", "chinois": "透明底盘", "pinyin": "tòumíng dǐpán", "francais": "Châssis transparent", "english": "Transparent chassis view", "arabe": "عرض الشاسيه الشفاف", "statut": "Base catalogue", "notes": ""}, {"type": "menu", "categorie": "Conduite", "chinois": "驾驶模式", "pinyin": "jiàshǐ móshì", "francais": "Modes de conduite", "english": "Drive modes", "arabe": "أوضاع القيادة", "statut": "Base catalogue", "notes": ""}, {"type": "menu", "categorie": "Conduite", "chinois": "经济", "pinyin": "jīngjì", "francais": "Éco", "english": "Eco", "arabe": "اقتصادي", "statut": "Base catalogue", "notes": "Mode de conduite"}, {"type": "menu", "categorie": "Conduite", "chinois": "舒适", "pinyin": "shūshì", "francais": "Confort", "english": "Comfort", "arabe": "مريح", "statut": "Base catalogue", "notes": "Mode de conduite"}, {"type": "menu", "categorie": "Conduite", "chinois": "运动", "pinyin": "yùndòng", "francais": "Sport", "english": "Sport", "arabe": "رياضي", "statut": "Base catalogue", "notes": "Mode de conduite"}, {"type": "menu", "categorie": "Conduite", "chinois": "智能", "pinyin": "zhìnéng", "francais": "Adaptatif (intelligent)", "english": "Smart / adaptive", "arabe": "ذكي", "statut": "À vérifier", "notes": "Littéralement « intelligent »"}, {"type": "clim", "categorie": "Climatisation", "chinois": "空调", "pinyin": "kōngtiáo", "francais": "Climatisation", "english": "Air conditioning", "arabe": "تكييف الهواء", "statut": "Base catalogue", "notes": ""}, {"type": "clim", "categorie": "Climatisation", "chinois": "制冷", "pinyin": "zhìlěng", "francais": "Refroidissement (A/C)", "english": "Cooling (A/C)", "arabe": "التبريد", "statut": "Base catalogue", "notes": "Compresseur"}, {"type": "clim", "categorie": "Climatisation", "chinois": "风量", "pinyin": "fēngliàng", "francais": "Débit d’air (ventilation)", "english": "Fan speed", "arabe": "سرعة المروحة", "statut": "Base catalogue", "notes": ""}, {"type": "clim", "categorie": "Climatisation", "chinois": "内循环", "pinyin": "nèi xúnhuán", "francais": "Recyclage de l’air", "english": "Air recirculation", "arabe": "تدوير الهواء الداخلي", "statut": "Base catalogue", "notes": ""}, {"type": "clim", "categorie": "Climatisation", "chinois": "外循环", "pinyin": "wài xúnhuán", "francais": "Air extérieur", "english": "Fresh air", "arabe": "الهواء الخارجي", "statut": "Base catalogue", "notes": ""}, {"type": "clim", "categorie": "Climatisation", "chinois": "前除霜", "pinyin": "qián chúshuāng", "francais": "Dégivrage avant", "english": "Front defrost", "arabe": "إزالة الصقيع الأمامي", "statut": "Base catalogue", "notes": "Désembuage du pare-brise"}, {"type": "clim", "categorie": "Climatisation", "chinois": "后除霜", "pinyin": "hòu chúshuāng", "francais": "Dégivrage arrière", "english": "Rear defrost", "arabe": "إزالة الصقيع الخلفي", "statut": "Base catalogue", "notes": "Lunette chauffante"}, {"type": "clim", "categorie": "Sièges", "chinois": "座椅加热", "pinyin": "zuòyǐ jiārè", "francais": "Sièges chauffants", "english": "Heated seats", "arabe": "تدفئة المقاعد", "statut": "Base catalogue", "notes": "Binyue L, 3 niveaux"}, {"type": "clim", "categorie": "Sièges", "chinois": "座椅通风", "pinyin": "zuòyǐ tōngfēng", "francais": "Sièges ventilés", "english": "Ventilated seats", "arabe": "تهوية المقاعد", "statut": "Base catalogue", "notes": "Binyue L, 3 niveaux"}, {"type": "clim", "categorie": "Modes", "chinois": "小憩模式", "pinyin": "xiǎoqì móshì", "francais": "Mode sieste", "english": "Nap mode", "arabe": "وضع القيلولة", "statut": "Base catalogue", "notes": ""}, {"type": "clim", "categorie": "Modes", "chinois": "洗车模式", "pinyin": "xǐchē móshì", "francais": "Mode lavage", "english": "Car wash mode", "arabe": "وضع غسيل السيارة", "statut": "Base catalogue", "notes": "Ferme vitres et toit, rabat les rétros"}, {"type": "clim", "categorie": "Connexion", "chinois": "手机互联", "pinyin": "shǒujī hùlián", "francais": "Connexion smartphone (HiCar / Carlink)", "english": "Phone connection (HiCar / Carlink)", "arabe": "ربط الهاتف (HiCar / Carlink)", "statut": "Base catalogue", "notes": "Équivalent CarPlay / Android Auto"}];
+const DATA=[{"type":"voyant","categorie":"Rouge","chinois":"机油压力过低","pinyin":"jīyóu yālì guò dī","francais":"Pression d’huile basse","english":"Low oil pressure","arabe":"ضغط زيت المحرك منخفض","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Rouge","chinois":"冷却液温度过高","pinyin":"lěngquèyè wēndù guò gāo","francais":"Surchauffe moteur","english":"Coolant temperature too high","arabe":"درجة حرارة سائل التبريد مرتفعة","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Rouge","chinois":"制动系统故障","pinyin":"zhìdòng xìtǒng gùzhàng","francais":"Défaut du système de freinage","english":"Brake system fault","arabe":"عطل في نظام الفرامل","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Rouge","chinois":"蓄电池 / 充电系统故障","pinyin":"xùdiànchí / chōngdiàn xìtǒng gùzhàng","francais":"Défaut batterie / charge","english":"Battery / charging fault","arabe":"عطل في البطارية / نظام الشحن","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Rouge","chinois":"安全气囊故障","pinyin":"ānquán qìnáng gùzhàng","francais":"Défaut airbag (SRS)","english":"Airbag (SRS) fault","arabe":"عطل في الوسادة الهوائية","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Rouge","chinois":"变速箱过热 / 故障","pinyin":"biànsùxiāng guòrè / gùzhàng","francais":"Surchauffe / défaut de boîte","english":"Transmission overheating / fault","arabe":"ارتفاع حرارة / عطل علبة السرعات","statut":"À vérifier","notes":"Type de boîte (7DCT, CVT, 5MT) à confirmer selon la version"},{"type":"voyant","categorie":"Orange","chinois":"发动机故障灯","pinyin":"fādòngjī gùzhàng dēng","francais":"Témoin moteur","english":"Check engine","arabe":"مصباح عطل المحرك","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Orange","chinois":"EPC 故障灯","pinyin":"EPC gùzhàng dēng","francais":"Défaut gestion moteur","english":"Engine power control fault","arabe":"عطل في التحكم بقدرة المحرك","statut":"À vérifier","notes":"EPC est un terme Volkswagen ; confirmer le libellé exact chez Geely"},{"type":"voyant","categorie":"Orange","chinois":"胎压异常","pinyin":"tāiyā yìcháng","francais":"Pression des pneus anormale","english":"Abnormal tire pressure","arabe":"ضغط الإطارات غير طبيعي","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Orange","chinois":"车身稳定系统","pinyin":"chēshēn wěndìng xìtǒng","francais":"Contrôle de stabilité (ESC)","english":"Stability control (ESC)","arabe":"نظام الثبات الإلكتروني","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Orange","chinois":"电子助力转向故障","pinyin":"diànzǐ zhùlì zhuǎnxiàng gùzhàng","francais":"Défaut direction assistée","english":"Power steering fault","arabe":"عطل في المقود المساعد الكهربائي","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Orange","chinois":"颗粒捕集器再生","pinyin":"kēlì bǔjíqì zàishēng","francais":"Régénération du filtre à particules","english":"Particulate filter regeneration","arabe":"تجديد فلتر الجسيمات","statut":"À vérifier","notes":"Présence et affichage de ce voyant à confirmer pour le modèle"},{"type":"voyant","categorie":"Orange","chinois":"前碰撞预警受限","pinyin":"qián pèngzhuàng yùjǐng shòuxiàn","francais":"Alerte de collision limitée","english":"Forward collision warning limited","arabe":"إنذار التصادم الأمامي محدود","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Vert","chinois":"自动驻车","pinyin":"zìdòng zhùchē","francais":"Maintien automatique à l’arrêt","english":"Auto Hold","arabe":"الإيقاف التلقائي (Auto Hold)","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Vert","chinois":"车道保持辅助","pinyin":"chēdào bǎochí fǔzhù","francais":"Maintien dans la voie","english":"Lane keeping assist","arabe":"مساعد البقاء في المسار","statut":"Base catalogue","notes":""},{"type":"voyant","categorie":"Vert","chinois":"换挡提示","pinyin":"huàndǎng tíshì","francais":"Indicateur de rapport","english":"Gear shift indicator","arabe":"مؤشر تغيير السرعة","statut":"À vérifier","notes":"Boîte manuelle seulement"},{"type":"message","categorie":"Démarrage","chinois":"请踩下制动踏板按启动按钮","pinyin":"qǐng cǎixià zhìdòng tàbǎn àn qǐdòng ànniǔ","francais":"Appuyez sur le frein, puis sur Start","english":"Press the brake pedal, then the start button","arabe":"اضغط على دواسة الفرامل ثم زر التشغيل","statut":"Base catalogue","notes":"Boîtes automatiques"},{"type":"message","categorie":"Démarrage","chinois":"请踩下离合器踏板启动","pinyin":"qǐng cǎixià líhéqì tàbǎn qǐdòng","francais":"Appuyez sur l’embrayage pour démarrer","english":"Press the clutch pedal to start","arabe":"اضغط على دواسة القابض للتشغيل","statut":"Base catalogue","notes":"Boîte manuelle"},{"type":"message","categorie":"Clé","chinois":"未检测到智能钥匙","pinyin":"wèi jiǎncè dào zhìnéng yàoshi","francais":"Clé intelligente non détectée","english":"Smart key not detected","arabe":"لم يتم اكتشاف المفتاح الذكي","statut":"Base catalogue","notes":""},{"type":"message","categorie":"Clé","chinois":"钥匙电量低，请更换电池","pinyin":"yàoshi diànliàng dī, qǐng gēnghuàn diànchí","francais":"Pile de la clé faible, remplacez-la","english":"Key battery low, please replace","arabe":"بطارية المفتاح منخفضة، يرجى استبدالها","statut":"Base catalogue","notes":""},{"type":"message","categorie":"Sécurité","chinois":"请系好安全带","pinyin":"qǐng jìhǎo ānquándài","francais":"Attachez votre ceinture","english":"Please fasten your seat belt","arabe":"يرجى ربط حزام الأمان","statut":"Base catalogue","notes":""},{"type":"message","categorie":"Sécurité","chinois":"车门未关好","pinyin":"chēmén wèi guānhǎo","francais":"Porte mal fermée","english":"Door not properly closed","arabe":"الباب غير مغلق جيدًا","statut":"Base catalogue","notes":""},{"type":"message","categorie":"Conduite","chinois":"请将档位挂入P档","pinyin":"qǐng jiāng dǎngwèi guàrù P dǎng","francais":"Placez le levier sur P","english":"Please shift to P","arabe":"يرجى وضع ناقل الحركة على الوضع P","statut":"Base catalogue","notes":""},{"type":"message","categorie":"Entretien","chinois":"保养提示","pinyin":"bǎoyǎng tíshì","francais":"Rappel d’entretien","english":"Maintenance reminder","arabe":"تذكير بالصيانة","statut":"Base catalogue","notes":""},{"type":"menu","categorie":"Réglages","chinois":"设置 / 系统设置","pinyin":"shèzhì / xìtǒng shèzhì","francais":"Paramètres système","english":"System settings","arabe":"إعدادات النظام","statut":"Base catalogue","notes":""},{"type":"menu","categorie":"Réglages","chinois":"语言设置","pinyin":"yǔyán shèzhì","francais":"Langue","english":"Language settings","arabe":"إعدادات اللغة","statut":"À vérifier","notes":"Souvent chinois seulement sur les unités chinoises"},{"type":"menu","categorie":"Réglages","chinois":"时间与日期","pinyin":"shíjiān yǔ rìqī","francais":"Date et heure","english":"Date and time","arabe":"التاريخ والوقت","statut":"Base catalogue","notes":""},{"type":"menu","categorie":"Réglages","chinois":"自动同步","pinyin":"zìdòng tóngbù","francais":"Synchronisation automatique","english":"Auto sync","arabe":"المزامنة التلقائية","statut":"Base catalogue","notes":"À désactiver pour régler l’heure à la main"},{"type":"menu","categorie":"Réglages","chinois":"无线网络","pinyin":"wúxiàn wǎngluò","francais":"Wi-Fi (réseau sans fil)","english":"Wi-Fi (wireless network)","arabe":"الشبكة اللاسلكية (واي فاي)","statut":"Base catalogue","notes":"Partage de connexion"},{"type":"menu","categorie":"Réglages","chinois":"蓝牙","pinyin":"lányá","francais":"Bluetooth","english":"Bluetooth","arabe":"بلوتوث","statut":"Base catalogue","notes":"Appels mains libres"},{"type":"menu","categorie":"Réglages","chinois":"显示与亮度","pinyin":"xiǎnshì yǔ liàngdù","francais":"Affichage et luminosité","english":"Display and brightness","arabe":"العرض والسطوع","statut":"Base catalogue","notes":""},{"type":"menu","categorie":"Réglages","chinois":"日夜间模式","pinyin":"rì yèjiān móshì","francais":"Mode jour / nuit","english":"Day / night mode","arabe":"الوضع النهاري / الليلي","statut":"Base catalogue","notes":""},{"type":"menu","categorie":"Véhicule","chinois":"车辆设置","pinyin":"chēliàng shèzhì","francais":"Réglages du véhicule","english":"Vehicle settings","arabe":"إعدادات المركبة","statut":"Base catalogue","notes":"Carrosserie et sécurité"},{"type":"menu","categorie":"Véhicule","chinois":"灯光设置","pinyin":"dēngguāng shèzhì","francais":"Réglages d’éclairage","english":"Lighting settings","arabe":"إعدادات الإضاءة","statut":"Base catalogue","notes":""},{"type":"menu","categorie":"Véhicule","chinois":"氛围灯","pinyin":"fēnwéi dēng","francais":"Éclairage d’ambiance","english":"Ambient light","arabe":"إضاءة الأجواء","statut":"Base catalogue","notes":"LED intérieures"},{"type":"menu","categorie":"Véhicule","chinois":"自动大灯","pinyin":"zìdòng dàdēng","francais":"Feux automatiques","english":"Auto headlights","arabe":"المصابيح الأمامية التلقائية","statut":"Base catalogue","notes":""},{"type":"menu","categorie":"Véhicule","chinois":"门窗与锁","pinyin":"ménchuāng yǔ suǒ","francais":"Portes, vitres et verrouillage","english":"Doors, windows and locks","arabe":"الأبواب والنوافذ والأقفال","statut":"Base catalogue","notes":""},{"type":"menu","categorie":"Véhicule","chinois":"锁车自动折叠后视镜","pinyin":"suǒ chē zìdòng zhédié hòushìjìng","francais":"Rabattement auto des rétroviseurs au verrouillage","english":"Auto-fold mirrors on lock","arabe":"طي المرايا تلقائيًا عند القفل","statut":"Base catalogue","notes":""},{"type":"menu","categorie":"Véhicule","chinois":"胎压复位","pinyin":"tāiyā fùwèi","francais":"Réinitialisation de la pression des pneus (TPMS)","english":"Tire pressure reset (TPMS)","arabe":"إعادة ضبط ضغط الإطارات","statut":"Base catalogue","notes":"À faire après ajustement de la pression"},{"type":"menu","categorie":"Caméra","chinois":"全景影像 / 360度","pinyin":"quánjǐng yǐngxiàng / 360 dù","francais":"Caméra panoramique 360°","english":"360° surround camera","arabe":"كاميرا بانورامية 360°","statut":"Base catalogue","notes":"Aide au stationnement"},{"type":"menu","categorie":"Caméra","chinois":"透明底盘","pinyin":"tòumíng dǐpán","francais":"Châssis transparent","english":"Transparent chassis view","arabe":"عرض الشاسيه الشفاف","statut":"Base catalogue","notes":""},{"type":"menu","categorie":"Conduite","chinois":"驾驶模式","pinyin":"jiàshǐ móshì","francais":"Modes de conduite","english":"Drive modes","arabe":"أوضاع القيادة","statut":"Base catalogue","notes":""},{"type":"menu","categorie":"Conduite","chinois":"经济","pinyin":"jīngjì","francais":"Éco","english":"Eco","arabe":"اقتصادي","statut":"Base catalogue","notes":"Mode de conduite"},{"type":"menu","categorie":"Conduite","chinois":"舒适","pinyin":"shūshì","francais":"Confort","english":"Comfort","arabe":"مريح","statut":"Base catalogue","notes":"Mode de conduite"},{"type":"menu","categorie":"Conduite","chinois":"运动","pinyin":"yùndòng","francais":"Sport","english":"Sport","arabe":"رياضي","statut":"Base catalogue","notes":"Mode de conduite"},{"type":"menu","categorie":"Conduite","chinois":"智能","pinyin":"zhìnéng","francais":"Adaptatif (intelligent)","english":"Smart / adaptive","arabe":"ذكي","statut":"À vérifier","notes":"Littéralement « intelligent »"},{"type":"clim","categorie":"Climatisation","chinois":"空调","pinyin":"kōngtiáo","francais":"Climatisation","english":"Air conditioning","arabe":"تكييف الهواء","statut":"Base catalogue","notes":""},{"type":"clim","categorie":"Climatisation","chinois":"制冷","pinyin":"zhìlěng","francais":"Refroidissement (A/C)","english":"Cooling (A/C)","arabe":"التبريد","statut":"Base catalogue","notes":"Compresseur"},{"type":"clim","categorie":"Climatisation","chinois":"风量","pinyin":"fēngliàng","francais":"Débit d’air (ventilation)","english":"Fan speed","arabe":"سرعة المروحة","statut":"Base catalogue","notes":""},{"type":"clim","categorie":"Climatisation","chinois":"内循环","pinyin":"nèi xúnhuán","francais":"Recyclage de l’air","english":"Air recirculation","arabe":"تدوير الهواء الداخلي","statut":"Base catalogue","notes":""},{"type":"clim","categorie":"Climatisation","chinois":"外循环","pinyin":"wài xúnhuán","francais":"Air extérieur","english":"Fresh air","arabe":"الهواء الخارجي","statut":"Base catalogue","notes":""},{"type":"clim","categorie":"Climatisation","chinois":"前除霜","pinyin":"qián chúshuāng","francais":"Dégivrage avant","english":"Front defrost","arabe":"إزالة الصقيع الأمامي","statut":"Base catalogue","notes":"Désembuage du pare-brise"},{"type":"clim","categorie":"Climatisation","chinois":"后除霜","pinyin":"hòu chúshuāng","francais":"Dégivrage arrière","english":"Rear defrost","arabe":"إزالة الصقيع الخلفي","statut":"Base catalogue","notes":"Lunette chauffante"},{"type":"clim","categorie":"Sièges","chinois":"座椅加热","pinyin":"zuòyǐ jiārè","francais":"Sièges chauffants","english":"Heated seats","arabe":"تدفئة المقاعد","statut":"Base catalogue","notes":"Binyue L, 3 niveaux"},{"type":"clim","categorie":"Sièges","chinois":"座椅通风","pinyin":"zuòyǐ tōngfēng","francais":"Sièges ventilés","english":"Ventilated seats","arabe":"تهوية المقاعد","statut":"Base catalogue","notes":"Binyue L, 3 niveaux"},{"type":"clim","categorie":"Modes","chinois":"小憩模式","pinyin":"xiǎoqì móshì","francais":"Mode sieste","english":"Nap mode","arabe":"وضع القيلولة","statut":"Base catalogue","notes":""},{"type":"clim","categorie":"Modes","chinois":"洗车模式","pinyin":"xǐchē móshì","francais":"Mode lavage","english":"Car wash mode","arabe":"وضع غسيل السيارة","statut":"Base catalogue","notes":"Ferme vitres et toit, rabat les rétros"},{"type":"clim","categorie":"Connexion","chinois":"手机互联","pinyin":"shǒujī hùlián","francais":"Connexion smartphone (HiCar / Carlink)","english":"Phone connection (HiCar / Carlink)","arabe":"ربط الهاتف (HiCar / Carlink)","statut":"Base catalogue","notes":"Équivalent CarPlay / Android Auto"}];
 const TYPES=[["all","Tout"],["voyant","Voyants"],["message","Messages"],["menu","Écran central"],["clim","Climatisation"]];
 const LANGS=[["francais","Français"],["english","English"],["arabe","العربية"]];
-let type="all",lang="francais";
+let type="all",lang="francais",liveStream=null;
 const norm=s=>(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-DATA.forEach(d=>d._s=norm([d.chinois,d.pinyin,d.francais,d.english,d.arabe,d.categorie].join(" ")));
+DATA.forEach(d=>d._s=norm([d.chinois,d.pinyin,d.francais,d.english,d.arabe,d.categorie,d.notes||""].join(" ")));
 const $=id=>document.getElementById(id);
+const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function apiPhotoUrl(){
+  const h=location.hostname;
+  if(h==="localhost"||h==="127.0.0.1"||h.endsWith(".run.app")||h.endsWith(".onrender.com")){
+    return "/api/translate/cockpit-photo";
+  }
+  return "https://autopro-suitebacken.onrender.com/api/translate/cockpit-photo";
+}
+
 function chips(el,arr,get,set){
   el.innerHTML="";
   arr.forEach(([k,l])=>{const b=document.createElement("button");b.textContent=l;b.setAttribute("aria-pressed",get()===k);
@@ -69,7 +127,6 @@ function row(d,k,main){
   const rtl=k==="arabe";
   return `<div class="${main?"main":"oth"}" ${rtl?'dir="rtl" lang="ar"':""}>${esc(d[k])}</div>`;
 }
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function render(){
   const t=norm($("q").value.trim());
   const res=DATA.filter(d=>(type==="all"||d.type===type)&&(!t||d._s.includes(t)));
@@ -77,8 +134,105 @@ function render(){
   $("list").innerHTML=res.length?res.map(d=>{
     const others=LANGS.map(l=>l[0]).filter(k=>k!==lang).map(k=>row(d,k,false)).join("");
     const lvl=d.type==="voyant"?d.categorie:"";
-    return `<article class="card ${lvl}"><div class="zh" lang="zh">${esc(d.chinois)}</div><div class="py">${esc(d.pinyin)}</div>${row(d,lang,true)}${others}<div class="meta"><span class="tag">${esc(d.type==="voyant"?"Voyant "+d.categorie.toLowerCase():d.categorie)}</span>${d.statut==="À vérifier"?'<span class="tag chk">À vérifier</span>':""}${d.notes?"<span>"+esc(d.notes)+"</span>":""}</div></article>`}).join(""):'<div class="empty">Aucun résultat. Essaie un autre mot, ou le pinyin.</div>';
+    return `<article class="card ${esc(lvl)}"><div class="zh" lang="zh">${esc(d.chinois)}</div><div class="py">${esc(d.pinyin)}</div>${row(d,lang,true)}${others}<div class="meta"><span class="tag">${esc(d.type==="voyant"?"Voyant "+d.categorie.toLowerCase():d.categorie)}</span>${d.statut==="À vérifier"?'<span class="tag chk">À vérifier</span>':""}${d.notes?"<span>"+esc(d.notes)+"</span>":""}</div></article>`}).join(""):'<div class="empty">Aucun résultat. Essaie un autre mot, le pinyin, ou prends une photo ci-dessus.</div>';
 }
+
+function compressBlob(blob){
+  return new Promise((resolve,reject)=>{
+    const u=URL.createObjectURL(blob);
+    const img=new Image();
+    img.onload=()=>{
+      URL.revokeObjectURL(u);
+      const scale=Math.min(1,1280/Math.max(img.width||1,img.height||1));
+      const c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round((img.width||640)*scale));
+      c.height=Math.max(1,Math.round((img.height||480)*scale));
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      resolve(c.toDataURL("image/jpeg",0.82));
+    };
+    img.onerror=()=>{URL.revokeObjectURL(u);reject(new Error("Image illisible."));};
+    img.src=u;
+  });
+}
+
+async function analyzePhotoDataUrl(dataUrl){
+  $("photoOut").innerHTML=`<div class="photo-res"><div class="thumb-row"><img class="thumb" src="${dataUrl}" alt="Aperçu"><div class="status-msg">Analyse de la photo en cours...</div></div></div>`;
+  try{
+    const res=await fetch(apiPhotoUrl(),{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({imageBase64:dataUrl,mimeType:"image/jpeg",vehicleHint:"Geely Coolray / Cockpit Chinois"})
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error(data.error||"Erreur serveur ("+res.status+")");
+    const urgClass=data.safetyUrgency==="urgent"?"err":data.safetyUrgency==="attention"?"warn-lvl":"ok";
+    const itemsHtml=(data.detectedItems||[]).map(it=>{
+      const sev=it.severity||"Info";
+      const safeKey=esc(it.chinois||it.francais||"");
+      return `<article class="card ${esc(sev)}"><div class="zh" lang="zh">${esc(it.chinois)}</div>${it.pinyin?'<div class="py">'+esc(it.pinyin)+'</div>':""}${row(it,"francais",true)}<div class="oth">${esc(it.english)}</div><div class="oth" dir="rtl" lang="ar">${esc(it.arabe)}</div>${it.advice?'<div class="oth" style="color:#7dd3fc">'+esc(it.advice)+'</div>':""}<div class="meta"><span class="tag">${esc(sev)}</span><button type="button" class="mini-btn" data-q="${safeKey}">Chercher glossaire</button></div></article>`;
+    }).join("");
+    $("photoOut").innerHTML=`<div class="photo-res"><div class="thumb-row"><img class="thumb" src="${dataUrl}" alt="Aperçu"><div class="status-msg ${urgClass}">${esc(data.summaryFr||"Analyse terminée.")}</div></div><div style="margin-top:10px">${itemsHtml}</div></div>`;
+    $("photoOut").querySelectorAll(".mini-btn").forEach(btn=>{
+      btn.onclick=()=>{ $("q").value=btn.getAttribute("data-q")||""; render(); $("q").scrollIntoView({behavior:"smooth"}); };
+    });
+  }catch(err){
+    $("photoOut").innerHTML=`<div class="photo-res"><div class="thumb-row"><img class="thumb" src="${dataUrl}" alt="Aperçu"><div class="status-msg err">${esc(err.message||"Analyse photo indisponible hors-ligne. Utilisez la recherche ci-dessous.")}</div></div></div>`;
+  }
+}
+
+async function handleFileInput(file){
+  if(!file) return;
+  try{
+    const jpeg=await compressBlob(file);
+    await analyzePhotoDataUrl(jpeg);
+  }catch(e){
+    $("photoOut").innerHTML=`<div class="photo-res"><div class="status-msg err">${esc(e.message)}</div></div>`;
+  }
+}
+
+function stopLiveCam(){
+  if(liveStream){ liveStream.getTracks().forEach(t=>t.stop()); liveStream=null; }
+  $("camVideo").srcObject=null;
+  $("liveWrap").hidden=true;
+  $("btnLiveCam").textContent="🎥 Caméra Live";
+}
+
+$("camFile").onchange=e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; void handleFileInput(f); };
+$("pickFile").onchange=e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; void handleFileInput(f); };
+
+$("camBox").ondragover=e=>{ e.preventDefault(); $("camBox").classList.add("drag"); };
+$("camBox").ondragleave=()=> $("camBox").classList.remove("drag");
+$("camBox").ondrop=e=>{ e.preventDefault(); $("camBox").classList.remove("drag"); const f=e.dataTransfer.files&&e.dataTransfer.files[0]; void handleFileInput(f); };
+
+$("btnLiveCam").onclick=async ()=>{
+  if(liveStream){ stopLiveCam(); return; }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    $("photoOut").innerHTML='<div class="photo-res"><div class="status-msg warn-lvl">Caméra live indisponible ici : utilisez le bouton 📷 Appareil Photo.</div></div>';
+    return;
+  }
+  try{
+    liveStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280}},audio:false});
+    $("camVideo").srcObject=liveStream;
+    $("liveWrap").hidden=false;
+    $("btnLiveCam").textContent="✖ Fermer Caméra";
+  }catch{
+    $("photoOut").innerHTML='<div class="photo-res"><div class="status-msg warn-lvl">Accès caméra refusé : utilisez le bouton 📷 Appareil Photo ou 🖼️ Transférer Photo.</div></div>';
+  }
+};
+$("btnStopCam").onclick=stopLiveCam;
+$("btnSnap").onclick=async ()=>{
+  const v=$("camVideo");
+  if(!v.videoWidth) return;
+  const s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));
+  const c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(v.videoWidth*s));
+  c.height=Math.max(1,Math.round(v.videoHeight*s));
+  c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+  const url=c.toDataURL("image/jpeg",0.84);
+  stopLiveCam();
+  await analyzePhotoDataUrl(url);
+};
+
 chips($("types"),TYPES,()=>type,v=>type=v);
 chips($("langs"),LANGS,()=>lang,v=>lang=v);
 $("q").addEventListener("input",render);

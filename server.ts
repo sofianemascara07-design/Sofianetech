@@ -1,5 +1,5 @@
 import express from 'express';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
@@ -177,11 +177,12 @@ app.use('/api', (req, res, next) => {
 
 app.use(['/api/license/verify', '/api/admin/bootstrap'], authBruteForceLimiter);
 app.use(
-  ['/api/diagnose/ai', '/api/translate/ai', '/api/flash/recommendations', '/api/ai/voice-command', '/api/chinese-tablet/ai-guard', '/api/immo/ai-key-tool', '/api/transmission/ai-diagnose', '/api/copilot/diagnose'],
+  ['/api/diagnose/ai', '/api/translate/ai', '/api/translate/cockpit-photo', '/api/flash/recommendations', '/api/ai/voice-command', '/api/chinese-tablet/ai-guard', '/api/immo/ai-key-tool', '/api/transmission/ai-diagnose', '/api/copilot/diagnose'],
   aiQuotaLimiter
 );
 
 app.use('/api/binary/process', express.json({ limit: '16mb' }));
+app.use('/api/translate/cockpit-photo', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '2mb' }));
 
 // Health check & low-overhead RTT ping for remote clients
@@ -872,6 +873,125 @@ Règles impératives (Zéro Hallucination) :
       translatedStrings: verified.translatedMap,
       notes: `Traduction sécurisée (${targetLanguage}) pour ${appName || 'Application Auto'}.`,
       aiVerification: verified.aiVerification,
+    });
+  }
+});
+
+// API: Multimodal Cockpit Photo & Camera Reader (Chinese Dashboard / Screen -> FR / EN / AR)
+app.post('/api/translate/cockpit-photo', openAccessOrAuth, async (req, res) => {
+  try {
+    const { imageBase64, mimeType, vehicleHint } = req.body || {};
+    if (typeof imageBase64 !== 'string' || !imageBase64.trim()) {
+      return res.status(400).json({ error: 'Aucune image fournie. Prenez ou transférez une photo du cockpit.' });
+    }
+
+    let cleanMime = typeof mimeType === 'string' ? mimeType.trim().toLowerCase() : 'image/jpeg';
+    let rawBase64 = imageBase64.trim();
+    const dataUrlMatch = rawBase64.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+    if (dataUrlMatch) {
+      cleanMime = dataUrlMatch[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : dataUrlMatch[1].toLowerCase();
+      rawBase64 = dataUrlMatch[2];
+    }
+
+    const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    if (!ALLOWED_MIMES.has(cleanMime)) {
+      return res.status(400).json({ error: 'Format image non supporté. Utilisez JPEG, PNG ou WebP.' });
+    }
+
+    const estimatedBytes = Math.floor((rawBase64.length * 3) / 4);
+    if (estimatedBytes < 64 || estimatedBytes > 6 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Taille image invalide (max 6 Mo).' });
+    }
+
+    const ai = getAIClient();
+    if (!ai) {
+      return res.status(503).json({
+        error: 'Lecture photo IA indisponible : clé Gemini non configurée sur le serveur. Utilisez la recherche hors-ligne ci-dessous.',
+      });
+    }
+
+    const promptText = `Analyse cette photo prise sur un tableau de bord ou écran multimédia chinois (${vehicleHint || 'Geely Coolray / véhicule chinois'}).
+1. Lis TOUS les textes, voyants lumineux et messages d'alerte ou de menu en chinois visibles sur la photo.
+2. Si aucun texte chinois n'est lisible, indique-le clairement dans summaryFr sans inventer de texte.
+3. Pour chaque élément lisible, fournis : le texte chinois exact, le pinyin, la traduction automobile précise en français, en anglais et en arabe, sa catégorie (voyant, message, menu, clim, autre), sa gravité (Rouge, Orange, Vert, Info) et un conseil pratique bref pour le conducteur/garagiste en français.`;
+
+    const aiPromise = ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType: cleanMime,
+              data: rawBase64,
+            },
+          },
+          { text: promptText },
+        ],
+      },
+      config: {
+        systemInstruction: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION,
+        seed: 42,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            detectedItems: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  chinois: { type: Type.STRING },
+                  pinyin: { type: Type.STRING },
+                  francais: { type: Type.STRING },
+                  english: { type: Type.STRING },
+                  arabe: { type: Type.STRING },
+                  category: { type: Type.STRING },
+                  severity: { type: Type.STRING },
+                  advice: { type: Type.STRING },
+                },
+              },
+            },
+            summaryFr: { type: Type.STRING },
+            safetyUrgency: { type: Type.STRING },
+          },
+        },
+      },
+    });
+
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Délai dépassé lors de la lecture photo IA.')), 25000)
+    );
+
+    const response: any = await Promise.race([aiPromise, timeoutPromise]);
+    const jsonText = (response?.text ?? '').trim();
+    if (!jsonText) {
+      return res.status(502).json({ error: 'Réponse vide du service de lecture photo.' });
+    }
+
+    const parsed = JSON.parse(jsonText);
+    const detectedItems = Array.isArray(parsed?.detectedItems) ? parsed.detectedItems : [];
+
+    return res.json({
+      detectedItems,
+      summaryFr:
+        typeof parsed?.summaryFr === 'string' && parsed.summaryFr.trim()
+          ? parsed.summaryFr.trim()
+          : detectedItems.length > 0
+            ? `${detectedItems.length} élément(s) identifié(s) sur la photo.`
+            : 'Aucun texte chinois lisible détecté sur cette photo. Rapprochez l’appareil et évitez les reflets.',
+      safetyUrgency:
+        parsed?.safetyUrgency === 'urgent' || parsed?.safetyUrgency === 'attention'
+          ? parsed.safetyUrgency
+          : 'normal',
+      provider: 'gemini-4-hydrogen',
+      analyzedAt: new Date().toISOString(),
+    });
+  } catch (error: any) {
+    console.error('Error in /api/translate/cockpit-photo:', error?.message || error);
+    const status = typeof error?.status === 'number' && error.status >= 400 && error.status < 600 ? error.status : 502;
+    return res.status(status).json({
+      error: error?.message || 'Erreur lors de l’analyse photo du cockpit.',
     });
   }
 });
