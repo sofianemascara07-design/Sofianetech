@@ -899,100 +899,205 @@ app.post('/api/translate/cockpit-photo', openAccessOrAuth, async (req, res) => {
     }
 
     const estimatedBytes = Math.floor((rawBase64.length * 3) / 4);
-    if (estimatedBytes < 64 || estimatedBytes > 6 * 1024 * 1024) {
-      return res.status(400).json({ error: 'Taille image invalide (max 6 Mo).' });
-    }
-
-    const ai = getAIClient();
-    if (!ai) {
-      return res.status(503).json({
-        error: 'Lecture photo IA indisponible : clé Gemini non configurée sur le serveur. Utilisez la recherche hors-ligne ci-dessous.',
+    if (estimatedBytes < 512 || estimatedBytes > 6 * 1024 * 1024) {
+      return res.status(400).json({
+        error: 'Photo trop petite, vide ou trop lourde (taille valide : 512 octets à 6 Mo). Prenez une photo nette du compteur.',
       });
     }
 
-    const promptText = `Analyse cette photo prise sur un tableau de bord ou écran multimédia chinois (${vehicleHint || 'Geely Coolray / véhicule chinois'}).
-1. Lis TOUS les textes, voyants lumineux et messages d'alerte ou de menu en chinois visibles sur la photo.
-2. Si aucun texte chinois n'est lisible, indique-le clairement dans summaryFr sans inventer de texte.
-3. Pour chaque élément lisible, fournis : le texte chinois exact, le pinyin, la traduction automobile précise en français, en anglais et en arabe, sa catégorie (voyant, message, menu, clim, autre), sa gravité (Rouge, Orange, Vert, Info) et un conseil pratique bref pour le conducteur/garagiste en français.`;
+    const ai = getAIClient();
+    const groqKey = (process.env.GROQ_API_KEY || '').trim();
 
-    const aiPromise = ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: {
-        parts: [
-          {
-            inlineData: {
-              mimeType: cleanMime,
-              data: rawBase64,
-            },
-          },
-          { text: promptText },
-        ],
-      },
-      config: {
-        systemInstruction: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION,
-        seed: 42,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            detectedItems: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  chinois: { type: Type.STRING },
-                  pinyin: { type: Type.STRING },
-                  francais: { type: Type.STRING },
-                  english: { type: Type.STRING },
-                  arabe: { type: Type.STRING },
-                  category: { type: Type.STRING },
-                  severity: { type: Type.STRING },
-                  advice: { type: Type.STRING },
-                },
-              },
-            },
-            summaryFr: { type: Type.STRING },
-            safetyUrgency: { type: Type.STRING },
-          },
-        },
-      },
-    });
-
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Délai dépassé lors de la lecture photo IA.')), 25000)
-    );
-
-    const response: any = await Promise.race([aiPromise, timeoutPromise]);
-    const jsonText = (response?.text ?? '').trim();
-    if (!jsonText) {
-      return res.status(502).json({ error: 'Réponse vide du service de lecture photo.' });
+    if (!ai && !groqKey) {
+      return res.status(503).json({
+        error: 'Lecture photo momentanément indisponible sur le serveur. Utilisez la recherche manuelle par mot-clé ci-dessous.',
+      });
     }
 
-    const parsed = JSON.parse(jsonText);
-    const detectedItems = Array.isArray(parsed?.detectedItems) ? parsed.detectedItems : [];
+    const promptText = `Tu analyses une photo prise sur un tableau de bord ou écran multimédia automobile (${vehicleHint || 'véhicule chinois'}).
+RÈGLE ABSOLUE ANTI-HALLUCINATION VISUELLE :
+- Lis UNIQUEMENT les caractères chinois, icônes de voyants ou messages RÉELLEMENT visibles et lisibles sur cette image.
+- N'invente JAMAIS un texte chinois, un message Geely Coolray ou un voyant qui n'est pas clairement visible sur la photo.
+- Si l'image est floue, unie, vide, trop sombre ou ne contient aucun texte chinois lisible, renvoie IMPÉRATIVEMENT "detectedItems": [] et écris dans "summaryFr": "Aucun texte chinois lisible détecté sur cette photo. Rapprochez l'appareil photo du compteur ou de l'écran et évitez les reflets."
 
-    return res.json({
-      detectedItems,
-      summaryFr:
-        typeof parsed?.summaryFr === 'string' && parsed.summaryFr.trim()
-          ? parsed.summaryFr.trim()
-          : detectedItems.length > 0
-            ? `${detectedItems.length} élément(s) identifié(s) sur la photo.`
-            : 'Aucun texte chinois lisible détecté sur cette photo. Rapprochez l’appareil et évitez les reflets.',
-      safetyUrgency:
-        parsed?.safetyUrgency === 'urgent' || parsed?.safetyUrgency === 'attention'
-          ? parsed.safetyUrgency
-          : 'normal',
-      provider: 'gemini-4-hydrogen',
-      analyzedAt: new Date().toISOString(),
-    });
+Pour chaque élément RÉELLEMENT lisible sur l'image, fournis : le texte chinois exact visible, son pinyin, la traduction automobile précise en français, en anglais et en arabe, sa catégorie (voyant, message, menu, clim, autre), sa gravité (Rouge, Orange, Vert, Info) et un conseil pratique bref en français.`;
+
+    if (ai) {
+      const geminiModelsToTry = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+      let lastGeminiErr: any = null;
+
+      for (const modelName of geminiModelsToTry) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const aiPromise = ai.models.generateContent({
+              model: modelName,
+              contents: {
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: cleanMime,
+                      data: rawBase64,
+                    },
+                  },
+                  { text: promptText },
+                ],
+              },
+              config: {
+                systemInstruction: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION,
+                seed: 42,
+                thinkingConfig: {
+                  thinkingLevel: ThinkingLevel.LOW,
+                },
+                responseMimeType: 'application/json',
+                responseSchema: {
+                  type: Type.OBJECT,
+                  properties: {
+                    detectedItems: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          chinois: { type: Type.STRING },
+                          pinyin: { type: Type.STRING },
+                          francais: { type: Type.STRING },
+                          english: { type: Type.STRING },
+                          arabe: { type: Type.STRING },
+                          category: { type: Type.STRING },
+                          severity: { type: Type.STRING },
+                          advice: { type: Type.STRING },
+                        },
+                      },
+                    },
+                    summaryFr: { type: Type.STRING },
+                    safetyUrgency: { type: Type.STRING },
+                  },
+                },
+              },
+            });
+
+            const timeoutPromise = new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error('Délai dépassé lors de la lecture photo IA.')), 25000)
+            );
+
+            const response: any = await Promise.race([aiPromise, timeoutPromise]);
+            const jsonText = (response?.text ?? '').trim();
+            if (!jsonText) {
+              throw new Error('Réponse vide du service de lecture photo.');
+            }
+
+            const parsed = JSON.parse(jsonText);
+            const detectedItems = Array.isArray(parsed?.detectedItems) ? parsed.detectedItems : [];
+
+            return res.json({
+              detectedItems,
+              summaryFr:
+                typeof parsed?.summaryFr === 'string' && parsed.summaryFr.trim()
+                  ? parsed.summaryFr.trim()
+                  : detectedItems.length > 0
+                    ? `${detectedItems.length} élément(s) identifié(s) sur la photo.`
+                    : 'Aucun texte chinois lisible détecté sur cette photo. Rapprochez l’appareil et évitez les reflets.',
+              safetyUrgency:
+                parsed?.safetyUrgency === 'urgent' || parsed?.safetyUrgency === 'attention'
+                  ? parsed.safetyUrgency
+                  : 'normal',
+              provider: modelName,
+              analyzedAt: new Date().toISOString(),
+            });
+          } catch (geminiErr: any) {
+            lastGeminiErr = geminiErr;
+            const errStatus = typeof geminiErr?.status === 'number' ? geminiErr.status : 0;
+            const errMsg = String(geminiErr?.message || '');
+            const isTransient = errStatus === 503 || errStatus === 429 || errMsg.includes('503') || errMsg.includes('UNAVAILABLE');
+            if (isTransient && attempt === 0) {
+              await new Promise((r) => setTimeout(r, 1200));
+              continue;
+            }
+            break;
+          }
+        }
+      }
+
+      if (!groqKey && lastGeminiErr) {
+        throw lastGeminiErr;
+      }
+      if (lastGeminiErr) {
+        console.warn('Gemini vision failed, trying Groq vision fallback:', lastGeminiErr?.message);
+      }
+    }
+
+    // Fallback Groq Vision (llama-4-scout-17b-16e-instruct) when GROQ_API_KEY is configured on Render
+    const groqVisionModel = process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct';
+    const groqController = new AbortController();
+    const groqTimer = setTimeout(() => groqController.abort(), 22000);
+    try {
+      const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${groqKey}`,
+        },
+        body: JSON.stringify({
+          model: groqVisionModel,
+          temperature: 0.0,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION },
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'text',
+                  text: `${promptText}\nRéponds STRICTEMENT en JSON : {"detectedItems":[{"chinois":"","pinyin":"","francais":"","english":"","arabe":"","category":"voyant|message|menu|clim|autre","severity":"Rouge|Orange|Vert|Info","advice":""}],"summaryFr":"","safetyUrgency":"normal|attention|urgent"}`,
+                },
+                {
+                  type: 'image_url',
+                  image_url: { url: `data:${cleanMime};base64,${rawBase64}` },
+                },
+              ],
+            },
+          ],
+        }),
+        signal: groqController.signal,
+      });
+      if (!groqRes.ok) {
+        const errBody = await groqRes.text().catch(() => '');
+        throw new Error(`Service vision HTTP ${groqRes.status}: ${errBody.slice(0, 140)}`);
+      }
+      const groqData: any = await groqRes.json();
+      const groqContent = (groqData?.choices?.[0]?.message?.content || '').trim();
+      const parsed = JSON.parse(groqContent);
+      const detectedItems = Array.isArray(parsed?.detectedItems) ? parsed.detectedItems : [];
+      return res.json({
+        detectedItems,
+        summaryFr:
+          typeof parsed?.summaryFr === 'string' && parsed.summaryFr.trim()
+            ? parsed.summaryFr.trim()
+            : detectedItems.length > 0
+              ? `${detectedItems.length} élément(s) identifié(s) sur la photo.`
+              : 'Aucun texte chinois lisible détecté sur cette photo.',
+        safetyUrgency:
+          parsed?.safetyUrgency === 'urgent' || parsed?.safetyUrgency === 'attention'
+            ? parsed.safetyUrgency
+            : 'normal',
+        provider: 'groq-deterministic',
+        analyzedAt: new Date().toISOString(),
+      });
+    } finally {
+      clearTimeout(groqTimer);
+    }
   } catch (error: any) {
     console.error('Error in /api/translate/cockpit-photo:', error?.message || error);
     const status = typeof error?.status === 'number' && error.status >= 400 && error.status < 600 ? error.status : 502;
-    return res.status(status).json({
-      error: error?.message || 'Erreur lors de l’analyse photo du cockpit.',
-    });
+    const rawMsg = String(error?.message || '');
+    const friendlyError =
+      status === 503 || rawMsg.includes('503') || rawMsg.includes('UNAVAILABLE')
+        ? 'Service de lecture photo temporairement saturé. Réessayez dans quelques secondes ou utilisez la recherche manuelle ci-dessous.'
+        : status === 429 || rawMsg.includes('429') || rawMsg.includes('RESOURCE_EXHAUSTED')
+          ? 'Quota de lecture photo temporairement atteint. Patientez quelques instants avant de réessayer.'
+          : rawMsg.startsWith('{')
+            ? 'Erreur temporaire lors de l’analyse photo. Réessayez dans quelques secondes.'
+            : rawMsg || 'Erreur lors de l’analyse photo du cockpit.';
+    return res.status(status).json({ error: friendlyError });
   }
 });
 
