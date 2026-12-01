@@ -47,12 +47,16 @@ interface Pack4ManifestApp {
   sizeBytes?: number | null;
   version?: string | null;
   cachedInVault?: boolean;
+  excludeFromZip?: boolean;
   officialReleasesUrl: string;
 }
 
 const PACK4_CLIENT_APPS_FALLBACK: Pack4ManifestApp[] = [
   { repo: 'lordnordic-debug/StradaOS', label: 'Strada OS Launcher', fileName: 'StradaOS.apk', officialReleasesUrl: 'https://github.com/lordnordic-debug/StradaOS/releases' },
-  { repo: 'organicmaps/organicmaps', label: 'Organic Maps GPS DZ', fileName: 'OrganicMaps.apk', officialReleasesUrl: 'https://github.com/organicmaps/organicmaps/releases' },
+  { repo: 'organicmaps/organicmaps', label: 'Organic Maps GPS Hors-Ligne Algérie', fileName: 'OrganicMaps.apk', officialReleasesUrl: 'https://github.com/organicmaps/organicmaps/releases' },
+  { repo: 'fdroid/net.osmand.plus', label: 'OsmAnd~ Pro (GPS Hors-Ligne Algérie 58 Wilayas)', fileName: 'osmand_plus.apk', officialReleasesUrl: 'https://f-droid.org/packages/net.osmand.plus/' },
+  { repo: 'fdroid/us.spotco.maps', label: 'GMaps WV (Google Maps Sans Play Services)', fileName: 'spotco_maps.apk', officialReleasesUrl: 'https://f-droid.org/packages/us.spotco.maps/' },
+  { repo: 'fdroid/com.aurora.store', label: 'Aurora Store (Google Maps & Waze Officiels)', fileName: 'aurora_store.apk', officialReleasesUrl: 'https://f-droid.org/packages/com.aurora.store/' },
   { repo: 'team-spotube/spotube', label: 'Spotube (Spotify Sans Pub)', fileName: 'Spotube.apk', officialReleasesUrl: 'https://github.com/team-spotube/spotube/releases' },
   { repo: 'OuterTune/OuterTune', label: 'OuterTune (YouTube Music + MP3)', fileName: 'OuterTune.apk', officialReleasesUrl: 'https://github.com/OuterTune/OuterTune/releases' },
   { repo: 'yuliskov/SmartTube', label: 'SmartTube (YouTube Sans Pub)', fileName: 'SmartTube_universal.apk', officialReleasesUrl: 'https://github.com/yuliskov/SmartTube/releases' },
@@ -66,6 +70,7 @@ const PACK4_CLIENT_APPS_FALLBACK: Pack4ManifestApp[] = [
   { repo: 'quran/quran_android', label: 'Quran Android Auto', fileName: 'QuranAndroid.apk', officialReleasesUrl: 'https://github.com/quran/quran_android/releases' },
   { repo: 'oxyroid/M3UAndroid', label: 'M3UAndroid IPTV Coran & TV DZ', fileName: 'M3UAndroid.apk', officialReleasesUrl: 'https://github.com/oxyroid/M3UAndroid/releases' },
   { repo: 'segler-alex/RadioDroid', label: 'RadioDroid Radio Algérienne', fileName: 'RadioDroid.apk', officialReleasesUrl: 'https://github.com/segler-alex/RadioDroid/releases' },
+  { repo: 'osmand/algeria-offline-map', label: 'Carte Algérie Hors-Ligne OsmAnd (58 Wilayas · ~289 Mo)', fileName: 'Algeria_africa_2.obf.zip', sizeBytes: 302678261, excludeFromZip: true, officialReleasesUrl: 'https://download.osmand.net/list.php' },
 ];
 
 const PAID_TIER_OPTIONS: { id: VaultPaidTier; label: string; short: string }[] = [
@@ -525,6 +530,10 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     '[pack4_strada_os]',
     'stradaos',
     'organicmaps',
+    'osmand',
+    'spotco.maps',
+    'gmaps',
+    'aurora.store',
     'spotube',
     'outertune',
     'smarttube',
@@ -1052,22 +1061,22 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 <span>Pack 4 Tout-en-Un · Strada OS</span>
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-500/40">
-                {pack4ManifestApps.length} APK prêts (Flux Direct + Coffre)
+                {pack4ManifestApps.filter((a) => !a.excludeFromZip).length} APK + Carte Algérie prêts
               </span>
               {(isAdmin || pack4VaultItems.length > 0) && (
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-950 text-cyan-300 border border-slate-700">
-                  {pack4VaultItems.length}/15 en cache serveur
+                  {pack4VaultItems.length}/18 en cache serveur
                 </span>
               )}
             </div>
             <h2 className="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-violet-400 shrink-0" />
-              <span>Pack 4 · Strada OS + Maps + Spotify + YouTube + Jarvis + Equalizer + LED + Coran + Radio DZ</span>
+              <span>Pack 4 · Strada OS + Google Maps + GPS Hors-Ligne Algérie + Spotify + YouTube + Jarvis + Equalizer + LED + Coran + Radio DZ</span>
             </h2>
             <p className="text-xs text-slate-300 leading-relaxed max-w-3xl">
-              Télécharge tout le Pack 4 (<strong>{pack4ManifestApps.length} APK + script ADB Wi-Fi</strong>) en{' '}
+              Télécharge tout le Pack 4 (<strong>{pack4ManifestApps.filter((a) => !a.excludeFromZip).length} APK dont Google Maps sans Play Services &amp; GPS Hors-Ligne Algérie + script ADB Wi-Fi</strong>) en{' '}
               <strong>1 seul fichier .ZIP</strong> directement dans votre dossier{' '}
-              <code className="text-cyan-300">Téléchargements</code> — même lorsque aucun APK n&apos;est encore pré-stocké sur le serveur.
+              <code className="text-cyan-300">Téléchargements</code> — plus la carte Algérie hors-ligne OsmAnd (~289 Mo) accessible dans la liste.
             </p>
           </div>
 
@@ -1082,12 +1091,12 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 {importingPack4 ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Import GitHub → Coffre...</span>
+                    <span>Import Sources → Coffre...</span>
                   </>
                 ) : (
                   <>
                     <Upload className="w-4 h-4" />
-                    <span>Mettre en Cache ({pack4VaultItems.length}/15)</span>
+                    <span>Mettre en Cache ({pack4VaultItems.length}/18)</span>
                   </>
                 )}
               </button>
@@ -1130,7 +1139,9 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 ) : (
                   <>
                     <Download className="w-4 h-4" />
-                    <span>Télécharger Pack 4 (.ZIP · 15 APK en 1 Clic)</span>
+                    <span>
+                      Télécharger Pack 4 (.ZIP · {pack4ManifestApps.filter((a) => !a.excludeFromZip).length} APK en 1 Clic)
+                    </span>
                   </>
                 )}
               </button>
@@ -1141,7 +1152,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
               onClick={() => setShowPack4IndividualList((prev) => !prev)}
               className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer"
             >
-              <span>Choisir APK par APK ({pack4ManifestApps.length})</span>
+              <span>Choisir APK / Carte DZ ({pack4ManifestApps.length})</span>
               {showPack4IndividualList ? (
                 <ChevronUp className="w-4 h-4 text-cyan-400" />
               ) : (
@@ -1155,10 +1166,15 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
           <div className="pt-3 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {pack4ManifestApps.map((app, index) => {
               const isBusy = pack4BusyRepo === app.repo;
+              const isMapFile = Boolean(app.excludeFromZip);
               return (
                 <div
                   key={app.repo}
-                  className="p-3 rounded-xl bg-slate-950/85 border border-slate-800 flex items-center justify-between gap-2.5"
+                  className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 ${
+                    isMapFile
+                      ? 'bg-emerald-950/35 border-emerald-500/45'
+                      : 'bg-slate-950/85 border-slate-800'
+                  }`}
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5">
@@ -1192,14 +1208,18 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                       type="button"
                       disabled={isBusy || pack4BusyRepo === '__ZIP__'}
                       onClick={() => void handleDownloadPack4SingleApp(app)}
-                      className="px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 disabled:opacity-50 text-cyan-200 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                      className={`px-2.5 py-1.5 rounded-lg border disabled:opacity-50 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer ${
+                        isMapFile
+                          ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-500/50 text-emerald-200'
+                          : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-200'
+                      }`}
                     >
                       {isBusy ? (
                         <RefreshCw className="w-3 h-3 animate-spin" />
                       ) : (
                         <Download className="w-3 h-3" />
                       )}
-                      <span>APK</span>
+                      <span>{isMapFile ? 'Carte DZ' : 'APK'}</span>
                     </button>
                   )}
                 </div>

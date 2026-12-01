@@ -361,7 +361,7 @@ const WORKSHOP_PROFIT_PACKS: WorkshopProfitPack[] = [
   },
   {
     id: 'pack_strada_os_allinone',
-    title: 'Pack 4 · Strada OS Complet (Multimédia, Jarvis, Coran & Radio DZ)',
+    title: 'Pack 4 · Strada OS + Google Maps + GPS Algérie + Multimédia & Coran DZ',
     priceDzd: '12 000 – 18 000 DA',
     targetVehicles: 'Tous autoradios chinois (Android 4.1 à 14) & Tablettes',
     badgeColor: 'text-violet-300 border-violet-500/40 bg-violet-950/50',
@@ -369,6 +369,9 @@ const WORKSHOP_PROFIT_PACKS: WorkshopProfitPack[] = [
     matchKeywords: [
       'stradaos',
       'organicmaps',
+      'osmand',
+      'spotco.maps',
+      'aurora.store',
       'spotube',
       'outertune',
       'smarttube',
@@ -384,7 +387,7 @@ const WORKSHOP_PROFIT_PACKS: WorkshopProfitPack[] = [
       'radiodroid',
     ],
     summary:
-      'Strada OS + Maps DZ + Spotify (Spotube) + YouTube + Jarvis + Equalizer (allEQ/OpenEQ) + LED Ambiance (BLEDOM/WLED) + Chaîne Coran TV + Radio Algérienne.',
+      'Strada OS + Google Maps (GMaps WV + Aurora Store) + GPS Hors-Ligne Algérie (Organic Maps + OsmAnd~) + Spotify + YouTube + Jarvis + Equalizer + LED Ambiance + Coran TV + Radio DZ.',
     repos: [
       {
         repo: 'lordnordic-debug/StradaOS',
@@ -394,7 +397,22 @@ const WORKSHOP_PROFIT_PACKS: WorkshopProfitPack[] = [
       {
         repo: 'organicmaps/organicmaps',
         folder: '04_Pack_StradaOS_Complet',
-        label: 'Organic Maps (GPS DZ Hors-Ligne)',
+        label: 'Organic Maps (GPS Algérie Hors-Ligne)',
+      },
+      {
+        repo: 'fdroid/net.osmand.plus',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'OsmAnd~ Pro (GPS Hors-Ligne Algérie 58 Wilayas)',
+      },
+      {
+        repo: 'fdroid/us.spotco.maps',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'GMaps WV (Google Maps Sans Play Services)',
+      },
+      {
+        repo: 'fdroid/com.aurora.store',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'Aurora Store (Google Maps & Waze Officiels)',
       },
       {
         repo: 'team-spotube/spotube',
@@ -487,31 +505,44 @@ SPECS = json.loads('${specJson}')
 for repo, folder, hint in SPECS:
     dest_dir = os.path.join(PACKS_ROOT, folder)
     os.makedirs(dest_dir, exist_ok=True)
-    url = f"https://api.github.com/repos/{repo}/releases?per_page=3"
-    req = urllib.request.Request(url, headers={"User-Agent": "AutoPro-Termux-Pack/1.0"})
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            releases = json.loads(r.read().decode())
-        apks = [
-            a for rel in releases for a in rel.get("assets", [])
-            if a.get("name", "").lower().endswith(".apk")
-            and str(a.get("browser_download_url", "")).startswith("https://github.com/")
-        ]
-        if not apks:
-            print(f"[SKIP] Aucun APK trouve sur {repo}")
-            continue
-        chosen = next((a for a in apks if hint and hint.lower() in a["name"].lower()), apks[0])
-        raw_name = chosen["name"]
-        repo_short = repo.split("/")[-1]
-        needs_prefix = raw_name.lower() in ("app-release.apk", "app-debug.apk", "app-release-signed.apk") or raw_name[0].isdigit()
-        safe_name = f"{repo_short}_{raw_name}" if needs_prefix else raw_name
+        if repo.startswith("fdroid/"):
+            pkg = repo.split("/", 1)[1]
+            req = urllib.request.Request(f"https://f-droid.org/api/v1/packages/{pkg}", headers={"User-Agent": "AutoPro-Termux-Pack/1.0"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                meta = json.loads(r.read().decode())
+            ver = meta.get("suggestedVersionCode")
+            if not ver:
+                print(f"[SKIP] Version F-Droid introuvable pour {pkg}")
+                continue
+            dl_url = f"https://f-droid.org/repo/{pkg}_{ver}.apk"
+            safe_name = f"{pkg.replace('.', '_')}_v{ver}.apk"
+        else:
+            url = f"https://api.github.com/repos/{repo}/releases?per_page=3"
+            req = urllib.request.Request(url, headers={"User-Agent": "AutoPro-Termux-Pack/1.0"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                releases = json.loads(r.read().decode())
+            apks = [
+                a for rel in releases for a in rel.get("assets", [])
+                if a.get("name", "").lower().endswith(".apk")
+                and str(a.get("browser_download_url", "")).startswith("https://github.com/")
+            ]
+            if not apks:
+                print(f"[SKIP] Aucun APK trouve sur {repo}")
+                continue
+            chosen = next((a for a in apks if hint and hint.lower() in a["name"].lower()), apks[0])
+            raw_name = chosen["name"]
+            repo_short = repo.split("/")[-1]
+            needs_prefix = raw_name.lower() in ("app-release.apk", "app-debug.apk", "app-release-signed.apk") or raw_name[0].isdigit()
+            safe_name = f"{repo_short}_{raw_name}" if needs_prefix else raw_name
+            dl_url = chosen["browser_download_url"]
         out_path = os.path.join(dest_dir, safe_name)
         if os.path.exists(out_path) and os.path.getsize(out_path) > 10000:
             print(f"[OK deja present] {folder}/{safe_name}")
             continue
         print(f"[DL] {folder}/{safe_name}...")
-        dl_req = urllib.request.Request(chosen["browser_download_url"], headers={"User-Agent": "AutoPro-Termux-Pack/1.0"})
-        with urllib.request.urlopen(dl_req, timeout=120) as dl, open(out_path, "wb") as f:
+        dl_req = urllib.request.Request(dl_url, headers={"User-Agent": "AutoPro-Termux-Pack/1.0"})
+        with urllib.request.urlopen(dl_req, timeout=180) as dl, open(out_path, "wb") as f:
             while True:
                 chunk = dl.read(65536)
                 if not chunk:
@@ -529,7 +560,12 @@ function downloadAdbWifiPackBat(pack: WorkshopProfitPack, targetIp: string) {
   const ipWithPort = cleanIp.includes(':') ? cleanIp : `${cleanIp}:5555`;
   const folderName = pack.repos[0]?.folder || pack.id;
   const repoRows = pack.repos
-    .map((r) => `echo   - ${r.label} [https://github.com/${r.repo}/releases]`)
+    .map((r) => {
+      const url = r.repo.startsWith('fdroid/')
+        ? `https://f-droid.org/packages/${r.repo.split('/', 2)[1]}/`
+        : `https://github.com/${r.repo}/releases`;
+      return `echo   - ${r.label} [${url}]`;
+    })
     .join('\r\n');
 
   const batContent = `@echo off

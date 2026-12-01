@@ -4076,9 +4076,39 @@ app.post('/api/admin/vault/import-github', requireAdmin, async (req, res) => {
   }
 });
 
-const PACK4_STRADA_OS_SPECS: { repo: string; assetHint?: string; label: string }[] = [
+interface Pack4StradaSpec {
+  repo: string;
+  sourceType?: 'github' | 'fdroid' | 'direct_map';
+  fdroidPackage?: string;
+  directUrl?: string;
+  directFileName?: string;
+  directHtmlUrl?: string;
+  assetHint?: string;
+  label: string;
+  excludeFromZip?: boolean;
+}
+
+const PACK4_STRADA_OS_SPECS: Pack4StradaSpec[] = [
   { repo: 'lordnordic-debug/StradaOS', label: 'Strada OS Launcher' },
-  { repo: 'organicmaps/organicmaps', label: 'Organic Maps GPS DZ' },
+  { repo: 'organicmaps/organicmaps', label: 'Organic Maps GPS Hors-Ligne Algérie' },
+  {
+    repo: 'fdroid/net.osmand.plus',
+    sourceType: 'fdroid',
+    fdroidPackage: 'net.osmand.plus',
+    label: 'OsmAnd~ Pro (GPS Hors-Ligne Algérie 58 Wilayas)',
+  },
+  {
+    repo: 'fdroid/us.spotco.maps',
+    sourceType: 'fdroid',
+    fdroidPackage: 'us.spotco.maps',
+    label: 'GMaps WV (Google Maps Sans Play Services)',
+  },
+  {
+    repo: 'fdroid/com.aurora.store',
+    sourceType: 'fdroid',
+    fdroidPackage: 'com.aurora.store',
+    label: 'Aurora Store (Google Maps & Waze Officiels)',
+  },
   { repo: 'team-spotube/spotube', label: 'Spotube (Spotify Sans Pub)' },
   { repo: 'OuterTune/OuterTune', label: 'OuterTune (YouTube Music + MP3)' },
   { repo: 'yuliskov/SmartTube', assetHint: 'universal', label: 'SmartTube (YouTube Sans Pub)' },
@@ -4092,7 +4122,187 @@ const PACK4_STRADA_OS_SPECS: { repo: string; assetHint?: string; label: string }
   { repo: 'quran/quran_android', assetHint: 'no-google', label: 'Quran Android Auto' },
   { repo: 'oxyroid/M3UAndroid', assetHint: 'universal', label: 'M3UAndroid IPTV Coran & TV DZ' },
   { repo: 'segler-alex/RadioDroid', assetHint: 'free-release', label: 'RadioDroid Radio Algérienne' },
+  {
+    repo: 'osmand/algeria-offline-map',
+    sourceType: 'direct_map',
+    directUrl: 'https://download.osmand.net/download.php?standard=yes&file=Algeria_africa_2.obf.zip',
+    directFileName: 'Algeria_africa_2.obf.zip',
+    directHtmlUrl: 'https://download.osmand.net/list.php',
+    label: 'Carte Algérie Hors-Ligne OsmAnd (58 Wilayas · ~289 Mo)',
+    excludeFromZip: true,
+  },
 ];
+
+const fdroidPackageCache = new Map<
+  string,
+  { expiresAtMs: number; fileName: string; downloadUrl: string; version: string }
+>();
+
+const isAllowedPack4UpstreamHost = (rawUrl: string): boolean => {
+  if (isAllowedGithubDownloadHost(rawUrl)) return true;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'f-droid.org' ||
+      host === 'download.osmand.net' ||
+      host.endsWith('.osmand.net')
+    );
+  } catch {
+    return false;
+  }
+};
+
+async function openVerifiedPack4Stream(assetUrl: string, signal: AbortSignal): Promise<Response | null> {
+  let currentUrl = assetUrl;
+  for (let hop = 0; hop < 5; hop++) {
+    if (!isAllowedPack4UpstreamHost(currentUrl)) {
+      return null;
+    }
+    const resp = await fetch(currentUrl, {
+      redirect: 'manual',
+      headers: { 'User-Agent': 'AutoPro-DZ-Vault-Stream/1.0' },
+      signal,
+    });
+    if (resp.status >= 300 && resp.status < 400) {
+      const loc = resp.headers.get('location');
+      if (!loc) return null;
+      currentUrl = new URL(loc, currentUrl).toString();
+      continue;
+    }
+    return resp;
+  }
+  return null;
+}
+
+async function resolvePack4Asset(spec: Pack4StradaSpec): Promise<{
+  ok: true;
+  fileName: string;
+  downloadUrl: string;
+  version: string;
+  sizeBytes: number;
+  sha256: string | null;
+  license: string;
+  officialHtmlUrl: string;
+  contentType: string;
+} | {
+  ok: false;
+  error: string;
+}> {
+  if (spec.sourceType === 'direct_map' && spec.directUrl && spec.directFileName) {
+    return {
+      ok: true,
+      fileName: spec.directFileName,
+      downloadUrl: spec.directUrl,
+      version: 'DZ-Offline',
+      sizeBytes: 302_678_261,
+      sha256: null,
+      license: 'OpenStreetMap / ODbL (Gratuit)',
+      officialHtmlUrl: spec.directHtmlUrl || 'https://download.osmand.net/list.php',
+      contentType: 'application/zip',
+    };
+  }
+
+  if (spec.sourceType === 'fdroid' && spec.fdroidPackage) {
+    const pkg = spec.fdroidPackage;
+    const cached = fdroidPackageCache.get(pkg);
+    if (cached && cached.expiresAtMs > Date.now()) {
+      return {
+        ok: true,
+        fileName: cached.fileName,
+        downloadUrl: cached.downloadUrl,
+        version: cached.version,
+        sizeBytes: 0,
+        sha256: null,
+        license: 'Open-Source F-Droid (Signé Officiellement)',
+        officialHtmlUrl: `https://f-droid.org/packages/${pkg}/`,
+        contentType: 'application/vnd.android.package-archive',
+      };
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 9000);
+    try {
+      const apiRes = await fetch(`https://f-droid.org/api/v1/packages/${encodeURIComponent(pkg)}`, {
+        headers: { 'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0' },
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (!apiRes.ok) {
+        return { ok: false, error: `F-Droid HTTP ${apiRes.status}` };
+      }
+      const meta: any = await apiRes.json();
+      const verCode = Number(meta?.suggestedVersionCode);
+      if (!Number.isFinite(verCode) || verCode <= 0) {
+        return { ok: false, error: 'Version F-Droid introuvable.' };
+      }
+      const shortName = pkg.split('.').slice(-2).join('_');
+      const fileName = `${shortName}_v${verCode}.apk`;
+      const downloadUrl = `https://f-droid.org/repo/${pkg}_${verCode}.apk`;
+      const version = `v${verCode}`;
+      fdroidPackageCache.set(pkg, {
+        expiresAtMs: Date.now() + 30 * 60 * 1000,
+        fileName,
+        downloadUrl,
+        version,
+      });
+      return {
+        ok: true,
+        fileName,
+        downloadUrl,
+        version,
+        sizeBytes: 0,
+        sha256: null,
+        license: 'Open-Source F-Droid (Signé Officiellement)',
+        officialHtmlUrl: `https://f-droid.org/packages/${pkg}/`,
+        contentType: 'application/vnd.android.package-archive',
+      };
+    } catch {
+      clearTimeout(timeout);
+      return { ok: false, error: 'Timeout F-Droid API.' };
+    }
+  }
+
+  const entry = OFFICIAL_GITHUB_REPOS.find(
+    (r) => r.repo.toLowerCase() === spec.repo.toLowerCase()
+  );
+  if (!entry) {
+    return { ok: false, error: 'Dépôt introuvable dans la liste blanche.' };
+  }
+
+  const relResult = await fetchOfficialGithubReleases(entry);
+  if (!relResult.ok || relResult.assets.length === 0) {
+    return { ok: false, error: !relResult.ok ? relResult.error : 'Aucun APK trouvé.' };
+  }
+
+  const hint = (spec.assetHint || '').toLowerCase();
+  const asset =
+    (hint ? relResult.assets.find((a) => a.name.toLowerCase().includes(hint)) : undefined) ||
+    relResult.assets[0];
+  if (!asset) {
+    return { ok: false, error: 'Asset APK introuvable.' };
+  }
+
+  const rawName = asset.name;
+  const needsPrefix =
+    ['app-release.apk', 'app-debug.apk', 'app-release-signed.apk'].includes(
+      rawName.toLowerCase()
+    ) || /^\d/.test(rawName);
+  const cleanFileName = needsPrefix ? `${entry.name}_${rawName}` : rawName;
+
+  return {
+    ok: true,
+    fileName: cleanFileName,
+    downloadUrl: asset.downloadUrl,
+    version: asset.releaseTag || 'v1.0',
+    sizeBytes: asset.sizeBytes,
+    sha256: asset.sha256 ?? null,
+    license: entry.license,
+    officialHtmlUrl: entry.officialHtmlUrl,
+    contentType: 'application/vnd.android.package-archive',
+  };
+}
 
 app.post('/api/admin/vault/import-pack4', requireAdmin, async (req, res) => {
   const allowedTiers = Array.isArray(req.body?.allowedTiers)
@@ -4105,40 +4315,25 @@ app.post('/api/admin/vault/import-pack4', requireAdmin, async (req, res) => {
   const failedRepos: { repo: string; error: string }[] = [];
 
   for (const spec of PACK4_STRADA_OS_SPECS) {
-    const entry = OFFICIAL_GITHUB_REPOS.find(
-      (r) => r.repo.toLowerCase() === spec.repo.toLowerCase()
-    );
-    if (!entry) {
-      failedRepos.push({ repo: spec.repo, error: 'Dépôt introuvable dans la liste blanche.' });
-      continue;
-    }
+    if (spec.excludeFromZip) continue;
 
     const alreadyPresent = existingItems.some((item) => {
       const notesLower = (item.notes || '').toLowerCase();
-      return notesLower.includes(entry.repo.toLowerCase());
+      return notesLower.includes(spec.repo.toLowerCase());
     });
     if (alreadyPresent) {
-      skippedRepos.push(entry.repo);
+      skippedRepos.push(spec.repo);
       continue;
     }
 
-    const relResult = await fetchOfficialGithubReleases(entry);
-    if (!relResult.ok || relResult.assets.length === 0) {
-      failedRepos.push({
-        repo: entry.repo,
-        error: !relResult.ok ? relResult.error : 'Aucun APK trouvé.',
-      });
+    const resolved = await resolvePack4Asset(spec);
+    if (!resolved.ok) {
+      failedRepos.push({ repo: spec.repo, error: resolved.error });
       continue;
     }
 
-    const hint = (spec.assetHint || '').toLowerCase();
-    const asset =
-      (hint
-        ? relResult.assets.find((a) => a.name.toLowerCase().includes(hint))
-        : undefined) || relResult.assets[0];
-
-    if (!asset || asset.sizeBytes > MAX_VAULT_FILE_BYTES) {
-      failedRepos.push({ repo: entry.repo, error: 'Asset APK invalide ou > 250 Mo.' });
+    if (resolved.sizeBytes > MAX_VAULT_FILE_BYTES) {
+      failedRepos.push({ repo: spec.repo, error: 'Asset APK > 250 Mo.' });
       continue;
     }
 
@@ -4148,31 +4343,10 @@ app.post('/api/admin/vault/import-pack4', requireAdmin, async (req, res) => {
     let writeFd: number | null = null;
 
     try {
-      let currentUrl = asset.downloadUrl;
-      let downloadRes: Response | null = null;
-      for (let hop = 0; hop < 4; hop++) {
-        if (!isAllowedGithubDownloadHost(currentUrl)) {
-          downloadRes = null;
-          break;
-        }
-        const resp = await fetch(currentUrl, {
-          redirect: 'manual',
-          headers: { 'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0' },
-          signal: controller.signal,
-        });
-        if (resp.status >= 300 && resp.status < 400) {
-          const loc = resp.headers.get('location');
-          if (!loc) break;
-          currentUrl = new URL(loc, currentUrl).toString();
-          continue;
-        }
-        downloadRes = resp;
-        break;
-      }
-
+      const downloadRes = await openVerifiedPack4Stream(resolved.downloadUrl, controller.signal);
       if (!downloadRes || !downloadRes.ok || !downloadRes.body) {
         clearTimeout(timeout);
-        failedRepos.push({ repo: entry.repo, error: 'Téléchargement GitHub échoué.' });
+        failedRepos.push({ repo: spec.repo, error: 'Téléchargement source échoué.' });
         continue;
       }
 
@@ -4198,30 +4372,23 @@ app.post('/api/admin/vault/import-pack4', requireAdmin, async (req, res) => {
       clearTimeout(timeout);
 
       if (exceeded) {
-        failedRepos.push({ repo: entry.repo, error: 'Fichier > 250 Mo.' });
+        failedRepos.push({ repo: spec.repo, error: 'Fichier > 250 Mo.' });
         continue;
       }
 
-      const rawName = asset.name;
-      const needsPrefix =
-        ['app-release.apk', 'app-debug.apk', 'app-release-signed.apk'].includes(
-          rawName.toLowerCase()
-        ) || /^\d/.test(rawName);
-      const cleanFileName = needsPrefix ? `${entry.name}_${rawName}` : rawName;
-
       const saved = saasDatabase.saveVaultPackageFromFile({
         title: `[Pack 4] ${spec.label}`,
-        originalFileName: cleanFileName,
-        version: asset.releaseTag || 'v1.0',
+        originalFileName: resolved.fileName,
+        version: resolved.version,
         category: 'Pack Atelier',
         allowedTiers,
-        notes: `[PACK4_STRADA_OS] Source GitHub (${entry.repo}) · ${entry.license} · SHA-256 vérifié`,
+        notes: `[PACK4_STRADA_OS] Source (${spec.repo}) · ${resolved.license} · SHA-256 vérifié`,
         sourceFilePath: tempDownloadPath,
-        expectedSha256: asset.sha256 ?? undefined,
+        expectedSha256: resolved.sha256 ?? undefined,
       });
 
       if (!saved.ok) {
-        failedRepos.push({ repo: entry.repo, error: saved.error });
+        failedRepos.push({ repo: spec.repo, error: saved.error });
       } else {
         importedItems.push(saved.item);
         existingItems.unshift(saved.item as any);
@@ -4229,8 +4396,8 @@ app.post('/api/admin/vault/import-pack4', requireAdmin, async (req, res) => {
     } catch (err: any) {
       clearTimeout(timeout);
       failedRepos.push({
-        repo: entry.repo,
-        error: err?.name === 'AbortError' ? 'Timeout GitHub' : 'Erreur réseau',
+        repo: spec.repo,
+        error: err?.name === 'AbortError' ? 'Timeout source' : 'Erreur réseau',
       });
     } finally {
       if (writeFd !== null) {
@@ -4277,43 +4444,28 @@ const prunePack4Tickets = () => {
   }
 };
 
-async function openVerifiedGithubAssetStream(assetUrl: string, signal: AbortSignal): Promise<Response | null> {
-  let currentUrl = assetUrl;
-  for (let hop = 0; hop < 4; hop++) {
-    if (!isAllowedGithubDownloadHost(currentUrl)) {
-      return null;
-    }
-    const resp = await fetch(currentUrl, {
-      redirect: 'manual',
-      headers: { 'User-Agent': 'AutoPro-DZ-Vault-Stream/1.0' },
-      signal,
-    });
-    if (resp.status >= 300 && resp.status < 400) {
-      const loc = resp.headers.get('location');
-      if (!loc) return null;
-      currentUrl = new URL(loc, currentUrl).toString();
-      continue;
-    }
-    return resp;
-  }
-  return null;
-}
-
 app.get('/api/vault/pack4-manifest', openAccessOrAuth, (_req, res) => {
   const items = PACK4_STRADA_OS_SPECS.map((spec) => {
     const entry = OFFICIAL_GITHUB_REPOS.find(
       (r) => r.repo.toLowerCase() === spec.repo.toLowerCase()
     );
     const localMatch = saasDatabase.findActiveVaultFileForRepo(spec.repo);
-    const cached = entry ? githubReleasesCache.get(entry.repo) : undefined;
+    const cachedGh = entry ? githubReleasesCache.get(entry.repo) : undefined;
+    const cachedFdroid = spec.fdroidPackage ? fdroidPackageCache.get(spec.fdroidPackage) : undefined;
     const hint = (spec.assetHint || '').toLowerCase();
     const asset =
-      cached?.assets && cached.assets.length > 0
-        ? (hint ? cached.assets.find((a) => a.name.toLowerCase().includes(hint)) : undefined) ||
-          cached.assets[0]
+      cachedGh?.assets && cachedGh.assets.length > 0
+        ? (hint ? cachedGh.assets.find((a) => a.name.toLowerCase().includes(hint)) : undefined) ||
+          cachedGh.assets[0]
         : undefined;
 
-    let displayFileName = localMatch?.fileName || asset?.name || `${spec.repo.split('/').pop()}.apk`;
+    let displayFileName =
+      localMatch?.fileName ||
+      spec.directFileName ||
+      cachedFdroid?.fileName ||
+      asset?.name ||
+      `${spec.fdroidPackage || spec.repo.split('/').pop()}.apk`;
+
     if (
       !localMatch &&
       asset?.name &&
@@ -4325,22 +4477,30 @@ app.get('/api/vault/pack4-manifest', openAccessOrAuth, (_req, res) => {
       displayFileName = `${entry?.name || spec.repo.split('/').pop()}_${asset.name}`;
     }
 
+    const officialReleasesUrl =
+      spec.directHtmlUrl ||
+      (spec.fdroidPackage
+        ? `https://f-droid.org/packages/${spec.fdroidPackage}/`
+        : entry?.officialHtmlUrl || `https://github.com/${spec.repo}/releases`);
+
     return {
       repo: spec.repo,
       label: spec.label,
       fileName: displayFileName,
-      sizeBytes: asset?.sizeBytes || null,
-      version: asset?.releaseTag || null,
+      sizeBytes: spec.sourceType === 'direct_map' ? 302_678_261 : asset?.sizeBytes || null,
+      version: cachedFdroid?.version || asset?.releaseTag || (spec.sourceType === 'direct_map' ? 'DZ-Offline' : null),
       cachedInVault: Boolean(localMatch),
-      officialReleasesUrl: entry?.officialHtmlUrl || `https://github.com/${spec.repo}/releases`,
+      excludeFromZip: Boolean(spec.excludeFromZip),
+      officialReleasesUrl,
     };
   });
 
   return res.json({
     success: true,
     packId: 'pack4_strada_os',
-    title: 'Pack 4 · Strada OS Complet (Multimédia, Jarvis, Coran & Radio DZ)',
-    totalApps: items.length,
+    title: 'Pack 4 · Strada OS + Google Maps + GPS Hors-Ligne Algérie + Multimédia & Coran DZ',
+    totalApps: items.filter((it) => !it.excludeFromZip).length,
+    totalItems: items.length,
     items,
   });
 });
@@ -4362,8 +4522,8 @@ app.post('/api/vault/pack4/create-ticket', requireAuth, (req: AuthenticatedReque
   const check = saasDatabase.verifyPaidPackSession({
     session,
     logActionDetails: targetSpec
-      ? `Téléchargement Pack 4 APK : ${targetSpec.label}`
-      : 'Téléchargement Pack 4 Strada OS Complet (.ZIP 15 APK)',
+      ? `Téléchargement Pack 4 : ${targetSpec.label}`
+      : 'Téléchargement Pack 4 Strada OS Complet (.ZIP 18 APK)',
   });
 
   if (!check.allowed) {
@@ -4392,7 +4552,9 @@ app.post('/api/vault/pack4/create-ticket', requireAuth, (req: AuthenticatedReque
     success: true,
     ticket,
     downloadPath,
-    fileName: targetSpec ? `${targetSpec.repo.split('/').pop()}.apk` : 'Pack4_StradaOS_Complet.zip',
+    fileName: targetSpec
+      ? targetSpec.directFileName || `${targetSpec.repo.split('/').pop()}.apk`
+      : 'Pack4_StradaOS_Complet.zip',
   });
 });
 
@@ -4411,10 +4573,7 @@ app.get('/api/vault/pack4/apk', async (req, res) => {
   const spec = PACK4_STRADA_OS_SPECS.find(
     (s) => s.repo.toLowerCase() === ticket.repo!.toLowerCase()
   );
-  const entry = spec
-    ? OFFICIAL_GITHUB_REPOS.find((r) => r.repo.toLowerCase() === spec.repo.toLowerCase())
-    : undefined;
-  if (!spec || !entry) {
+  if (!spec) {
     return res.status(404).json({ success: false, error: 'Application Pack 4 introuvable.' });
   }
 
@@ -4426,39 +4585,29 @@ app.get('/api/vault/pack4/apk', async (req, res) => {
     return res.sendFile(localMatch.filePath);
   }
 
-  const relResult = await fetchOfficialGithubReleases(entry);
-  if (!relResult.ok || relResult.assets.length === 0) {
+  const resolved = await resolvePack4Asset(spec);
+  if (!resolved.ok) {
     return res.status(502).json({
       success: false,
-      error: !relResult.ok ? relResult.error : 'Aucun fichier APK disponible sur GitHub.',
+      error: resolved.error,
     });
   }
-
-  const hint = (spec.assetHint || '').toLowerCase();
-  const asset =
-    (hint ? relResult.assets.find((a) => a.name.toLowerCase().includes(hint)) : undefined) ||
-    relResult.assets[0];
-
-  const rawName = asset.name;
-  const needsPrefix =
-    ['app-release.apk', 'app-debug.apk', 'app-release-signed.apk'].includes(rawName.toLowerCase()) ||
-    /^\d/.test(rawName);
-  const cleanFileName = needsPrefix ? `${entry.name}_${rawName}` : rawName;
 
   const controller = new AbortController();
   const onClose = () => controller.abort();
   req.on('close', onClose);
 
   try {
-    const streamRes = await openVerifiedGithubAssetStream(asset.downloadUrl, controller.signal);
+    const streamRes = await openVerifiedPack4Stream(resolved.downloadUrl, controller.signal);
     if (!streamRes || !streamRes.ok || !streamRes.body) {
-      return res.status(502).json({ success: false, error: 'Flux GitHub indisponible.' });
+      return res.status(502).json({ success: false, error: 'Flux source indisponible.' });
     }
 
-    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.setHeader('Content-Disposition', `attachment; filename="${cleanFileName}"`);
-    if (asset.sizeBytes > 0) {
-      res.setHeader('Content-Length', String(asset.sizeBytes));
+    res.setHeader('Content-Type', resolved.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${resolved.fileName}"`);
+    const upstreamLength = Number(streamRes.headers.get('content-length') || resolved.sizeBytes || 0);
+    if (upstreamLength > 0) {
+      res.setHeader('Content-Length', String(upstreamLength));
     }
     res.setHeader('Cache-Control', 'no-store');
 
@@ -4477,7 +4626,7 @@ app.get('/api/vault/pack4/apk', async (req, res) => {
     }
   } catch {
     if (!res.headersSent) {
-      return res.status(502).json({ success: false, error: 'Erreur lors du transfert APK.' });
+      return res.status(502).json({ success: false, error: 'Erreur lors du transfert.' });
     }
     res.end();
   } finally {
@@ -4511,15 +4660,22 @@ app.get('/api/vault/pack4/zip', async (req, res) => {
   req.on('close', onClose);
 
   const zip = new StreamingZipWriter(res);
+  const zipSpecs = PACK4_STRADA_OS_SPECS.filter((s) => !s.excludeFromZip);
 
   try {
     const readme = [
-      'AUTOPRO DZ - PACK 4 STRADA OS COMPLET (TOUT-EN-UN)',
-      '====================================================',
+      'AUTOPRO DZ - PACK 4 STRADA OS + GOOGLE MAPS + GPS ALGERIE HORS-LIGNE',
+      '========================================================================',
       `Client : ${ticket.clientName}`,
       '',
-      'Contenu inclus :',
-      ...PACK4_STRADA_OS_SPECS.map((s, idx) => `${idx + 1}. ${s.label} (${s.repo})`),
+      'Contenu inclus (18 APK) :',
+      ...zipSpecs.map((s, idx) => `${idx + 1}. ${s.label} (${s.repo})`),
+      '',
+      'Guide Navigation Algérie (Avec ou Sans Internet) :',
+      '- Google Maps direct sans Play Services : installez GMaps WV (us_spotco_maps_*.apk).',
+      '- Google Maps & Waze officiels : ouvrez Aurora Store (com_aurora_store_*.apk) et telechargez Google Maps / Waze.',
+      '- GPS Hors-Ligne Algerie (58 Wilayas sans 4G) : ouvrez Organic Maps ou OsmAnd~ puis telechargez la carte "Algerie / Algeria",',
+      '  ou telechargez directement Algeria_africa_2.obf.zip depuis le Coffre (bouton Carte Algerie Hors-Ligne).',
       '',
       'Installation sur autoradio Android :',
       '- Methode 1 (Cle USB FAT32) : copiez les .apk sur cle USB puis installez-les sur l\'autoradio.',
@@ -4534,12 +4690,8 @@ app.get('/api/vault/pack4/zip', async (req, res) => {
 
     const errorsLog: string[] = [];
 
-    for (const spec of PACK4_STRADA_OS_SPECS) {
+    for (const spec of zipSpecs) {
       if (clientClosed || res.destroyed) break;
-      const entry = OFFICIAL_GITHUB_REPOS.find(
-        (r) => r.repo.toLowerCase() === spec.repo.toLowerCase()
-      );
-      if (!entry) continue;
 
       const localMatch = saasDatabase.findActiveVaultFileForRepo(spec.repo);
       if (localMatch) {
@@ -4553,32 +4705,19 @@ app.get('/api/vault/pack4/zip', async (req, res) => {
         continue;
       }
 
-      const relResult = await fetchOfficialGithubReleases(entry);
-      if (!relResult.ok || relResult.assets.length === 0) {
-        errorsLog.push(`${spec.repo}: release indisponible`);
+      const resolved = await resolvePack4Asset(spec);
+      if (!resolved.ok) {
+        errorsLog.push(`${spec.repo}: ${resolved.error}`);
         continue;
       }
 
-      const hint = (spec.assetHint || '').toLowerCase();
-      const asset =
-        (hint ? relResult.assets.find((a) => a.name.toLowerCase().includes(hint)) : undefined) ||
-        relResult.assets[0];
-      if (!asset) continue;
-
-      const rawName = asset.name;
-      const needsPrefix =
-        ['app-release.apk', 'app-debug.apk', 'app-release-signed.apk'].includes(
-          rawName.toLowerCase()
-        ) || /^\d/.test(rawName);
-      const cleanFileName = needsPrefix ? `${entry.name}_${rawName}` : rawName;
-
-      const streamRes = await openVerifiedGithubAssetStream(asset.downloadUrl, controller.signal);
+      const streamRes = await openVerifiedPack4Stream(resolved.downloadUrl, controller.signal);
       if (!streamRes || !streamRes.ok || !streamRes.body) {
-        errorsLog.push(`${spec.repo}: flux GitHub indisponible`);
+        errorsLog.push(`${spec.repo}: flux source indisponible`);
         continue;
       }
 
-      await zip.beginFile(cleanFileName);
+      await zip.beginFile(resolved.fileName);
       const reader = streamRes.body.getReader();
       while (true) {
         const { done, value } = await reader.read();
