@@ -6,6 +6,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { saasDatabase, AuthTokenPayload, MAX_VAULT_FILE_BYTES } from './src/server/database';
+import { StreamingZipWriter } from './src/server/streamingZip';
 import type {
   OfficialGithubRepoEntry,
   OfficialExternalSourceEntry,
@@ -4256,6 +4257,355 @@ app.post('/api/admin/vault/import-pack4', requireAdmin, async (req, res) => {
     failedRepos,
     items: importedItems,
   });
+});
+
+interface Pack4DownloadTicket {
+  repo?: string;
+  clientName: string;
+  expiresAtMs: number;
+  usesLeft: number;
+}
+
+const pack4DownloadTickets = new Map<string, Pack4DownloadTicket>();
+
+const prunePack4Tickets = () => {
+  const now = Date.now();
+  for (const [key, val] of pack4DownloadTickets.entries()) {
+    if (val.expiresAtMs <= now || val.usesLeft <= 0) {
+      pack4DownloadTickets.delete(key);
+    }
+  }
+};
+
+async function openVerifiedGithubAssetStream(assetUrl: string, signal: AbortSignal): Promise<Response | null> {
+  let currentUrl = assetUrl;
+  for (let hop = 0; hop < 4; hop++) {
+    if (!isAllowedGithubDownloadHost(currentUrl)) {
+      return null;
+    }
+    const resp = await fetch(currentUrl, {
+      redirect: 'manual',
+      headers: { 'User-Agent': 'AutoPro-DZ-Vault-Stream/1.0' },
+      signal,
+    });
+    if (resp.status >= 300 && resp.status < 400) {
+      const loc = resp.headers.get('location');
+      if (!loc) return null;
+      currentUrl = new URL(loc, currentUrl).toString();
+      continue;
+    }
+    return resp;
+  }
+  return null;
+}
+
+app.get('/api/vault/pack4-manifest', openAccessOrAuth, (_req, res) => {
+  const items = PACK4_STRADA_OS_SPECS.map((spec) => {
+    const entry = OFFICIAL_GITHUB_REPOS.find(
+      (r) => r.repo.toLowerCase() === spec.repo.toLowerCase()
+    );
+    const localMatch = saasDatabase.findActiveVaultFileForRepo(spec.repo);
+    const cached = entry ? githubReleasesCache.get(entry.repo) : undefined;
+    const hint = (spec.assetHint || '').toLowerCase();
+    const asset =
+      cached?.assets && cached.assets.length > 0
+        ? (hint ? cached.assets.find((a) => a.name.toLowerCase().includes(hint)) : undefined) ||
+          cached.assets[0]
+        : undefined;
+
+    let displayFileName = localMatch?.fileName || asset?.name || `${spec.repo.split('/').pop()}.apk`;
+    if (
+      !localMatch &&
+      asset?.name &&
+      (['app-release.apk', 'app-debug.apk', 'app-release-signed.apk'].includes(
+        asset.name.toLowerCase()
+      ) ||
+        /^\d/.test(asset.name))
+    ) {
+      displayFileName = `${entry?.name || spec.repo.split('/').pop()}_${asset.name}`;
+    }
+
+    return {
+      repo: spec.repo,
+      label: spec.label,
+      fileName: displayFileName,
+      sizeBytes: asset?.sizeBytes || null,
+      version: asset?.releaseTag || null,
+      cachedInVault: Boolean(localMatch),
+      officialReleasesUrl: entry?.officialHtmlUrl || `https://github.com/${spec.repo}/releases`,
+    };
+  });
+
+  return res.json({
+    success: true,
+    packId: 'pack4_strada_os',
+    title: 'Pack 4 · Strada OS Complet (Multimédia, Jarvis, Coran & Radio DZ)',
+    totalApps: items.length,
+    items,
+  });
+});
+
+app.post('/api/vault/pack4/create-ticket', requireAuth, (req: AuthenticatedRequest, res) => {
+  const session = req.authSession!;
+  const rawRepo = typeof req.body?.repo === 'string' ? req.body.repo.trim() : '';
+  const targetSpec = rawRepo
+    ? PACK4_STRADA_OS_SPECS.find((s) => s.repo.toLowerCase() === rawRepo.toLowerCase())
+    : undefined;
+
+  if (rawRepo && !targetSpec) {
+    return res.status(400).json({
+      success: false,
+      error: 'Application Pack 4 invalide ou non autorisée.',
+    });
+  }
+
+  const check = saasDatabase.verifyPaidPackSession({
+    session,
+    logActionDetails: targetSpec
+      ? `Téléchargement Pack 4 APK : ${targetSpec.label}`
+      : 'Téléchargement Pack 4 Strada OS Complet (.ZIP 15 APK)',
+  });
+
+  if (!check.allowed) {
+    return res.status(check.statusCode).json({
+      success: false,
+      paywallRequired: check.statusCode === 403,
+      error: check.message,
+      message: check.message,
+    });
+  }
+
+  prunePack4Tickets();
+  const ticket = crypto.randomBytes(24).toString('hex');
+  pack4DownloadTickets.set(ticket, {
+    repo: targetSpec?.repo,
+    clientName: check.clientName,
+    expiresAtMs: Date.now() + 120_000,
+    usesLeft: 4,
+  });
+
+  const downloadPath = targetSpec
+    ? `/api/vault/pack4/apk?ticket=${encodeURIComponent(ticket)}`
+    : `/api/vault/pack4/zip?ticket=${encodeURIComponent(ticket)}`;
+
+  return res.json({
+    success: true,
+    ticket,
+    downloadPath,
+    fileName: targetSpec ? `${targetSpec.repo.split('/').pop()}.apk` : 'Pack4_StradaOS_Complet.zip',
+  });
+});
+
+app.get('/api/vault/pack4/apk', async (req, res) => {
+  prunePack4Tickets();
+  const ticketId = typeof req.query.ticket === 'string' ? req.query.ticket.trim() : '';
+  const ticket = ticketId ? pack4DownloadTickets.get(ticketId) : undefined;
+  if (!ticket || !ticket.repo || ticket.expiresAtMs <= Date.now() || ticket.usesLeft <= 0) {
+    return res.status(403).json({
+      success: false,
+      error: 'Ticket de téléchargement expiré ou invalide. Relancez le téléchargement.',
+    });
+  }
+  ticket.usesLeft -= 1;
+
+  const spec = PACK4_STRADA_OS_SPECS.find(
+    (s) => s.repo.toLowerCase() === ticket.repo!.toLowerCase()
+  );
+  const entry = spec
+    ? OFFICIAL_GITHUB_REPOS.find((r) => r.repo.toLowerCase() === spec.repo.toLowerCase())
+    : undefined;
+  if (!spec || !entry) {
+    return res.status(404).json({ success: false, error: 'Application Pack 4 introuvable.' });
+  }
+
+  const localMatch = saasDatabase.findActiveVaultFileForRepo(spec.repo);
+  if (localMatch) {
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', `attachment; filename="${localMatch.fileName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.sendFile(localMatch.filePath);
+  }
+
+  const relResult = await fetchOfficialGithubReleases(entry);
+  if (!relResult.ok || relResult.assets.length === 0) {
+    return res.status(502).json({
+      success: false,
+      error: !relResult.ok ? relResult.error : 'Aucun fichier APK disponible sur GitHub.',
+    });
+  }
+
+  const hint = (spec.assetHint || '').toLowerCase();
+  const asset =
+    (hint ? relResult.assets.find((a) => a.name.toLowerCase().includes(hint)) : undefined) ||
+    relResult.assets[0];
+
+  const rawName = asset.name;
+  const needsPrefix =
+    ['app-release.apk', 'app-debug.apk', 'app-release-signed.apk'].includes(rawName.toLowerCase()) ||
+    /^\d/.test(rawName);
+  const cleanFileName = needsPrefix ? `${entry.name}_${rawName}` : rawName;
+
+  const controller = new AbortController();
+  const onClose = () => controller.abort();
+  req.on('close', onClose);
+
+  try {
+    const streamRes = await openVerifiedGithubAssetStream(asset.downloadUrl, controller.signal);
+    if (!streamRes || !streamRes.ok || !streamRes.body) {
+      return res.status(502).json({ success: false, error: 'Flux GitHub indisponible.' });
+    }
+
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', `attachment; filename="${cleanFileName}"`);
+    if (asset.sizeBytes > 0) {
+      res.setHeader('Content-Length', String(asset.sizeBytes));
+    }
+    res.setHeader('Cache-Control', 'no-store');
+
+    const reader = streamRes.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0 && !res.destroyed) {
+        if (!res.write(Buffer.from(value))) {
+          await new Promise<void>((resolve) => res.once('drain', resolve));
+        }
+      }
+    }
+    if (!res.destroyed) {
+      res.end();
+    }
+  } catch {
+    if (!res.headersSent) {
+      return res.status(502).json({ success: false, error: 'Erreur lors du transfert APK.' });
+    }
+    res.end();
+  } finally {
+    req.off('close', onClose);
+  }
+});
+
+app.get('/api/vault/pack4/zip', async (req, res) => {
+  prunePack4Tickets();
+  const ticketId = typeof req.query.ticket === 'string' ? req.query.ticket.trim() : '';
+  const ticket = ticketId ? pack4DownloadTickets.get(ticketId) : undefined;
+  if (!ticket || ticket.repo || ticket.expiresAtMs <= Date.now() || ticket.usesLeft <= 0) {
+    return res.status(403).json({
+      success: false,
+      error: 'Ticket de téléchargement Pack 4 expiré ou invalide. Relancez le clic.',
+    });
+  }
+  ticket.usesLeft -= 1;
+
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', 'attachment; filename="Pack4_StradaOS_Complet.zip"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.flushHeaders();
+
+  const controller = new AbortController();
+  let clientClosed = false;
+  const onClose = () => {
+    clientClosed = true;
+    controller.abort();
+  };
+  req.on('close', onClose);
+
+  const zip = new StreamingZipWriter(res);
+
+  try {
+    const readme = [
+      'AUTOPRO DZ - PACK 4 STRADA OS COMPLET (TOUT-EN-UN)',
+      '====================================================',
+      `Client : ${ticket.clientName}`,
+      '',
+      'Contenu inclus :',
+      ...PACK4_STRADA_OS_SPECS.map((s, idx) => `${idx + 1}. ${s.label} (${s.repo})`),
+      '',
+      'Installation sur autoradio Android :',
+      '- Methode 1 (Cle USB FAT32) : copiez les .apk sur cle USB puis installez-les sur l\'autoradio.',
+      '- Methode 2 (Sans Fil Wi-Fi depuis PC) : lancez Installer_ADB_WiFi_Pack4.bat apres avoir decompresse ce ZIP.',
+      '',
+    ].join('\r\n');
+
+    await zip.addBufferFile('00_LISEZMOI_AutoPro.txt', Buffer.from(readme, 'utf8'));
+
+    const bat = `@echo off\r\ntitle AutoPro DZ - Installation Pack 4 Strada OS (ADB Wi-Fi)\r\ncolor 0B\r\nset /p IP="Entrez IP autoradio (ex: 192.168.43.100:5555) : "\r\nadb connect %IP%\r\nfor %%f in (*.apk) do (\r\n  echo Installation %%f...\r\n  adb -s %IP% install -r -g "%%f"\r\n)\r\necho Termine ! Selectionnez Strada OS comme Ecran d'accueil.\r\npause\r\n`;
+    await zip.addBufferFile('Installer_ADB_WiFi_Pack4.bat', Buffer.from(bat, 'utf8'));
+
+    const errorsLog: string[] = [];
+
+    for (const spec of PACK4_STRADA_OS_SPECS) {
+      if (clientClosed || res.destroyed) break;
+      const entry = OFFICIAL_GITHUB_REPOS.find(
+        (r) => r.repo.toLowerCase() === spec.repo.toLowerCase()
+      );
+      if (!entry) continue;
+
+      const localMatch = saasDatabase.findActiveVaultFileForRepo(spec.repo);
+      if (localMatch) {
+        await zip.beginFile(localMatch.fileName);
+        const rs = fs.createReadStream(localMatch.filePath, { highWaterMark: 64 * 1024 });
+        for await (const chunk of rs) {
+          if (clientClosed || res.destroyed) break;
+          await zip.writeChunk(chunk as Buffer);
+        }
+        await zip.endFile();
+        continue;
+      }
+
+      const relResult = await fetchOfficialGithubReleases(entry);
+      if (!relResult.ok || relResult.assets.length === 0) {
+        errorsLog.push(`${spec.repo}: release indisponible`);
+        continue;
+      }
+
+      const hint = (spec.assetHint || '').toLowerCase();
+      const asset =
+        (hint ? relResult.assets.find((a) => a.name.toLowerCase().includes(hint)) : undefined) ||
+        relResult.assets[0];
+      if (!asset) continue;
+
+      const rawName = asset.name;
+      const needsPrefix =
+        ['app-release.apk', 'app-debug.apk', 'app-release-signed.apk'].includes(
+          rawName.toLowerCase()
+        ) || /^\d/.test(rawName);
+      const cleanFileName = needsPrefix ? `${entry.name}_${rawName}` : rawName;
+
+      const streamRes = await openVerifiedGithubAssetStream(asset.downloadUrl, controller.signal);
+      if (!streamRes || !streamRes.ok || !streamRes.body) {
+        errorsLog.push(`${spec.repo}: flux GitHub indisponible`);
+        continue;
+      }
+
+      await zip.beginFile(cleanFileName);
+      const reader = streamRes.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done || clientClosed || res.destroyed) break;
+        if (value && value.byteLength > 0) {
+          await zip.writeChunk(value);
+        }
+      }
+      await zip.endFile();
+    }
+
+    if (errorsLog.length > 0 && !clientClosed && !res.destroyed) {
+      await zip.addBufferFile('RAPPORT_MANQUANTS.txt', Buffer.from(errorsLog.join('\r\n'), 'utf8'));
+    }
+
+    if (!clientClosed && !res.destroyed) {
+      await zip.finalize();
+      res.end();
+    }
+  } catch (err) {
+    console.error('[Vault Pack4 ZIP] Stream error:', err);
+    if (!res.destroyed) {
+      res.end();
+    }
+  } finally {
+    req.off('close', onClose);
+  }
 });
 
 app.post('/api/vault/verify-hash', requireAdmin, (req, res) => {

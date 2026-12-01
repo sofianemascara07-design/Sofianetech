@@ -1356,6 +1356,128 @@ export class AutoProDatabase {
     };
   }
 
+  public verifyPaidPackSession(params: {
+    session: AuthTokenPayload;
+    logActionDetails?: string;
+  }): {
+    allowed: boolean;
+    statusCode: number;
+    message: string;
+    clientName: string;
+  } {
+    if (params.session.role === 'admin') {
+      return {
+        allowed: true,
+        statusCode: 200,
+        message: 'Accès Administrateur autorisé.',
+        clientName: params.session.clientName || 'Administration AutoPro DZ',
+      };
+    }
+
+    const cleanKey = (params.session.keyUpper || '').trim().toUpperCase();
+    if (!cleanKey || params.session.tier === 'demo' || params.session.tier === 'open_source') {
+      return {
+        allowed: false,
+        statusCode: 403,
+        message:
+          'L’application est Open-Source gratuite, mais le téléchargement du Pack 4 nécessite un Pass Téléchargement à prix symbolique. Contactez Sofiane au 05 57 76 78 04.',
+        clientName: params.session.clientName || 'Visiteur',
+      };
+    }
+
+    if (this.securitySettings.blockedDemoKeys.includes(cleanKey)) {
+      return {
+        allowed: false,
+        statusCode: 403,
+        message: 'Clé bloquée par l’administrateur.',
+        clientName: params.session.clientName || 'Client',
+      };
+    }
+
+    const tombstone = this.findRevocationTombstone(params.session.subscriberId, cleanKey);
+    if (tombstone) {
+      return {
+        allowed: false,
+        statusCode: 403,
+        message: 'Votre abonnement a été révoqué par l’administrateur.',
+        clientName: params.session.clientName || 'Client',
+      };
+    }
+
+    const sub = this.subscribers.find((s) => s.licenseKey.toUpperCase() === cleanKey);
+    if (!sub) {
+      return {
+        allowed: false,
+        statusCode: 403,
+        message: 'Licence payante introuvable. Activez une clé abonné valide.',
+        clientName: params.session.clientName || 'Client',
+      };
+    }
+
+    if (sub.tier === 'demo') {
+      return {
+        allowed: false,
+        statusCode: 403,
+        message: 'Téléchargement refusé : les Pass Démo gratuits n’ont pas accès au Coffre.',
+        clientName: sub.clientName,
+      };
+    }
+
+    if (sub.status !== 'active') {
+      return {
+        allowed: false,
+        statusCode: 403,
+        message: 'Téléchargement refusé : votre abonnement est suspendu ou révoqué.',
+        clientName: sub.clientName,
+      };
+    }
+
+    if (sub.boundHwid && params.session.hwid && sub.boundHwid !== params.session.hwid) {
+      return {
+        allowed: false,
+        statusCode: 403,
+        message: 'Partage refusé : cette clé payante est verrouillée sur un autre appareil.',
+        clientName: sub.clientName,
+      };
+    }
+
+    if (params.logActionDetails) {
+      this.logActivity({
+        clientName: sub.clientName,
+        hwid: params.session.hwid || sub.boundHwid || 'HWID-CLIENT',
+        actionType: 'vault_download',
+        actionDetails: params.logActionDetails,
+        locationCity: 'Algérie (Abonné Payant)',
+        durationMinutes: 1,
+      });
+    }
+
+    return {
+      allowed: true,
+      statusCode: 200,
+      message: 'Abonnement payant vérifié.',
+      clientName: sub.clientName,
+    };
+  }
+
+  public findActiveVaultFileForRepo(repo: string): { fileName: string; filePath: string } | null {
+    const needle = repo.trim().toLowerCase();
+    for (const item of this.vaultPackages) {
+      if (!item.isActive) continue;
+      if ((item.notes || '').toLowerCase().includes(needle)) {
+        try {
+          const fp = this.resolveVaultFilePath(item.storedFileName);
+          if (fs.existsSync(fp)) {
+            return { fileName: item.fileName, filePath: fp };
+          }
+        } catch {
+          // Ignore invalid disk path
+        }
+      }
+    }
+    return null;
+  }
+
   public getCoolrayLspiRecords(): CoolrayVehicleFollowUpRecord[] {
     return [...this.coolrayLspiRecords].sort(
       (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
