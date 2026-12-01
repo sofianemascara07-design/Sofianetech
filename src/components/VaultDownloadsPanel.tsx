@@ -20,6 +20,8 @@ import {
   KeyRound,
   Copy,
   Check,
+  Layers,
+  Sparkles,
 } from 'lucide-react';
 import {
   LicenseSession,
@@ -72,6 +74,14 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   // Download state
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [copiedHashId, setCopiedHashId] = useState<string | null>(null);
+  const [importingPack4, setImportingPack4] = useState<boolean>(false);
+  const [pack4Progress, setPack4Progress] = useState<{
+    active: boolean;
+    current: number;
+    total: number;
+    fileName: string;
+  } | null>(null);
+  const pack4CancelRef = React.useRef<boolean>(false);
 
   // Admin Upload Form State
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -462,6 +472,147 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     setTimeout(() => setCopiedHashId(null), 1800);
   };
 
+  const PACK4_KEYWORDS = [
+    '[pack4_strada_os]',
+    'stradaos',
+    'organicmaps',
+    'spotube',
+    'outertune',
+    'smarttube',
+    'jarvis',
+    'shizuku',
+    'alleq',
+    'openeq',
+    'elk-bledom',
+    'wled',
+    'qurankareem',
+    'quran',
+    'm3uandroid',
+    'radiodroid',
+  ];
+
+  const pack4VaultItems = useMemo(() => {
+    return items.filter((item) => {
+      const itemActive = item.isActive ?? true;
+      if (!itemActive && !isAdmin) return false;
+      const hay = `${item.title} ${item.fileName} ${item.notes || ''}`.toLowerCase();
+      return PACK4_KEYWORDS.some((kw) => hay.includes(kw));
+    });
+  }, [items, isAdmin]);
+
+  const eligiblePack4Items = useMemo(() => {
+    return pack4VaultItems.filter((item) => {
+      if (isAdmin) return true;
+      if (requiresPaidPass) return false;
+      return item.isEligible !== undefined
+        ? Boolean(item.isEligible)
+        : Boolean(item.allowedTiers?.includes(licenseSession.tier as VaultPaidTier));
+    });
+  }, [pack4VaultItems, isAdmin, requiresPaidPass, licenseSession.tier]);
+
+  const handleImportPack4ToVault = async () => {
+    if (!isAdmin) return;
+    setImportingPack4(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await apiFetch('/api/admin/vault/import-pack4', {
+        method: 'POST',
+        timeoutMs: 300_000,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allowedTiers }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Échec de l’importation Pack 4 dans le Coffre.');
+      }
+      await fetchItems();
+      const imported = Number(data.importedCount || 0);
+      const skipped = Number(data.skippedCount || 0);
+      const failedCount = Array.isArray(data.failedRepos) ? data.failedRepos.length : 0;
+      setStatusMsg(
+        `Pack 4 Strada OS publié dans le Coffre : ${imported} nouvel(s) APK ajouté(s), ${skipped} déjà présent(s)${
+          failedCount > 0 ? `, ${failedCount} en échec` : ''
+        }. Vos clients avec Pass peuvent maintenant tout télécharger en 1 clic.`
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Erreur lors de la publication du Pack 4.');
+    } finally {
+      setImportingPack4(false);
+    }
+  };
+
+  const handleDownloadPack4OneClick = async () => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    if (requiresPaidPass) {
+      setErrorMsg(
+        'Téléchargement Pack 4 bloqué : activez un Pass à prix symbolique pour télécharger les 15 APK en 1 clic.'
+      );
+      onOpenLicenseModal?.();
+      return;
+    }
+    if (eligiblePack4Items.length === 0) {
+      setErrorMsg(
+        isAdmin
+          ? 'Aucun APK du Pack 4 n’est encore publié dans le Coffre. Cliquez sur « Publier Pack 4 (15 APK) dans le Coffre » ci-contre.'
+          : 'Le Pack 4 Strada OS n’a pas encore été publié dans le Coffre par l’administrateur.'
+      );
+      return;
+    }
+
+    pack4CancelRef.current = false;
+    let downloadedOk = 0;
+
+    for (let i = 0; i < eligiblePack4Items.length; i++) {
+      if (pack4CancelRef.current) break;
+      const item = eligiblePack4Items[i];
+      setPack4Progress({
+        active: true,
+        current: i + 1,
+        total: eligiblePack4Items.length,
+        fileName: item.fileName,
+      });
+      setDownloadingId(item.id);
+
+      try {
+        const res = await apiFetch(`/api/vault/download/${encodeURIComponent(item.id)}`, {
+          method: 'POST',
+          timeoutMs: 300_000,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} sur ${item.fileName}`);
+        }
+        const blob = await res.blob();
+        if (blob.size < 4) {
+          throw new Error(`Fichier vide : ${item.fileName}`);
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = item.fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        downloadedOk++;
+        await new Promise((r) => setTimeout(r, 400));
+      } catch (err: any) {
+        setErrorMsg(`Erreur sur ${item.fileName} : ${err?.message || 'échec téléchargement'}`);
+      }
+    }
+
+    setDownloadingId(null);
+    setPack4Progress(null);
+    if (downloadedOk > 0) {
+      setStatusMsg(
+        `Pack 4 Strada OS : ${downloadedOk}/${eligiblePack4Items.length} APK téléchargé(s) dans votre dossier Téléchargements !`
+      );
+    }
+  };
+
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       const catOk = categoryFilter === 'Tous' || item.category === categoryFilter;
@@ -735,6 +886,109 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
           )}
         </form>
       )}
+
+      {/* PACK 4 · STRADA OS COMPLET (1-CLIC CLIENT & ADMIN) */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-violet-950/60 via-slate-900/95 to-cyan-950/50 border border-violet-500/45 space-y-3 shadow-lg">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-violet-500/20 text-violet-300 border border-violet-500/40 flex items-center gap-1">
+                <Sparkles className="w-3 h-3" />
+                <span>Pack 4 Tout-en-Un · Strada OS</span>
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-950 text-cyan-300 border border-slate-700">
+                {pack4VaultItems.length} / 15 APK prêts dans le Coffre
+              </span>
+            </div>
+            <h2 className="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+              <Layers className="w-4 h-4 text-violet-400 shrink-0" />
+              <span>Pack 4 · Strada OS + Maps + Spotify + YouTube + Jarvis + Equalizer + LED + Coran + Radio DZ</span>
+            </h2>
+            <p className="text-xs text-slate-300 leading-relaxed max-w-3xl">
+              Télécharge automatiquement tous les APK du Pack 4 présents dans le Coffre en 1 clic vers votre dossier{' '}
+              <code className="text-cyan-300">Téléchargements</code> (sans surcharger la mémoire sur smartphone/tablette).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {isAdmin && (
+              <button
+                type="button"
+                disabled={importingPack4 || Boolean(pack4Progress?.active)}
+                onClick={() => void handleImportPack4ToVault()}
+                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-extrabold flex items-center gap-2 cursor-pointer shadow-lg"
+              >
+                {importingPack4 ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Import GitHub → Coffre...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4" />
+                    <span>Publier Pack 4 (15 APK) dans le Coffre</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {pack4Progress?.active ? (
+              <button
+                type="button"
+                onClick={() => {
+                  pack4CancelRef.current = true;
+                }}
+                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                <span>
+                  Stop ({pack4Progress.current}/{pack4Progress.total})
+                </span>
+              </button>
+            ) : requiresPaidPass ? (
+              <button
+                type="button"
+                onClick={() => onOpenLicenseModal?.()}
+                className="px-4 py-2.5 rounded-xl bg-amber-950/80 hover:bg-amber-900/80 border border-amber-500/50 text-amber-200 text-xs font-extrabold flex items-center gap-2 cursor-pointer"
+              >
+                <Lock className="w-4 h-4 text-amber-400" />
+                <span>Débloquer Pack 4 (Pass Symbolique)</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={eligiblePack4Items.length === 0 || Boolean(downloadingId)}
+                onClick={() => void handleDownloadPack4OneClick()}
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-500 via-cyan-500 to-emerald-500 hover:opacity-95 disabled:opacity-45 text-slate-950 text-xs font-extrabold flex items-center gap-2 cursor-pointer shadow-lg shadow-cyan-500/20"
+              >
+                <Download className="w-4 h-4" />
+                <span>
+                  Télécharger Pack 4 en 1 Clic ({eligiblePack4Items.length} APK)
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {pack4Progress?.active && (
+          <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+            <div className="flex items-center justify-between text-[11px] font-mono text-cyan-300">
+              <span className="truncate">
+                Téléchargement {pack4Progress.current}/{pack4Progress.total} : {pack4Progress.fileName}
+              </span>
+              <span>{Math.round((pack4Progress.current / pack4Progress.total) * 100)}%</span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-slate-950 overflow-hidden border border-slate-800">
+              <div
+                className="h-full bg-gradient-to-r from-violet-400 via-cyan-400 to-emerald-400 transition-all duration-300"
+                style={{
+                  width: `${Math.round((pack4Progress.current / pack4Progress.total) * 100)}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Search + Category Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

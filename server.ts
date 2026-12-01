@@ -4075,6 +4075,189 @@ app.post('/api/admin/vault/import-github', requireAdmin, async (req, res) => {
   }
 });
 
+const PACK4_STRADA_OS_SPECS: { repo: string; assetHint?: string; label: string }[] = [
+  { repo: 'lordnordic-debug/StradaOS', label: 'Strada OS Launcher' },
+  { repo: 'organicmaps/organicmaps', label: 'Organic Maps GPS DZ' },
+  { repo: 'team-spotube/spotube', label: 'Spotube (Spotify Sans Pub)' },
+  { repo: 'OuterTune/OuterTune', label: 'OuterTune (YouTube Music + MP3)' },
+  { repo: 'yuliskov/SmartTube', assetHint: 'universal', label: 'SmartTube (YouTube Sans Pub)' },
+  { repo: 'AbuZar-Ansarii/Jarvis', label: 'Jarvis Assistant Vocal' },
+  { repo: 'RikkaApps/Shizuku', label: 'Shizuku (Pont allEQ)' },
+  { repo: 'omixin/allEQ', label: 'allEQ Equalizer 10 Bandes' },
+  { repo: 'Turbofan3360/OpenEQ', label: 'OpenEQ Equalizer Sans Root' },
+  { repo: 'muntahics/ELK-BLEDOM', label: 'ELK-BLEDOM Lumière Ambiance BLE' },
+  { repo: 'Moustachauve/WLED-App', label: 'WLED Lumière Ambiance Wi-Fi' },
+  { repo: 'ramysami/quran-kareem-radio-tv', label: 'Coran Karim Radio & TV' },
+  { repo: 'quran/quran_android', assetHint: 'no-google', label: 'Quran Android Auto' },
+  { repo: 'oxyroid/M3UAndroid', assetHint: 'universal', label: 'M3UAndroid IPTV Coran & TV DZ' },
+  { repo: 'segler-alex/RadioDroid', assetHint: 'free-release', label: 'RadioDroid Radio Algérienne' },
+];
+
+app.post('/api/admin/vault/import-pack4', requireAdmin, async (req, res) => {
+  const allowedTiers = Array.isArray(req.body?.allowedTiers)
+    ? req.body.allowedTiers
+    : ['master', 'tablette_chinois', 'reprog', 'standard'];
+
+  const existingItems = saasDatabase.listVaultPackages(true);
+  const importedItems: any[] = [];
+  const skippedRepos: string[] = [];
+  const failedRepos: { repo: string; error: string }[] = [];
+
+  for (const spec of PACK4_STRADA_OS_SPECS) {
+    const entry = OFFICIAL_GITHUB_REPOS.find(
+      (r) => r.repo.toLowerCase() === spec.repo.toLowerCase()
+    );
+    if (!entry) {
+      failedRepos.push({ repo: spec.repo, error: 'Dépôt introuvable dans la liste blanche.' });
+      continue;
+    }
+
+    const alreadyPresent = existingItems.some((item) => {
+      const notesLower = (item.notes || '').toLowerCase();
+      return notesLower.includes(entry.repo.toLowerCase());
+    });
+    if (alreadyPresent) {
+      skippedRepos.push(entry.repo);
+      continue;
+    }
+
+    const relResult = await fetchOfficialGithubReleases(entry);
+    if (!relResult.ok || relResult.assets.length === 0) {
+      failedRepos.push({
+        repo: entry.repo,
+        error: !relResult.ok ? relResult.error : 'Aucun APK trouvé.',
+      });
+      continue;
+    }
+
+    const hint = (spec.assetHint || '').toLowerCase();
+    const asset =
+      (hint
+        ? relResult.assets.find((a) => a.name.toLowerCase().includes(hint))
+        : undefined) || relResult.assets[0];
+
+    if (!asset || asset.sizeBytes > MAX_VAULT_FILE_BYTES) {
+      failedRepos.push({ repo: entry.repo, error: 'Asset APK invalide ou > 250 Mo.' });
+      continue;
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 180_000);
+    const tempDownloadPath = saasDatabase.resolveVaultChunkPath(crypto.randomUUID(), '.part');
+    let writeFd: number | null = null;
+
+    try {
+      let currentUrl = asset.downloadUrl;
+      let downloadRes: Response | null = null;
+      for (let hop = 0; hop < 4; hop++) {
+        if (!isAllowedGithubDownloadHost(currentUrl)) {
+          downloadRes = null;
+          break;
+        }
+        const resp = await fetch(currentUrl, {
+          redirect: 'manual',
+          headers: { 'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0' },
+          signal: controller.signal,
+        });
+        if (resp.status >= 300 && resp.status < 400) {
+          const loc = resp.headers.get('location');
+          if (!loc) break;
+          currentUrl = new URL(loc, currentUrl).toString();
+          continue;
+        }
+        downloadRes = resp;
+        break;
+      }
+
+      if (!downloadRes || !downloadRes.ok || !downloadRes.body) {
+        clearTimeout(timeout);
+        failedRepos.push({ repo: entry.repo, error: 'Téléchargement GitHub échoué.' });
+        continue;
+      }
+
+      writeFd = fs.openSync(tempDownloadPath, 'w');
+      const reader = downloadRes.body.getReader();
+      let totalBytes = 0;
+      let exceeded = false;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength > 0) {
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_VAULT_FILE_BYTES) {
+            exceeded = true;
+            controller.abort();
+            break;
+          }
+          fs.writeSync(writeFd, value);
+        }
+      }
+      fs.closeSync(writeFd);
+      writeFd = null;
+      clearTimeout(timeout);
+
+      if (exceeded) {
+        failedRepos.push({ repo: entry.repo, error: 'Fichier > 250 Mo.' });
+        continue;
+      }
+
+      const rawName = asset.name;
+      const needsPrefix =
+        ['app-release.apk', 'app-debug.apk', 'app-release-signed.apk'].includes(
+          rawName.toLowerCase()
+        ) || /^\d/.test(rawName);
+      const cleanFileName = needsPrefix ? `${entry.name}_${rawName}` : rawName;
+
+      const saved = saasDatabase.saveVaultPackageFromFile({
+        title: `[Pack 4] ${spec.label}`,
+        originalFileName: cleanFileName,
+        version: asset.releaseTag || 'v1.0',
+        category: 'Pack Atelier',
+        allowedTiers,
+        notes: `[PACK4_STRADA_OS] Source GitHub (${entry.repo}) · ${entry.license} · SHA-256 vérifié`,
+        sourceFilePath: tempDownloadPath,
+        expectedSha256: asset.sha256 ?? undefined,
+      });
+
+      if (!saved.ok) {
+        failedRepos.push({ repo: entry.repo, error: saved.error });
+      } else {
+        importedItems.push(saved.item);
+        existingItems.unshift(saved.item as any);
+      }
+    } catch (err: any) {
+      clearTimeout(timeout);
+      failedRepos.push({
+        repo: entry.repo,
+        error: err?.name === 'AbortError' ? 'Timeout GitHub' : 'Erreur réseau',
+      });
+    } finally {
+      if (writeFd !== null) {
+        try {
+          fs.closeSync(writeFd);
+        } catch {
+          // Ignore close error
+        }
+      }
+      try {
+        if (fs.existsSync(tempDownloadPath)) {
+          fs.unlinkSync(tempDownloadPath);
+        }
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+  }
+
+  return res.json({
+    success: true,
+    importedCount: importedItems.length,
+    skippedCount: skippedRepos.length,
+    failedRepos,
+    items: importedItems,
+  });
+});
+
 app.post('/api/vault/verify-hash', requireAdmin, (req, res) => {
   const rawHash = typeof req.body?.sha256 === 'string' ? req.body.sha256.trim().toLowerCase() : '';
   if (!/^[a-f0-9]{64}$/.test(rawHash)) {
