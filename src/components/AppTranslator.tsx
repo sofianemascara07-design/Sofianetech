@@ -8,6 +8,7 @@ import {
   buildCockpitTranslationPlanPdf,
   shareCockpitTranslationPlanPdf,
 } from '../utils/cockpitTranslationPdf';
+import { CoolrayCockpitDictionary } from './CoolrayCockpitDictionary';
 
 interface AppTranslatorProps {
   connectionMode: ConnectionMode;
@@ -365,6 +366,9 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
           </div>
         </div>
       )}
+
+      {/* Traducteur Cockpit Coolray Chinois/FR/EN/AR (PWA Vérifiée & Intégrée) */}
+      <CoolrayCockpitDictionary />
 
       {/* Vehicle Head-Unit Preset + Target Language & App Config Strip */}
       <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 space-y-4">

@@ -1,87 +1,45 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0e1116">
-<title>Cockpit Coolray : traducteur chinois</title>
-<link rel="manifest" href="manifest.json">
-<style>
-:root{--bg:#0e1116;--panel:#171c24;--line:#2a3240;--tx:#e8ecf1;--mut:#8b97a8;--acc:#f2a33a;--red:#e5484d;--org:#f2a33a;--grn:#46c37b;color-scheme:dark}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--tx);font-family:Arial,"Noto Sans","Noto Sans SC","Noto Sans Arabic",sans-serif;line-height:1.4}
-body{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-.wrap{max-width:860px;margin:0 auto;padding:16px}
-h1{font-size:1.25rem;margin:4px 0 2px}
-.sub{color:var(--mut);font-size:.9rem;margin:0 0 14px}
-.bar{position:sticky;top:0;background:var(--bg);padding:8px 0 10px;z-index:2}
-input[type=search]{width:100%;font:inherit;font-size:1.1rem;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--tx)}
-input[type=search]:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.chips+.chips{margin-top:8px}
-button{font:inherit;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid var(--line);background:var(--panel);color:var(--tx);cursor:pointer}
-button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a1205;font-weight:700}
-.count{color:var(--mut);font-size:.85rem;margin:10px 2px}
-.card{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 10px}
-.card.Rouge{border-left-color:var(--red)}.card.Orange{border-left-color:var(--org)}.card.Vert{border-left-color:var(--grn)}
-.zh{font-size:1.5rem;font-weight:700}
-.py{color:var(--mut);font-size:.95rem;margin-top:2px}
-.main{font-size:1.2rem;margin-top:10px}
-.main[dir=rtl]{text-align:right;font-size:1.35rem}
-.oth{color:var(--mut);font-size:.9rem;margin-top:6px}
-.oth span[dir=rtl]{unicode-bidi:isolate}
-.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:.8rem;color:var(--mut)}
-.tag{border:1px solid var(--line);border-radius:6px;padding:2px 8px}
-.tag.chk{border-color:var(--org);color:var(--org)}
-.warn{border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--mut);font-size:.85rem;margin-top:18px}
-.empty{padding:28px 8px;color:var(--mut);text-align:center}
-</style>
-</head>
-<body>
-<div class="wrap">
-<h1>Cockpit Coolray : traducteur chinois</h1>
-<p class="sub">Tape en français, en anglais, en arabe, en pinyin, ou colle le texte chinois.</p>
-<div class="bar">
-<input id="q" type="search" placeholder="Ex : huile, airbag, 安全气囊, ceinture" autocomplete="off" aria-label="Rechercher">
-<div class="chips" id="types" role="group" aria-label="Type"></div>
-<div class="chips" id="langs" role="group" aria-label="Langue"></div>
-</div>
-<div class="count" id="count" aria-live="polite"></div>
-<div id="list"></div>
-<p class="warn">Aide à la lecture uniquement. Pour un voyant rouge, arrête-toi en lieu sûr et consulte le manuel ou un garage. Les entrées marquées « À vérifier » ne sont pas encore confirmées.</p>
-</div>
-<script>
-const DATA=[{"type": "voyant", "categorie": "Rouge", "chinois": "机油压力过低", "pinyin": "jīyóu yālì guò dī", "francais": "Pression d’huile basse", "english": "Low oil pressure", "arabe": "ضغط زيت المحرك منخفض", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Rouge", "chinois": "冷却液温度过高", "pinyin": "lěngquèyè wēndù guò gāo", "francais": "Surchauffe moteur", "english": "Coolant temperature too high", "arabe": "درجة حرارة سائل التبريد مرتفعة", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Rouge", "chinois": "制动系统故障", "pinyin": "zhìdòng xìtǒng gùzhàng", "francais": "Défaut du système de freinage", "english": "Brake system fault", "arabe": "عطل في نظام الفرامل", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Rouge", "chinois": "蓄电池 / 充电系统故障", "pinyin": "xùdiànchí / chōngdiàn xìtǒng gùzhàng", "francais": "Défaut batterie / charge", "english": "Battery / charging fault", "arabe": "عطل في البطارية / نظام الشحن", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Rouge", "chinois": "安全气囊故障", "pinyin": "ānquán qìnáng gùzhàng", "francais": "Défaut airbag (SRS)", "english": "Airbag (SRS) fault", "arabe": "عطل في الوسادة الهوائية", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Rouge", "chinois": "变速箱过热 / 故障", "pinyin": "biànsùxiāng guòrè / gùzhàng", "francais": "Surchauffe / défaut de boîte", "english": "Transmission overheating / fault", "arabe": "ارتفاع حرارة / عطل علبة السرعات", "statut": "À vérifier", "notes": "Type de boîte (7DCT, CVT, 5MT) à confirmer selon la version"}, {"type": "voyant", "categorie": "Orange", "chinois": "发动机故障灯", "pinyin": "fādòngjī gùzhàng dēng", "francais": "Témoin moteur", "english": "Check engine", "arabe": "مصباح عطل المحرك", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Orange", "chinois": "EPC 故障灯", "pinyin": "EPC gùzhàng dēng", "francais": "Défaut gestion moteur", "english": "Engine power control fault", "arabe": "عطل في التحكم بقدرة المحرك", "statut": "À vérifier", "notes": "EPC est un terme Volkswagen ; confirmer le libellé exact chez Geely"}, {"type": "voyant", "categorie": "Orange", "chinois": "胎压异常", "pinyin": "tāiyā yìcháng", "francais": "Pression des pneus anormale", "english": "Abnormal tire pressure", "arabe": "ضغط الإطارات غير طبيعي", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Orange", "chinois": "车身稳定系统", "pinyin": "chēshēn wěndìng xìtǒng", "francais": "Contrôle de stabilité (ESC)", "english": "Stability control (ESC)", "arabe": "نظام الثبات الإلكتروني", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Orange", "chinois": "电子助力转向故障", "pinyin": "diànzǐ zhùlì zhuǎnxiàng gùzhàng", "francais": "Défaut direction assistée", "english": "Power steering fault", "arabe": "عطل في المقود المساعد الكهربائي", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Orange", "chinois": "颗粒捕集器再生", "pinyin": "kēlì bǔjíqì zàishēng", "francais": "Régénération du filtre à particules", "english": "Particulate filter regeneration", "arabe": "تجديد فلتر الجسيمات", "statut": "À vérifier", "notes": "Présence et affichage de ce voyant à confirmer pour le modèle"}, {"type": "voyant", "categorie": "Orange", "chinois": "前碰撞预警受限", "pinyin": "qián pèngzhuàng yùjǐng shòuxiàn", "francais": "Alerte de collision limitée", "english": "Forward collision warning limited", "arabe": "إنذار التصادم الأمامي محدود", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Vert", "chinois": "自动驻车", "pinyin": "zìdòng zhùchē", "francais": "Maintien automatique à l’arrêt", "english": "Auto Hold", "arabe": "الإيقاف التلقائي (Auto Hold)", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Vert", "chinois": "车道保持辅助", "pinyin": "chēdào bǎochí fǔzhù", "francais": "Maintien dans la voie", "english": "Lane keeping assist", "arabe": "مساعد البقاء في المسار", "statut": "Base catalogue", "notes": ""}, {"type": "voyant", "categorie": "Vert", "chinois": "换挡提示", "pinyin": "huàndǎng tíshì", "francais": "Indicateur de rapport", "english": "Gear shift indicator", "arabe": "مؤشر تغيير السرعة", "statut": "À vérifier", "notes": "Boîte manuelle seulement"}, {"type": "message", "categorie": "Démarrage", "chinois": "请踩下制动踏板按启动按钮", "pinyin": "qǐng cǎixià zhìdòng tàbǎn àn qǐdòng ànniǔ", "francais": "Appuyez sur le frein, puis sur Start", "english": "Press the brake pedal, then the start button", "arabe": "اضغط على دواسة الفرامل ثم زر التشغيل", "statut": "Base catalogue", "notes": "Boîtes automatiques"}, {"type": "message", "categorie": "Démarrage", "chinois": "请踩下离合器踏板启动", "pinyin": "qǐng cǎixià líhéqì tàbǎn qǐdòng", "francais": "Appuyez sur l’embrayage pour démarrer", "english": "Press the clutch pedal to start", "arabe": "اضغط على دواسة القابض للتشغيل", "statut": "Base catalogue", "notes": "Boîte manuelle"}, {"type": "message", "categorie": "Clé", "chinois": "未检测到智能钥匙", "pinyin": "wèi jiǎncè dào zhìnéng yàoshi", "francais": "Clé intelligente non détectée", "english": "Smart key not detected", "arabe": "لم يتم اكتشاف المفتاح الذكي", "statut": "Base catalogue", "notes": ""}, {"type": "message", "categorie": "Clé", "chinois": "钥匙电量低，请更换电池", "pinyin": "yàoshi diànliàng dī, qǐng gēnghuàn diànchí", "francais": "Pile de la clé faible, remplacez-la", "english": "Key battery low, please replace", "arabe": "بطارية المفتاح منخفضة، يرجى استبدالها", "statut": "Base catalogue", "notes": ""}, {"type": "message", "categorie": "Sécurité", "chinois": "请系好安全带", "pinyin": "qǐng jìhǎo ānquándài", "francais": "Attachez votre ceinture", "english": "Please fasten your seat belt", "arabe": "يرجى ربط حزام الأمان", "statut": "Base catalogue", "notes": ""}, {"type": "message", "categorie": "Sécurité", "chinois": "车门未关好", "pinyin": "chēmén wèi guānhǎo", "francais": "Porte mal fermée", "english": "Door not properly closed", "arabe": "الباب غير مغلق جيدًا", "statut": "Base catalogue", "notes": ""}, {"type": "message", "categorie": "Conduite", "chinois": "请将档位挂入P档", "pinyin": "qǐng jiāng dǎngwèi guàrù P dǎng", "francais": "Placez le levier sur P", "english": "Please shift to P", "arabe": "يرجى وضع ناقل الحركة على الوضع P", "statut": "Base catalogue", "notes": ""}, {"type": "message", "categorie": "Entretien", "chinois": "保养提示", "pinyin": "bǎoyǎng tíshì", "francais": "Rappel d’entretien", "english": "Maintenance reminder", "arabe": "تذكير بالصيانة", "statut": "Base catalogue", "notes": ""}];
-const TYPES=[["all","Tout"],["voyant","Voyants"],["message","Messages"]];
-const LANGS=[["francais","Français"],["english","English"],["arabe","العربية"]];
-let type="all",lang="francais";
-const norm=s=>(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-DATA.forEach(d=>d._s=norm([d.chinois,d.pinyin,d.francais,d.english,d.arabe,d.categorie].join(" ")));
-const $=id=>document.getElementById(id);
-function chips(el,arr,get,set){
-  el.innerHTML="";
-  arr.forEach(([k,l])=>{const b=document.createElement("button");b.textContent=l;b.setAttribute("aria-pressed",get()===k);
-    b.onclick=()=>{set(k);chips(el,arr,get,set);render()};el.appendChild(b)});
-}
-function row(d,k,main){
-  const rtl=k==="arabe";
-  return `<div class="${main?"main":"oth"}" ${rtl?'dir="rtl" lang="ar"':""}>${esc(d[k])}</div>`;
-}
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-function render(){
-  const t=norm($("q").value.trim());
-  const res=DATA.filter(d=>(type==="all"||d.type===type)&&(!t||d._s.includes(t)));
-  $("count").textContent=res.length+" résultat"+(res.length>1?"s":"");
-  $("list").innerHTML=res.length?res.map(d=>{
-    const others=LANGS.map(l=>l[0]).filter(k=>k!==lang).map(k=>row(d,k,false)).join("");
-    const lvl=d.type==="voyant"?d.categorie:"";
-    return `<article class="card ${lvl}"><div class="zh" lang="zh">${esc(d.chinois)}</div><div class="py">${esc(d.pinyin)}</div>${row(d,lang,true)}${others}<div class="meta"><span class="tag">${esc(d.type==="voyant"?"Voyant "+d.categorie.toLowerCase():d.categorie)}</span>${d.statut==="À vérifier"?'<span class="tag chk">À vérifier</span>':""}${d.notes?"<span>"+esc(d.notes)+"</span>":""}</div></article>`}).join(""):'<div class="empty">Aucun résultat. Essaie un autre mot, ou le pinyin.</div>';
-}
-chips($("types"),TYPES,()=>type,v=>type=v);
-chips($("langs"),LANGS,()=>lang,v=>lang=v);
-$("q").addEventListener("input",render);
-render();
-if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
-</script>
-</body>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AutoPro Flash &amp; Diagnostic Hub</title>
+    <meta name="description" content="Logiciel professionnel de diagnostic automobile OBD-II, flash ECU, liaison direct mobile-tablette (Câble/WiFi/Bluetooth) et traducteur/installateur d'applications embarquées toutes marques." />
+    <meta property="og:title" content="AutoPro Flash &amp; Diagnostic Hub" />
+    <meta property="og:description" content="Logiciel professionnel de diagnostic automobile OBD-II, flash ECU, liaison direct mobile-tablette (Câble/WiFi/Bluetooth) et traducteur/installateur d'applications embarquées toutes marques." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#070b14" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="AutoPro Hub" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  </head>
+  <body style="background-color:#070b14;color:#f1f5f9;margin:0;min-height:100vh;">
+    <div id="root">
+      <div id="autopro-boot-loader" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:system-ui,-apple-system,sans-serif;font-size:13px;color:#94a3b8;">
+        <div>Chargement AutoPro Flash &amp; Diagnostic Hub...</div>
+        <div id="autopro-boot-fallback" style="display:none;max-width:420px;margin-top:8px;padding:14px;border-radius:12px;background:#0f172a;border:1px solid #334155;color:#cbd5e1;font-size:12px;line-height:1.5;">
+          <div style="font-weight:700;color:#fbbf24;margin-bottom:6px;">Chargement bloqué (cache navigateur ou réseau lent)</div>
+          <div style="margin-bottom:10px;">Si une ancienne version est restée en cache après la mise à jour, cliquez ci-dessous pour actualiser sans cache :</div>
+          <button type="button" onclick="(async function(){try{if('serviceWorker' in navigator){var regs=await navigator.serviceWorker.getRegistrations();await Promise.all(regs.map(function(r){return r.unregister();}));}if('caches' in window){var keys=await window.caches.keys();await Promise.all(keys.map(function(k){return window.caches.delete(k);}));}}catch(e){}window.location.replace(window.location.pathname+'?v='+Date.now());})()" style="padding:8px 14px;border-radius:8px;border:none;background:#06b6d4;color:#020617;font-weight:700;font-size:12px;cursor:pointer;">
+            Purger le Cache &amp; Recharger
+          </button>
+        </div>
+      </div>
+    </div>
+    <script>
+      setTimeout(function () {
+        var el = document.getElementById('autopro-boot-fallback');
+        if (el) el.style.display = 'block';
+      }, 7000);
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>
