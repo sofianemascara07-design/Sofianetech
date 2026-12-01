@@ -40,7 +40,7 @@ interface VaultDownloadsPanelProps {
   onOpenLicenseModal?: () => void;
 }
 
-interface Pack4ManifestApp {
+interface PackAppItemManifest {
   repo: string;
   label: string;
   fileName: string;
@@ -51,8 +51,27 @@ interface Pack4ManifestApp {
   officialReleasesUrl: string;
 }
 
-const PACK4_CLIENT_APPS_FALLBACK: Pack4ManifestApp[] = [
-  { repo: 'lordnordic-debug/StradaOS', label: 'Strada OS Launcher', fileName: 'StradaOS.apk', officialReleasesUrl: 'https://github.com/lordnordic-debug/StradaOS/releases' },
+interface LauncherPackManifest {
+  id: string;
+  packNumber: number;
+  title: string;
+  shortTitle: string;
+  zipFileName: string;
+  badge: string;
+  launcherRepo: string;
+  launcherLabel: string;
+  compatibility: {
+    androidVersions: string;
+    hardwareTargets: string;
+    ramMinimum: string;
+    compatibilityMessage: string;
+  };
+  totalApps: number;
+  totalItems: number;
+  items: PackAppItemManifest[];
+}
+
+const PACK_COMMON_APPS_FALLBACK: PackAppItemManifest[] = [
   { repo: 'organicmaps/organicmaps', label: 'Organic Maps GPS Hors-Ligne Algérie', fileName: 'OrganicMaps.apk', officialReleasesUrl: 'https://github.com/organicmaps/organicmaps/releases' },
   { repo: 'fdroid/net.osmand.plus', label: 'OsmAnd~ Pro (GPS Hors-Ligne Algérie 58 Wilayas)', fileName: 'osmand_plus.apk', officialReleasesUrl: 'https://f-droid.org/packages/net.osmand.plus/' },
   { repo: 'fdroid/us.spotco.maps', label: 'GMaps WV (Google Maps Sans Play Services)', fileName: 'spotco_maps.apk', officialReleasesUrl: 'https://f-droid.org/packages/us.spotco.maps/' },
@@ -71,6 +90,204 @@ const PACK4_CLIENT_APPS_FALLBACK: Pack4ManifestApp[] = [
   { repo: 'oxyroid/M3UAndroid', label: 'M3UAndroid IPTV Coran & TV DZ', fileName: 'M3UAndroid.apk', officialReleasesUrl: 'https://github.com/oxyroid/M3UAndroid/releases' },
   { repo: 'segler-alex/RadioDroid', label: 'RadioDroid Radio Algérienne', fileName: 'RadioDroid.apk', officialReleasesUrl: 'https://github.com/segler-alex/RadioDroid/releases' },
   { repo: 'osmand/algeria-offline-map', label: 'Carte Algérie Hors-Ligne OsmAnd (58 Wilayas · ~289 Mo)', fileName: 'Algeria_africa_2.obf.zip', sizeBytes: 302678261, excludeFromZip: true, officialReleasesUrl: 'https://download.osmand.net/list.php' },
+];
+
+function makeFallbackPack(
+  id: string,
+  packNumber: number,
+  title: string,
+  shortTitle: string,
+  zipFileName: string,
+  badge: string,
+  launcher: { repo: string; label: string; fileName: string; officialReleasesUrl: string },
+  compatibility: LauncherPackManifest['compatibility']
+): LauncherPackManifest {
+  const items: PackAppItemManifest[] = [launcher, ...PACK_COMMON_APPS_FALLBACK];
+  return {
+    id,
+    packNumber,
+    title,
+    shortTitle,
+    zipFileName,
+    badge,
+    launcherRepo: launcher.repo,
+    launcherLabel: launcher.label,
+    compatibility,
+    totalApps: items.filter((it) => !it.excludeFromZip).length,
+    totalItems: items.length,
+    items,
+  };
+}
+
+const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
+  makeFallbackPack(
+    'pack4_strada_os', 4,
+    'Pack 4 · Strada OS + Google Maps + GPS Algérie + Multimédia & Coran DZ',
+    'Pack 4 · Strada OS', 'Pack4_StradaOS_Complet.zip', 'Universel · Android 4.1–14',
+    { repo: 'lordnordic-debug/StradaOS', label: 'Strada OS Car Launcher', fileName: 'StradaOS.apk', officialReleasesUrl: 'https://github.com/lordnordic-debug/StradaOS/releases' },
+    {
+      androidVersions: 'Android 4.1 à 14',
+      hardwareTargets: 'Tous autoradios chinois & tablettes Android (7" à 12")',
+      ramMinimum: '1 Go RAM minimum',
+      compatibilityMessage: 'Compatibilité Universelle (Android 4.1 à 14 · 1 Go RAM+) : fonctionne sur quasiment tous les autoradios et tablettes chinoises sans Google Play Services.',
+    }
+  ),
+  makeFallbackPack(
+    'pack5_openlauncher', 5,
+    'Pack 5 · OpenLauncher Auto OEM+ + Google Maps + GPS DZ & Multimédia',
+    'Pack 5 · OpenLauncher', 'Pack5_OpenLauncher_Complet.zip', 'OEM+ · Android 8.0–14',
+    { repo: 'dw2lam/openlauncher', label: 'OpenLauncher Auto (Thèmes OEM+ & CarPlay/AA)', fileName: 'openlauncher.apk', officialReleasesUrl: 'https://github.com/dw2lam/openlauncher/releases' },
+    {
+      androidVersions: 'Android 8.0 à 14',
+      hardwareTargets: 'Autoradios chinois universels (Topway TS10/TS18, FYT, tablettes 2+32 Go / 4+64 Go)',
+      ramMinimum: '2 Go RAM recommandés',
+      compatibilityMessage: 'Compatibilité OpenLauncher (Android 8.0 à 14 · 2 Go RAM+) : conçu pour postes chinois et tablettes grand format sans Play Services avec thèmes OEM+ et CarPlay/AA.',
+    }
+  ),
+  makeFallbackPack(
+    'pack6_bg_carhome', 6,
+    'Pack 6 · BG Car Home (Geely / GKUI) + Google Maps + GPS DZ & Multimédia',
+    'Pack 6 · BG Car Home', 'Pack6_BG_CarHome_Complet.zip', 'Geely Coolray / X50 · OEM',
+    { repo: 'IgnatovichStanislav/belgee-x50-carhome-launcher', label: 'BG Car Home (Geely Coolray / Belgee X50)', fileName: 'bg-car-home.apk', officialReleasesUrl: 'https://github.com/IgnatovichStanislav/belgee-x50-carhome-launcher/releases' },
+    {
+      androidVersions: 'Android 8.1 à 13',
+      hardwareTargets: 'Geely Coolray / Belgee X50 / Binyue (système GKUI) & postes chinois compatibles',
+      ramMinimum: '2 Go RAM minimum',
+      compatibilityMessage: 'Compatibilité BG Car Home (Android 8.1 à 13) : optimisé pour Geely Coolray / Belgee X50 (GKUI) avec tuiles clim et CarPlay/AA.',
+    }
+  ),
+  makeFallbackPack(
+    'pack7_cleandash', 7,
+    'Pack 7 · CleanDash (Topway · FYT · Microntek) + Google Maps + GPS DZ',
+    'Pack 7 · CleanDash', 'Pack7_CleanDash_Complet.zip', 'Topway TS10/TS18 · FYT',
+    { repo: 'donnyyu/CleanDash', label: 'CleanDash (Topway TS10/TS18 · FYT · Microntek)', fileName: 'CleanDash.apk', officialReleasesUrl: 'https://github.com/donnyyu/CleanDash/releases' },
+    {
+      androidVersions: 'Android 8.0 à 14',
+      hardwareTargets: 'Topway TS10 / TS18, FYT UIS7862 / UIS8581 & Microntek',
+      ramMinimum: '2 Go RAM minimum',
+      compatibilityMessage: 'Compatibilité CleanDash (Android 8.0 à 14) : idéal pour postes Topway TS10/TS18, FYT et Microntek (0,4 Mo) avec 6 thèmes Jour/Nuit.',
+    }
+  ),
+  makeFallbackPack(
+    'pack8_dashwheel', 8,
+    'Pack 8 · Dashwheel Pro (FYT · QF · Microntek) + Google Maps + GPS DZ',
+    'Pack 8 · Dashwheel', 'Pack8_Dashwheel_Complet.zip', 'FYT / QF / OBD2 · Android 9+',
+    { repo: 'deviloufr-ai/Dashwheel', label: 'Dashwheel Pro (55+ Widgets CAN/OBD2)', fileName: 'Dashwheel.apk', officialReleasesUrl: 'https://github.com/deviloufr-ai/Dashwheel/releases' },
+    {
+      androidVersions: 'Android 9.0 à 14',
+      hardwareTargets: 'Postes chinois FYT, QF, Microntek, ROCO K706 & tablettes 10"–13"',
+      ramMinimum: '3 Go à 4 Go RAM recommandés',
+      compatibilityMessage: 'Compatibilité Dashwheel Pro (Android 9.0+ · 3+ Go RAM) : pensé pour postes FYT, QF, Microntek et ROCO K706 avec 55+ widgets CAN/OBD2.',
+    }
+  ),
+  makeFallbackPack(
+    'pack9_fyt_mod', 9,
+    'Pack 9 · FYT Launcher Mod (UIS7862 / UIS8581) + Google Maps + GPS DZ',
+    'Pack 9 · FYT UIS7862', 'Pack9_FYT_UIS7862_Complet.zip', 'Teyes / Mekede / Navifly',
+    { repo: 'vasyl91/FYT-Launcher-Mod', label: 'FYT Launcher Mod (UIS7862 / UIS8581)', fileName: 'fyt_release.apk', officialReleasesUrl: 'https://github.com/vasyl91/FYT-Launcher-Mod/releases' },
+    {
+      androidVersions: 'Android 10 à 13',
+      hardwareTargets: 'Plateformes FYT UIS7862 & UIS8581 (Teyes CC3, Mekede, Navifly, Joying)',
+      ramMinimum: '3 Go RAM minimum',
+      compatibilityMessage: 'Compatibilité FYT Mod (Android 10–13 · UIS7862/UIS8581 uniquement) : développé spécialement pour Teyes, Mekede, Navifly et Joying à puce FYT.',
+    }
+  ),
+  makeFallbackPack(
+    'pack10_rehome_360', 10,
+    'Pack 10 · Rehome Go (Caméra 360° & Universel Chinois) + Maps & Multimédia',
+    'Pack 10 · Rehome 360°', 'Pack10_Rehome360_Complet.zip', 'Caméra 360° · Chinois',
+    { repo: 'shr-hm-t/rehome-launcher-for-car', label: 'Rehome Go (Caméra 360° OEM)', fileName: 'Rehome-Go.apk', officialReleasesUrl: 'https://github.com/shr-hm-t/rehome-launcher-for-car/releases' },
+    {
+      androidVersions: 'Android 8.0 à 14',
+      hardwareTargets: 'Véhicules & autoradios chinois avec Caméra 360° d’origine',
+      ramMinimum: '2 Go RAM minimum',
+      compatibilityMessage: 'Compatibilité Rehome Go (Android 8.0 à 14) : préserve le déclenchement rapide de la Caméra 360° / marche arrière sur autoradios chinois.',
+    }
+  ),
+  makeFallbackPack(
+    'pack11_dash_carplay', 11,
+    'Pack 11 · Dash CarPlay Ultra-Léger (1–2 Go RAM) + Maps & Multimédia',
+    'Pack 11 · Dash CarPlay', 'Pack11_Dash_CarPlay_Complet.zip', '1–2 Go RAM · Style CarPlay',
+    { repo: 'debashisn94/dash-car-launcher', label: 'Dash Car Launcher (Style CarPlay · 2,1 Mo)', fileName: 'dash.apk', officialReleasesUrl: 'https://github.com/debashisn94/dash-car-launcher/releases' },
+    {
+      androidVersions: 'Android 7.0 à 14',
+      hardwareTargets: 'Petits autoradios chinois d’entrée de gamme 1–2 Go RAM (AC8227L, MTK, T3)',
+      ramMinimum: '1 Go RAM minimum',
+      compatibilityMessage: 'Compatibilité Dash CarPlay (Android 7.0+ · 1–2 Go RAM) : interface ultra-rapide style CarPlay sans latence sur autoradios AC8227L / MTK / T3.',
+    }
+  ),
+  makeFallbackPack(
+    'pack12_fazz_topway', 12,
+    'Pack 12 · Fazz Launcher (Topway T9 / TS10 · 3 Thèmes) + Maps & Coran',
+    'Pack 12 · Fazz Topway', 'Pack12_Fazz_Topway_Complet.zip', 'Topway T9/TS10 · Prières',
+    { repo: 'fazrilamin/fazzlauncher', label: 'Fazz Launcher (Topway T9 / TS10)', fileName: 'FazzLauncher.apk', officialReleasesUrl: 'https://github.com/fazrilamin/fazzlauncher/releases' },
+    {
+      androidVersions: 'Android 8.0 à 13',
+      hardwareTargets: 'Autoradios chinois Topway T9, TS10, TS18',
+      ramMinimum: '2 Go RAM minimum',
+      compatibilityMessage: 'Compatibilité Fazz Launcher (Android 8.0–13) : testé sur Topway T9/TS10 avec 3 thèmes (OEM, Cluster, Maps) et horaires de prière.',
+    }
+  ),
+  makeFallbackPack(
+    'pack13_autoos_legacy', 13,
+    'Pack 13 · AutoOS Launcher (Anciens Postes Android 6.0+) + Maps & Sono',
+    'Pack 13 · AutoOS 6.0+', 'Pack13_AutoOS_Android6_Complet.zip', 'Android 6.0+ · RK3326/T3',
+    { repo: 'MertCicen/AutoOSLauncher', label: 'AutoOS Launcher (dès Android 6.0)', fileName: 'AutoOSLauncher.apk', officialReleasesUrl: 'https://github.com/MertCicen/AutoOSLauncher/releases' },
+    {
+      androidVersions: 'Android 6.0 à 13',
+      hardwareTargets: 'Anciens autoradios chinois Android 6 / 7 / 8 (RK3326, Allwinner T3)',
+      ramMinimum: '1 Go RAM minimum',
+      compatibilityMessage: 'Compatibilité AutoOS Anciens Postes (dès Android 6.0 · 1 Go RAM+) : idéal pour rajeunir d’anciens postes chinois lents sans Play Services.',
+    }
+  ),
+  makeFallbackPack(
+    'pack14_femto_m3', 14,
+    'Pack 14 · Femto Car Launcher (Material 3 · Android 13+) + Maps & Média',
+    'Pack 14 · Femto M3', 'Pack14_Femto_Android13_Complet.zip', 'Android 13–14 Uniquement',
+    { repo: 'seijikohara/femto-car-launcher', label: 'Femto Car Launcher (Material 3)', fileName: 'femto-car-launcher.apk', officialReleasesUrl: 'https://github.com/seijikohara/femto-car-launcher/releases' },
+    {
+      androidVersions: 'Android 13 et Android 14 uniquement',
+      hardwareTargets: 'Tablettes & postes chinois récents Android 13/14 (4–8 Go RAM)',
+      ramMinimum: '4 Go RAM recommandés',
+      compatibilityMessage: 'ATTENTION Compatibilité Femto (Android 13 / 14 UNIQUEMENT) : ne s’installe pas sous Android 8 à 12. Conçu pour tablettes récentes Material 3.',
+    }
+  ),
+  makeFallbackPack(
+    'pack15_esmer_byd', 15,
+    'Pack 15 · ESMER UI (BYD DiLink 3.0 Cockpit) + Google Maps & Multimédia',
+    'Pack 15 · ESMER BYD', 'Pack15_ESMER_BYD_Complet.zip', 'BYD DiLink 3.0 OEM',
+    { repo: 'akyuznet/ESMER-UI', label: 'ESMER UI (Cockpit BYD DiLink 3.0)', fileName: 'ESMER-UI.apk', officialReleasesUrl: 'https://github.com/akyuznet/ESMER-UI/releases' },
+    {
+      androidVersions: 'Android 10 à 13',
+      hardwareTargets: 'BYD DiLink 3.0 (Atto 3, Dolphin, Seal, Song Plus, Han, Tang)',
+      ramMinimum: '4 Go RAM',
+      compatibilityMessage: 'Compatibilité ESMER UI (BYD DiLink 3.0 · Android 10–13) : launcher OEM BYD avec barres latérale/inférieure ancrables, clim et télémétrie véhicule.',
+    }
+  ),
+  makeFallbackPack(
+    'pack16_impulse_haval', 16,
+    'Pack 16 · Impulse Home 3D (Haval H6 SA8155) + Google Maps & Multimédia',
+    'Pack 16 · Impulse Haval H6', 'Pack16_Impulse_HavalH6_Complet.zip', 'Haval H6 · 1920×720',
+    { repo: 'netseek/impulse-home', label: 'Impulse Home 3D (Cockpit Haval H6)', fileName: 'impulse-home.apk', officialReleasesUrl: 'https://github.com/netseek/impulse-home/releases' },
+    {
+      androidVersions: 'Android 9 à 12',
+      hardwareTargets: 'Haval H6 (Qualcomm SA8155 · écran 1920×720)',
+      ramMinimum: '4 Go RAM · Résolution 1920×720',
+      compatibilityMessage: 'Compatibilité Impulse Home 3D (Haval H6 SA8155 · 1920×720 uniquement) : cockpit 3D temps réel type BG Car Home avec bus véhicule Haval H6.',
+    }
+  ),
+  makeFallbackPack(
+    'pack17_carlauncher_paysage', 17,
+    'Pack 17 · Car Launcher Paysage (Universel Tablettes 7"–14") + Maps',
+    'Pack 17 · Car Launcher', 'Pack17_CarLauncher_Complet.zip', 'Tablettes Paysage · 7"–14"',
+    { repo: 'wpfyorg/car-launcher', label: 'Car Launcher Paysage (Clair/Sombre)', fileName: 'car-launcher.apk', officialReleasesUrl: 'https://github.com/wpfyorg/car-launcher/releases' },
+    {
+      androidVersions: 'Android 8.0 à 14',
+      hardwareTargets: 'Tablettes Android montées au tableau de bord & grands écrans 10"–14"',
+      ramMinimum: '2 Go RAM minimum',
+      compatibilityMessage: 'Compatibilité Car Launcher Paysage (Android 8.0 à 14 · 2 Go RAM+) : idéal pour tablettes voiture grand écran en mode paysage Jour/Nuit.',
+    }
+  ),
 ];
 
 const PAID_TIER_OPTIONS: { id: VaultPaidTier; label: string; short: string }[] = [
@@ -110,9 +327,8 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [copiedHashId, setCopiedHashId] = useState<string | null>(null);
   const [importingPack4, setImportingPack4] = useState<boolean>(false);
-  const [pack4ManifestApps, setPack4ManifestApps] = useState<Pack4ManifestApp[]>(
-    PACK4_CLIENT_APPS_FALLBACK
-  );
+  const [launcherPacks, setLauncherPacks] = useState<LauncherPackManifest[]>(LAUNCHER_PACKS_FALLBACK);
+  const [selectedPackId, setSelectedPackId] = useState<string>('pack4_strada_os');
   const [showPack4IndividualList, setShowPack4IndividualList] = useState<boolean>(false);
   const [pack4BusyRepo, setPack4BusyRepo] = useState<string | null>(null);
   const [pack4Progress, setPack4Progress] = useState<{
@@ -144,9 +360,9 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     setErrorMsg(null);
     try {
       const endpoint = isAdmin ? '/api/admin/vault/items' : '/api/vault/items';
-      const [itemsRes, pack4Res] = await Promise.all([
+      const [itemsRes, packsRes] = await Promise.all([
         apiFetch(endpoint),
-        apiFetch('/api/vault/pack4-manifest').catch(() => null),
+        apiFetch('/api/vault/packs').catch(() => null),
       ]);
       const data = await itemsRes.json();
       if (!itemsRes.ok || !data?.success) {
@@ -154,14 +370,14 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       }
       setItems(Array.isArray(data.items) ? data.items : []);
 
-      if (pack4Res && pack4Res.ok) {
+      if (packsRes && packsRes.ok) {
         try {
-          const p4Data = await pack4Res.json();
-          if (p4Data?.success && Array.isArray(p4Data.items) && p4Data.items.length > 0) {
-            setPack4ManifestApps(p4Data.items);
+          const packsData = await packsRes.json();
+          if (packsData?.success && Array.isArray(packsData.packs) && packsData.packs.length > 0) {
+            setLauncherPacks(packsData.packs);
           }
         } catch {
-          // Keep static fallback manifest quietly
+          // Keep static fallback packs quietly
         }
       }
     } catch (err: any) {
@@ -526,37 +742,20 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     setTimeout(() => setCopiedHashId(null), 1800);
   };
 
-  const PACK4_KEYWORDS = [
-    '[pack4_strada_os]',
-    'stradaos',
-    'organicmaps',
-    'osmand',
-    'spotco.maps',
-    'gmaps',
-    'aurora.store',
-    'spotube',
-    'outertune',
-    'smarttube',
-    'jarvis',
-    'shizuku',
-    'alleq',
-    'openeq',
-    'elk-bledom',
-    'wled',
-    'qurankareem',
-    'quran',
-    'm3uandroid',
-    'radiodroid',
-  ];
+  const selectedPack = useMemo(
+    () => launcherPacks.find((p) => p.id === selectedPackId) || launcherPacks[0],
+    [launcherPacks, selectedPackId]
+  );
 
   const pack4VaultItems = useMemo(() => {
+    const repoNeedles = selectedPack.items.map((it) => it.repo.toLowerCase());
     return items.filter((item) => {
       const itemActive = item.isActive ?? true;
       if (!itemActive && !isAdmin) return false;
       const hay = `${item.title} ${item.fileName} ${item.notes || ''}`.toLowerCase();
-      return PACK4_KEYWORDS.some((kw) => hay.includes(kw));
+      return repoNeedles.some((repo) => hay.includes(repo));
     });
-  }, [items, isAdmin]);
+  }, [items, isAdmin, selectedPack]);
 
   const eligiblePack4Items = useMemo(() => {
     return pack4VaultItems.filter((item) => {
@@ -574,27 +773,27 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const res = await apiFetch('/api/admin/vault/import-pack4', {
+      const res = await apiFetch('/api/admin/vault/import-pack', {
         method: 'POST',
         timeoutMs: 300_000,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ allowedTiers }),
+        body: JSON.stringify({ packId: selectedPack.id, allowedTiers }),
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
-        throw new Error(data?.error || 'Échec de l’importation Pack 4 dans le Coffre.');
+        throw new Error(data?.error || `Échec de l’importation ${selectedPack.shortTitle} dans le Coffre.`);
       }
       await fetchItems();
       const imported = Number(data.importedCount || 0);
       const skipped = Number(data.skippedCount || 0);
       const failedCount = Array.isArray(data.failedRepos) ? data.failedRepos.length : 0;
       setStatusMsg(
-        `Pack 4 Strada OS publié dans le Coffre : ${imported} nouvel(s) APK ajouté(s), ${skipped} déjà présent(s)${
+        `${selectedPack.shortTitle} mis en cache dans le Coffre : ${imported} nouvel(s) APK ajouté(s), ${skipped} déjà présent(s)${
           failedCount > 0 ? `, ${failedCount} en échec` : ''
-        }. Vos clients avec Pass peuvent maintenant tout télécharger en 1 clic.`
+        }.`
       );
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Erreur lors de la publication du Pack 4.');
+      setErrorMsg(err?.message || `Erreur lors de la mise en cache du ${selectedPack.shortTitle}.`);
     } finally {
       setImportingPack4(false);
     }
@@ -620,7 +819,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     setStatusMsg(null);
     if (requiresPaidPass) {
       setErrorMsg(
-        'Téléchargement Pack 4 bloqué : activez un Pass à prix symbolique pour télécharger les 15 APK en 1 clic.'
+        `Téléchargement ${selectedPack.shortTitle} bloqué : activez un Pass à prix symbolique pour télécharger les ${selectedPack.totalApps} APK en 1 clic.`
       );
       onOpenLicenseModal?.();
       return;
@@ -628,10 +827,10 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
 
     setPack4BusyRepo('__ZIP__');
     try {
-      const ticketRes = await apiFetch('/api/vault/pack4/create-ticket', {
+      const ticketRes = await apiFetch('/api/vault/pack/create-ticket', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ packId: selectedPack.id }),
       });
 
       if (ticketRes.status === 403) {
@@ -639,7 +838,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
         setErrorMsg(
           errData?.message ||
             errData?.error ||
-            'Pass Téléchargement requis pour télécharger le Pack 4 Strada OS.'
+            `Pass Téléchargement requis pour télécharger le ${selectedPack.shortTitle}.`
         );
         onOpenLicenseModal?.();
         return;
@@ -650,10 +849,10 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
         if (ticketData?.success && ticketData?.downloadPath) {
           triggerNativeBrowserDownload(
             apiUrl(ticketData.downloadPath),
-            ticketData.fileName || 'Pack4_StradaOS_Complet.zip'
+            ticketData.fileName || selectedPack.zipFileName
           );
           setStatusMsg(
-            'Téléchargement de Pack4_StradaOS_Complet.zip (15 APK + Installer_ADB_WiFi_Pack4.bat) lancé dans votre navigateur ! Vérifiez la barre Téléchargements.'
+            `Téléchargement de ${selectedPack.zipFileName} (${selectedPack.totalApps} APK + notice compatibilité + script ADB Wi-Fi) lancé dans votre navigateur !`
           );
           return;
         }
@@ -668,7 +867,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       if (eligiblePack4Items.length === 0) {
         setShowPack4IndividualList(true);
         setStatusMsg(
-          'Votre serveur distant n’a pas encore été redéployé avec le ZIP direct. Utilisez les 15 boutons individuels ci-dessous pour télécharger chaque APK immédiatement.'
+          'Votre serveur distant n’a pas encore été redéployé avec les nouveaux Packs ZIP directs. Utilisez les boutons individuels ci-dessous pour télécharger chaque APK immédiatement.'
         );
         return;
       }
@@ -715,22 +914,22 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       setPack4Progress(null);
       if (downloadedOk > 0) {
         setStatusMsg(
-          `Pack 4 Strada OS : ${downloadedOk}/${eligiblePack4Items.length} APK téléchargé(s) dans votre dossier Téléchargements !`
+          `${selectedPack.shortTitle} : ${downloadedOk}/${eligiblePack4Items.length} APK téléchargé(s) !`
         );
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Impossible de lancer le téléchargement du Pack 4.');
+      setErrorMsg(err?.message || `Impossible de lancer le téléchargement du ${selectedPack.shortTitle}.`);
     } finally {
       setPack4BusyRepo(null);
     }
   };
 
-  const handleDownloadPack4SingleApp = async (app: Pack4ManifestApp) => {
+  const handleDownloadPack4SingleApp = async (app: PackAppItemManifest) => {
     setErrorMsg(null);
     setStatusMsg(null);
     if (requiresPaidPass) {
       setErrorMsg(
-        `Téléchargement de "${app.label}" bloqué : activez un Pass à prix symbolique pour débloquer le Pack 4.`
+        `Téléchargement de "${app.label}" bloqué : activez un Pass à prix symbolique pour débloquer ce pack.`
       );
       onOpenLicenseModal?.();
       return;
@@ -738,10 +937,10 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
 
     setPack4BusyRepo(app.repo);
     try {
-      const ticketRes = await apiFetch('/api/vault/pack4/create-ticket', {
+      const ticketRes = await apiFetch('/api/vault/pack/create-ticket', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repo: app.repo }),
+        body: JSON.stringify({ packId: selectedPack.id, repo: app.repo }),
       });
 
       if (ticketRes.status === 403) {
@@ -1051,33 +1250,65 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
         </form>
       )}
 
-      {/* PACK 4 · STRADA OS COMPLET (1-CLIC CLIENT & ADMIN) */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-violet-950/60 via-slate-900/95 to-cyan-950/50 border border-violet-500/45 space-y-3 shadow-lg">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
+      {/* PACKS TOUT-EN-UN · LAUNCHERS + APPS PACK 4 (1-CLIC CLIENT & ADMIN) */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-violet-950/60 via-slate-900/95 to-cyan-950/50 border border-violet-500/45 space-y-4 shadow-lg">
+        {/* Sélecteur des 14 Packs Launchers + Apps Pack 4 */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-violet-300 flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Choisissez votre Pack Launcher + Apps Complètes ({launcherPacks.length} Packs prêts) :</span>
+            </span>
+            <span className="text-[10px] font-mono text-slate-400">
+              Tous incluent Maps · GPS DZ · Spotube · YouTube · Jarvis · Equalizer · LED · Coran · Radio DZ
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {launcherPacks.map((pack) => {
+              const active = pack.id === selectedPack.id;
+              return (
+                <button
+                  key={pack.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPackId(pack.id);
+                    setErrorMsg(null);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-gradient-to-r from-violet-500 to-cyan-500 text-slate-950 border-cyan-300 shadow-md shadow-cyan-500/20'
+                      : 'bg-slate-950/80 hover:bg-slate-800 text-slate-200 border-slate-700/80'
+                  }`}
+                >
+                  <span>{pack.shortTitle}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* En-tête du Pack Sélectionné */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-2 border-t border-slate-800/80">
+          <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-violet-500/20 text-violet-300 border border-violet-500/40 flex items-center gap-1">
                 <Sparkles className="w-3 h-3" />
-                <span>Pack 4 Tout-en-Un · Strada OS</span>
+                <span>{selectedPack.badge}</span>
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-500/40">
-                {pack4ManifestApps.filter((a) => !a.excludeFromZip).length} APK + Carte Algérie prêts
+                {selectedPack.totalApps} APK + Carte Algérie prêts
               </span>
               {(isAdmin || pack4VaultItems.length > 0) && (
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-950 text-cyan-300 border border-slate-700">
-                  {pack4VaultItems.length}/18 en cache serveur
+                  {pack4VaultItems.length}/{selectedPack.totalApps} en cache serveur
                 </span>
               )}
             </div>
             <h2 className="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-violet-400 shrink-0" />
-              <span>Pack 4 · Strada OS + Google Maps + GPS Hors-Ligne Algérie + Spotify + YouTube + Jarvis + Equalizer + LED + Coran + Radio DZ</span>
+              <span>{selectedPack.title}</span>
             </h2>
-            <p className="text-xs text-slate-300 leading-relaxed max-w-3xl">
-              Télécharge tout le Pack 4 (<strong>{pack4ManifestApps.filter((a) => !a.excludeFromZip).length} APK dont Google Maps sans Play Services &amp; GPS Hors-Ligne Algérie + script ADB Wi-Fi</strong>) en{' '}
-              <strong>1 seul fichier .ZIP</strong> directement dans votre dossier{' '}
-              <code className="text-cyan-300">Téléchargements</code> — plus la carte Algérie hors-ligne OsmAnd (~289 Mo) accessible dans la liste.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -1096,7 +1327,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 ) : (
                   <>
                     <Upload className="w-4 h-4" />
-                    <span>Mettre en Cache ({pack4VaultItems.length}/18)</span>
+                    <span>Mettre en Cache ({pack4VaultItems.length}/{selectedPack.totalApps})</span>
                   </>
                 )}
               </button>
@@ -1122,7 +1353,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 className="px-4 py-2.5 rounded-xl bg-amber-950/80 hover:bg-amber-900/80 border border-amber-500/50 text-amber-200 text-xs font-extrabold flex items-center gap-2 cursor-pointer"
               >
                 <Lock className="w-4 h-4 text-amber-400" />
-                <span>Débloquer Pack 4 (Pass Symbolique)</span>
+                <span>Débloquer {selectedPack.shortTitle} (Pass)</span>
               </button>
             ) : (
               <button
@@ -1140,7 +1371,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                   <>
                     <Download className="w-4 h-4" />
                     <span>
-                      Télécharger Pack 4 (.ZIP · {pack4ManifestApps.filter((a) => !a.excludeFromZip).length} APK en 1 Clic)
+                      Télécharger {selectedPack.shortTitle} (.ZIP · {selectedPack.totalApps} APK)
                     </span>
                   </>
                 )}
@@ -1152,7 +1383,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
               onClick={() => setShowPack4IndividualList((prev) => !prev)}
               className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer"
             >
-              <span>Choisir APK / Carte DZ ({pack4ManifestApps.length})</span>
+              <span>Choisir APK / Carte DZ ({selectedPack.items.length})</span>
               {showPack4IndividualList ? (
                 <ChevronUp className="w-4 h-4 text-cyan-400" />
               ) : (
@@ -1162,16 +1393,42 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
           </div>
         </div>
 
+        {/* Message de Compatibilité Obligatoire */}
+        <div className="p-3.5 rounded-xl bg-slate-950/85 border border-cyan-500/40 flex flex-col sm:flex-row sm:items-start gap-3">
+          <Cpu className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
+          <div className="space-y-1 text-xs leading-relaxed">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-extrabold text-cyan-300 uppercase tracking-wide text-[11px]">
+                Message Compatibilité :
+              </span>
+              <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-500/30 text-[10px] font-mono">
+                {selectedPack.compatibility.androidVersions}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-violet-500/15 text-violet-200 border border-violet-500/30 text-[10px] font-mono">
+                {selectedPack.compatibility.ramMinimum}
+              </span>
+            </div>
+            <p className="text-slate-200">
+              <strong className="text-amber-300">Matériel ciblé :</strong>{' '}
+              {selectedPack.compatibility.hardwareTargets}
+            </p>
+            <p className="text-slate-300">{selectedPack.compatibility.compatibilityMessage}</p>
+          </div>
+        </div>
+
         {showPack4IndividualList && (
           <div className="pt-3 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {pack4ManifestApps.map((app, index) => {
+            {selectedPack.items.map((app, index) => {
               const isBusy = pack4BusyRepo === app.repo;
               const isMapFile = Boolean(app.excludeFromZip);
+              const isMainLauncher = index === 0;
               return (
                 <div
-                  key={app.repo}
+                  key={`${selectedPack.id}:${app.repo}`}
                   className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 ${
-                    isMapFile
+                    isMainLauncher
+                      ? 'bg-violet-950/45 border-violet-400/60'
+                      : isMapFile
                       ? 'bg-emerald-950/35 border-emerald-500/45'
                       : 'bg-slate-950/85 border-slate-800'
                   }`}
@@ -1179,7 +1436,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10px] font-mono text-violet-300 font-bold">
-                        #{String(index + 1).padStart(2, '0')}
+                        {isMainLauncher ? 'LAUNCHER' : `#${String(index + 1).padStart(2, '0')}`}
                       </span>
                       <span className="text-xs font-bold text-white truncate">{app.label}</span>
                     </div>
@@ -1211,6 +1468,8 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                       className={`px-2.5 py-1.5 rounded-lg border disabled:opacity-50 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer ${
                         isMapFile
                           ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-500/50 text-emerald-200'
+                          : isMainLauncher
+                          ? 'bg-violet-500/25 hover:bg-violet-500/35 border-violet-400/60 text-violet-100'
                           : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-200'
                       }`}
                     >

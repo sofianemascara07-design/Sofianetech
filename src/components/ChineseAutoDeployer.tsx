@@ -214,11 +214,87 @@ interface WorkshopProfitPack {
   title: string;
   priceDzd: string;
   targetVehicles: string;
+  compatibilityMessage: string;
   badgeColor: string;
   includeStep1: boolean;
   matchKeywords: string[];
   summary: string;
   repos: WorkshopPackRepoSpec[];
+}
+
+const PACK4_SHARED_APPS: { repo: string; assetHint?: string; label: string }[] = [
+  { repo: 'organicmaps/organicmaps', label: 'Organic Maps (GPS Algérie Hors-Ligne)' },
+  { repo: 'fdroid/net.osmand.plus', label: 'OsmAnd~ Pro (GPS Hors-Ligne Algérie 58 Wilayas)' },
+  { repo: 'fdroid/us.spotco.maps', label: 'GMaps WV (Google Maps Sans Play Services)' },
+  { repo: 'fdroid/com.aurora.store', label: 'Aurora Store (Google Maps & Waze Officiels)' },
+  { repo: 'team-spotube/spotube', label: 'Spotube (Spotify Sans Pub)' },
+  { repo: 'OuterTune/OuterTune', label: 'OuterTune (YouTube Music + MP3)' },
+  { repo: 'yuliskov/SmartTube', assetHint: 'universal', label: 'SmartTube (YouTube Sans Pub)' },
+  { repo: 'AbuZar-Ansarii/Jarvis', label: 'Jarvis (Assistant Vocal)' },
+  { repo: 'RikkaApps/Shizuku', label: 'Shizuku (Pont Equalizer allEQ)' },
+  { repo: 'omixin/allEQ', label: 'allEQ (Equalizer 10 Bandes)' },
+  { repo: 'Turbofan3360/OpenEQ', label: 'OpenEQ (Equalizer Sans Root)' },
+  { repo: 'muntahics/ELK-BLEDOM', label: 'ELK-BLEDOM (Lumière Ambiance BLE)' },
+  { repo: 'Moustachauve/WLED-App', label: 'WLED (Lumière Ambiance Wi-Fi)' },
+  { repo: 'ramysami/quran-kareem-radio-tv', label: 'Coran Karim Radio & TV' },
+  { repo: 'quran/quran_android', assetHint: 'no-google', label: 'Quran Android (Audio Auto)' },
+  { repo: 'oxyroid/M3UAndroid', assetHint: 'universal', label: 'M3UAndroid (Chaîne 5 Coran TV & DZ)' },
+  { repo: 'segler-alex/RadioDroid', assetHint: 'free-release', label: 'RadioDroid (Radio Algérienne Live)' },
+];
+
+const PACK4_SHARED_KEYWORDS = [
+  'organicmaps',
+  'osmand',
+  'spotco.maps',
+  'aurora.store',
+  'spotube',
+  'outertune',
+  'smarttube',
+  'jarvis',
+  'alleq',
+  'openeq',
+  'shizuku',
+  'elk-bledom',
+  'wled',
+  'qurankareemradio',
+  'quran-',
+  'm3uandroid',
+  'radiodroid',
+];
+
+function makeLauncherFullPack(cfg: {
+  id: string;
+  folder: string;
+  title: string;
+  priceDzd: string;
+  targetVehicles: string;
+  compatibilityMessage: string;
+  badgeColor: string;
+  launcherRepo: string;
+  launcherAssetHint?: string;
+  launcherLabel: string;
+  launcherKeywords: string[];
+}): WorkshopProfitPack {
+  return {
+    id: cfg.id,
+    title: cfg.title,
+    priceDzd: cfg.priceDzd,
+    targetVehicles: cfg.targetVehicles,
+    compatibilityMessage: cfg.compatibilityMessage,
+    badgeColor: cfg.badgeColor,
+    includeStep1: true,
+    matchKeywords: [...cfg.launcherKeywords, ...PACK4_SHARED_KEYWORDS],
+    summary: `${cfg.launcherLabel} + Google Maps (GMaps WV + Aurora) + GPS Hors-Ligne Algérie (Organic Maps + OsmAnd~) + Spotify + YouTube + Jarvis + Equalizer + LED + Coran TV + Radio DZ.`,
+    repos: [
+      {
+        repo: cfg.launcherRepo,
+        folder: cfg.folder,
+        assetHint: cfg.launcherAssetHint,
+        label: cfg.launcherLabel,
+      },
+      ...PACK4_SHARED_APPS.map((app) => ({ ...app, folder: cfg.folder })),
+    ],
+  };
 }
 
 const WORKSHOP_PROFIT_PACKS: WorkshopProfitPack[] = [
@@ -227,6 +303,8 @@ const WORKSHOP_PROFIT_PACKS: WorkshopProfitPack[] = [
     title: 'Pack 1 · Débridage FR + GPS DZ',
     priceDzd: '5 000 – 6 000 DA',
     targetVehicles: 'Tous écrans chinois / Geely / Changan',
+    compatibilityMessage:
+      'Compatible Android 6.0 à 14 · Postes chinois sans Play Services (1 Go RAM+). Débridage FR + Traducteur + GPS DZ.',
     badgeColor: 'text-amber-300 border-amber-500/40 bg-amber-950/50',
     includeStep1: true,
     matchKeywords: [
@@ -262,6 +340,8 @@ const WORKSHOP_PROFIT_PACKS: WorkshopProfitPack[] = [
     title: 'Pack 2 · Android Auto & CarPlay Pro',
     priceDzd: '10 000 – 12 000 DA',
     targetVehicles: 'Geely Coolray / Cityray / Jetour / VW CN',
+    compatibilityMessage:
+      'Compatible Android 8.0 à 14 · 2 Go RAM+ recommandés. Idéal postes sans Android Auto natif (F-Auto + Headunit Revived).',
     badgeColor: 'text-cyan-300 border-cyan-500/40 bg-cyan-950/50',
     includeStep1: true,
     matchKeywords: [
@@ -312,6 +392,8 @@ const WORKSHOP_PROFIT_PACKS: WorkshopProfitPack[] = [
     title: 'Pack 3 · VIP Coolray (Thème + Sono + TPMS)',
     priceDzd: '15 000 – 20 000 DA',
     targetVehicles: 'Geely Coolray / Belgee X50 / Postes Android',
+    compatibilityMessage:
+      'Compatible Android 8.1 à 13 · Spécial Geely Coolray / Belgee X50 (GKUI) & postes chinois avec OBD2 ELM327.',
     badgeColor: 'text-emerald-300 border-emerald-500/40 bg-emerald-950/50',
     includeStep1: true,
     matchKeywords: [
@@ -359,132 +441,190 @@ const WORKSHOP_PROFIT_PACKS: WorkshopProfitPack[] = [
       },
     ],
   },
-  {
+  makeLauncherFullPack({
     id: 'pack_strada_os_allinone',
+    folder: '04_Pack_StradaOS_Complet',
     title: 'Pack 4 · Strada OS + Google Maps + GPS Algérie + Multimédia & Coran DZ',
     priceDzd: '12 000 – 18 000 DA',
     targetVehicles: 'Tous autoradios chinois (Android 4.1 à 14) & Tablettes',
+    compatibilityMessage:
+      'Compatibilité Universelle (Android 4.1 à 14 · 1 Go RAM+) : fonctionne sur presque tous les postes chinois et tablettes sans Play Services.',
     badgeColor: 'text-violet-300 border-violet-500/40 bg-violet-950/50',
-    includeStep1: true,
-    matchKeywords: [
-      'stradaos',
-      'organicmaps',
-      'osmand',
-      'spotco.maps',
-      'aurora.store',
-      'spotube',
-      'outertune',
-      'smarttube',
-      'jarvis',
-      'alleq',
-      'openeq',
-      'shizuku',
-      'elk-bledom',
-      'wled',
-      'qurankareemradio',
-      'quran-',
-      'm3uandroid',
-      'radiodroid',
-    ],
-    summary:
-      'Strada OS + Google Maps (GMaps WV + Aurora Store) + GPS Hors-Ligne Algérie (Organic Maps + OsmAnd~) + Spotify + YouTube + Jarvis + Equalizer + LED Ambiance + Coran TV + Radio DZ.',
-    repos: [
-      {
-        repo: 'lordnordic-debug/StradaOS',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'Strada OS Launcher (+ OSM Maps)',
-      },
-      {
-        repo: 'organicmaps/organicmaps',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'Organic Maps (GPS Algérie Hors-Ligne)',
-      },
-      {
-        repo: 'fdroid/net.osmand.plus',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'OsmAnd~ Pro (GPS Hors-Ligne Algérie 58 Wilayas)',
-      },
-      {
-        repo: 'fdroid/us.spotco.maps',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'GMaps WV (Google Maps Sans Play Services)',
-      },
-      {
-        repo: 'fdroid/com.aurora.store',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'Aurora Store (Google Maps & Waze Officiels)',
-      },
-      {
-        repo: 'team-spotube/spotube',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'Spotube (Spotify Sans Pub)',
-      },
-      {
-        repo: 'OuterTune/OuterTune',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'OuterTune (YouTube Music + MP3)',
-      },
-      {
-        repo: 'yuliskov/SmartTube',
-        folder: '04_Pack_StradaOS_Complet',
-        assetHint: 'universal',
-        label: 'SmartTube (YouTube Sans Pub)',
-      },
-      {
-        repo: 'AbuZar-Ansarii/Jarvis',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'Jarvis (Assistant Vocal)',
-      },
-      {
-        repo: 'RikkaApps/Shizuku',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'Shizuku (Pont Equalizer allEQ)',
-      },
-      {
-        repo: 'omixin/allEQ',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'allEQ (Equalizer 10 Bandes)',
-      },
-      {
-        repo: 'Turbofan3360/OpenEQ',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'OpenEQ (Equalizer Sans Root)',
-      },
-      {
-        repo: 'muntahics/ELK-BLEDOM',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'ELK-BLEDOM (Lumière Ambiance BLE)',
-      },
-      {
-        repo: 'Moustachauve/WLED-App',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'WLED (Lumière Ambiance Wi-Fi)',
-      },
-      {
-        repo: 'ramysami/quran-kareem-radio-tv',
-        folder: '04_Pack_StradaOS_Complet',
-        label: 'Coran Karim Radio & TV',
-      },
-      {
-        repo: 'quran/quran_android',
-        folder: '04_Pack_StradaOS_Complet',
-        assetHint: 'no-google',
-        label: 'Quran Android (Audio Auto)',
-      },
-      {
-        repo: 'oxyroid/M3UAndroid',
-        folder: '04_Pack_StradaOS_Complet',
-        assetHint: 'universal',
-        label: 'M3UAndroid (Chaîne 5 Coran TV & DZ)',
-      },
-      {
-        repo: 'segler-alex/RadioDroid',
-        folder: '04_Pack_StradaOS_Complet',
-        assetHint: 'free-release',
-        label: 'RadioDroid (Radio Algérienne Live)',
-      },
-    ],
-  },
+    launcherRepo: 'lordnordic-debug/StradaOS',
+    launcherLabel: 'Strada OS Launcher (+ OSM Maps)',
+    launcherKeywords: ['stradaos'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack5_openlauncher_allinone',
+    folder: '05_Pack_OpenLauncher_Complet',
+    title: 'Pack 5 · OpenLauncher Auto OEM+ + Apps Complètes Pack 4',
+    priceDzd: '12 000 – 18 000 DA',
+    targetVehicles: 'Autoradios chinois universels (Topway, FYT) · 2–4 Go RAM',
+    compatibilityMessage:
+      'Compatibilité OpenLauncher (Android 8.0 à 14 · 2 Go RAM+) : sans Play Services, thèmes OEM+, widgets musique & raccourcis CarPlay/AA.',
+    badgeColor: 'text-cyan-300 border-cyan-500/40 bg-cyan-950/50',
+    launcherRepo: 'dw2lam/openlauncher',
+    launcherLabel: 'OpenLauncher Auto (Thèmes OEM+ & CarPlay/AA)',
+    launcherKeywords: ['openlauncher'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack6_bg_carhome_allinone',
+    folder: '06_Pack_BG_CarHome_Complet',
+    title: 'Pack 6 · BG Car Home (Geely / GKUI) + Apps Complètes Pack 4',
+    priceDzd: '15 000 – 20 000 DA',
+    targetVehicles: 'Geely Coolray / Belgee X50 / Binyue (GKUI) & postes compatibles',
+    compatibilityMessage:
+      'Compatibilité BG Car Home (Android 8.1 à 13 · 2 Go RAM+) : conçu pour Geely Coolray / Belgee X50 (GKUI) avec tuiles clim Jour/Nuit et média.',
+    badgeColor: 'text-emerald-300 border-emerald-500/40 bg-emerald-950/50',
+    launcherRepo: 'IgnatovichStanislav/belgee-x50-carhome-launcher',
+    launcherLabel: 'BG Car Home (Coolray / Belgee X50)',
+    launcherKeywords: ['bg-car-home', 'belgee'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack7_cleandash_allinone',
+    folder: '07_Pack_CleanDash_Complet',
+    title: 'Pack 7 · CleanDash (Topway · FYT · Microntek) + Apps Complètes Pack 4',
+    priceDzd: '12 000 – 18 000 DA',
+    targetVehicles: 'Topway TS10 / TS18 · FYT UIS7862 · Microntek',
+    compatibilityMessage:
+      'Compatibilité CleanDash (Android 8.0 à 14 · 2 Go RAM+) : optimisé Topway TS10/TS18, FYT & Microntek (0,4 Mo), 6 thèmes Jour/Nuit.',
+    badgeColor: 'text-sky-300 border-sky-500/40 bg-sky-950/50',
+    launcherRepo: 'donnyyu/CleanDash',
+    launcherLabel: 'CleanDash (Topway TS10/TS18 · FYT)',
+    launcherKeywords: ['cleandash'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack8_dashwheel_allinone',
+    folder: '08_Pack_Dashwheel_Complet',
+    title: 'Pack 8 · Dashwheel Pro (FYT · QF · Microntek) + Apps Complètes Pack 4',
+    priceDzd: '15 000 – 20 000 DA',
+    targetVehicles: 'FYT · QF · Microntek · ROCO K706 (3+ Go RAM)',
+    compatibilityMessage:
+      'Compatibilité Dashwheel Pro (Android 9.0 à 14 · 3 Go RAM+) : 55+ widgets CAN/OBD2, carte & météo pour FYT, QF, Microntek et ROCO K706.',
+    badgeColor: 'text-indigo-300 border-indigo-500/40 bg-indigo-950/50',
+    launcherRepo: 'deviloufr-ai/Dashwheel',
+    launcherLabel: 'Dashwheel Pro (55+ Widgets CAN/OBD2)',
+    launcherKeywords: ['dashwheel'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack9_fyt_mod_allinone',
+    folder: '09_Pack_FYT_UIS7862_Complet',
+    title: 'Pack 9 · FYT Launcher Mod (UIS7862 / UIS8581) + Apps Complètes Pack 4',
+    priceDzd: '14 000 – 19 000 DA',
+    targetVehicles: 'Teyes CC3 · Mekede M6 Pro · Navifly · Joying (FYT)',
+    compatibilityMessage:
+      'Compatibilité FYT Mod (Android 10 à 13 · puces UIS7862 / UIS8581 uniquement) : dédié Teyes, Mekede, Navifly, Joying.',
+    badgeColor: 'text-amber-300 border-amber-500/40 bg-amber-950/50',
+    launcherRepo: 'vasyl91/FYT-Launcher-Mod',
+    launcherAssetHint: 'fyt_release',
+    launcherLabel: 'FYT Launcher Mod (UIS7862 / UIS8581)',
+    launcherKeywords: ['fyt_release', 'fyt-launcher'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack10_rehome_360_allinone',
+    folder: '10_Pack_Rehome360_Complet',
+    title: 'Pack 10 · Rehome Go (Caméra 360° OEM & Chinois) + Apps Complètes Pack 4',
+    priceDzd: '14 000 – 18 000 DA',
+    targetVehicles: 'Véhicules & postes chinois avec Caméra 360° (Chery, Geely, MG, Haval)',
+    compatibilityMessage:
+      'Compatibilité Rehome Go (Android 8.0 à 14 · 2 Go RAM+) : préserve le basculement rapide de la caméra 360° et marche arrière d’origine.',
+    badgeColor: 'text-teal-300 border-teal-500/40 bg-teal-950/50',
+    launcherRepo: 'shr-hm-t/rehome-launcher-for-car',
+    launcherLabel: 'Rehome Go (Compatible Caméra 360°)',
+    launcherKeywords: ['rehome'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack11_dash_carplay_allinone',
+    folder: '11_Pack_DashCarPlay_Complet',
+    title: 'Pack 11 · Dash CarPlay (1–2 Go RAM Ultra-Léger) + Apps Complètes Pack 4',
+    priceDzd: '10 000 – 15 000 DA',
+    targetVehicles: 'Petits autoradios chinois 1–2 Go RAM (AC8227L, MTK, Allwinner T3)',
+    compatibilityMessage:
+      'Compatibilité Dash CarPlay (Android 7.0 à 14 · 1–2 Go RAM) : interface fluide (2,1 Mo) sans lag sur postes d’entrée de gamme.',
+    badgeColor: 'text-rose-300 border-rose-500/40 bg-rose-950/50',
+    launcherRepo: 'debashisn94/dash-car-launcher',
+    launcherLabel: 'Dash Car Launcher (Style CarPlay · 2,1 Mo)',
+    launcherKeywords: ['dash-v', 'dash-car'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack12_fazz_topway_allinone',
+    folder: '12_Pack_FazzTopway_Complet',
+    title: 'Pack 12 · Fazz Launcher (Topway T9 / TS10 · 3 Thèmes) + Apps Complètes Pack 4',
+    priceDzd: '12 000 – 17 000 DA',
+    targetVehicles: 'Topway T9 / TS10 / TS18 · Écrans paysage 1024×600 / 1280×720',
+    compatibilityMessage:
+      'Compatibilité Fazz Launcher (Android 8.0 à 13 · Topway T9/TS10) : 3 thèmes OEM/Cluster/Maps + lecteur média et horaires de prière.',
+    badgeColor: 'text-amber-300 border-amber-500/40 bg-amber-950/50',
+    launcherRepo: 'fazrilamin/fazzlauncher',
+    launcherLabel: 'Fazz Launcher (Topway T9 / TS10)',
+    launcherKeywords: ['fazzlauncher'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack13_autoos_legacy_allinone',
+    folder: '13_Pack_AutoOS6_Complet',
+    title: 'Pack 13 · AutoOS Launcher (Anciens Postes Android 6.0+) + Apps Pack 4',
+    priceDzd: '10 000 – 14 000 DA',
+    targetVehicles: 'Anciens autoradios chinois Android 6 / 7 / 8 (RK3326, Allwinner T3)',
+    compatibilityMessage:
+      'Compatibilité AutoOS Anciens Postes (dès Android 6.0 · 1 Go RAM+) : redonne vie aux anciens écrans chinois lents sans Play Services.',
+    badgeColor: 'text-orange-300 border-orange-500/40 bg-orange-950/50',
+    launcherRepo: 'MertCicen/AutoOSLauncher',
+    launcherLabel: 'AutoOS Launcher (dès Android 6.0)',
+    launcherKeywords: ['autooslauncher'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack14_femto_m3_allinone',
+    folder: '14_Pack_FemtoAndroid13_Complet',
+    title: 'Pack 14 · Femto Material 3 (Android 13–14) + Apps Complètes Pack 4',
+    priceDzd: '15 000 – 22 000 DA',
+    targetVehicles: 'Tablettes & autoradios récents Android 13 / 14 (4–8 Go RAM)',
+    compatibilityMessage:
+      'ATTENTION Compatibilité Femto (Android 13 / 14 UNIQUEMENT · 4 Go RAM+) : incompatible Android 8 à 12. Interface moderne Material 3.',
+    badgeColor: 'text-fuchsia-300 border-fuchsia-500/40 bg-fuchsia-950/50',
+    launcherRepo: 'seijikohara/femto-car-launcher',
+    launcherAssetHint: 'femto-car-launcher-v',
+    launcherLabel: 'Femto Car Launcher (Material 3 · Android 13+)',
+    launcherKeywords: ['femto-car-launcher'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack15_esmer_byd_allinone',
+    folder: '15_Pack_ESMER_BYD_Complet',
+    title: 'Pack 15 · ESMER UI (BYD DiLink 3.0 OEM) + Apps Complètes Pack 4',
+    priceDzd: '18 000 – 25 000 DA',
+    targetVehicles: 'BYD DiLink 3.0 (Atto 3, Dolphin, Seal, Song Plus, Han, Tang)',
+    compatibilityMessage:
+      'Compatibilité ESMER UI (BYD DiLink 3.0 · Android 10–13) : launcher OEM BYD avec barres ancrables, commandes clim et télémétrie BYD.',
+    badgeColor: 'text-cyan-300 border-cyan-500/40 bg-cyan-950/50',
+    launcherRepo: 'akyuznet/ESMER-UI',
+    launcherLabel: 'ESMER UI (Cockpit BYD DiLink 3.0)',
+    launcherKeywords: ['esmer-ui'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack16_impulse_haval_allinone',
+    folder: '16_Pack_Impulse_HavalH6_Complet',
+    title: 'Pack 16 · Impulse Home 3D (Haval H6 SA8155) + Apps Complètes Pack 4',
+    priceDzd: '18 000 – 25 000 DA',
+    targetVehicles: 'Haval H6 (Qualcomm SA8155 · écran 1920×720 uniquement)',
+    compatibilityMessage:
+      'ATTENTION Compatibilité Impulse Home 3D (Haval H6 SA8155 · 1920×720 uniquement) : cockpit 3D temps réel type BG Car Home relié au bus Haval.',
+    badgeColor: 'text-emerald-300 border-emerald-500/40 bg-emerald-950/50',
+    launcherRepo: 'netseek/impulse-home',
+    launcherLabel: 'Impulse Home 3D (Haval H6 SA8155)',
+    launcherKeywords: ['impulse-home'],
+  }),
+  makeLauncherFullPack({
+    id: 'pack17_carlauncher_allinone',
+    folder: '17_Pack_CarLauncher_Complet',
+    title: 'Pack 17 · Car Launcher Paysage (Grandes Tablettes 7"–14") + Apps Pack 4',
+    priceDzd: '12 000 – 18 000 DA',
+    targetVehicles: 'Tablettes Android tableau de bord & grands écrans 10"–14"',
+    compatibilityMessage:
+      'Compatibilité Car Launcher Paysage (Android 8.0 à 14 · 2 Go RAM+) : adapté aux tablettes en mode paysage avec thèmes Clair/Sombre.',
+    badgeColor: 'text-blue-300 border-blue-500/40 bg-blue-950/50',
+    launcherRepo: 'wpfyorg/car-launcher',
+    launcherLabel: 'Car Launcher Paysage (Clair/Sombre + GPS)',
+    launcherKeywords: ['car-launcher'],
+  }),
 ];
 
 function buildTermuxPackDownloadCommand(packsToInclude: WorkshopProfitPack[]): string {
@@ -573,6 +713,7 @@ title AutoPro DZ - Installateur ADB Sans Fil : ${pack.title}
 color 0B
 echo ===========================================================================
 echo   ${pack.title}
+echo   Compatibilite : ${pack.compatibilityMessage}
 echo   Cible ADB Wi-Fi : ${ipWithPort}
 echo ===========================================================================
 echo Contenu du pack :
@@ -1347,7 +1488,11 @@ export const ChineseAutoDeployer: React.FC = () => {
           <button
             type="button"
             onClick={() =>
-              handleCopyPackScript(WORKSHOP_PROFIT_PACKS, 'all_packs', 'Tous les 4 Packs Atelier')
+              handleCopyPackScript(
+                WORKSHOP_PROFIT_PACKS,
+                'all_packs',
+                `Tous les ${WORKSHOP_PROFIT_PACKS.length} Packs Atelier`
+              )
             }
             className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
@@ -1358,8 +1503,8 @@ export const ChineseAutoDeployer: React.FC = () => {
             )}
             <span>
               {copiedPackScriptId === 'all_packs'
-                ? 'Commande 4 Packs copiée !'
-                : 'Télécharger les 4 Packs dans Termux'}
+                ? 'Commande Packs copiée !'
+                : `Télécharger les ${WORKSHOP_PROFIT_PACKS.length} Packs dans Termux`}
             </span>
           </button>
         </div>
@@ -1387,6 +1532,10 @@ export const ChineseAutoDeployer: React.FC = () => {
                   </div>
                   <p className="text-[11px] font-medium text-cyan-300">{pack.targetVehicles}</p>
                   <p className="text-xs text-slate-300 leading-relaxed">{pack.summary}</p>
+                  <div className="p-2.5 rounded-lg bg-slate-900/90 border border-cyan-500/30 text-[11px] text-amber-200 leading-relaxed">
+                    <strong className="text-cyan-300">Message Compatibilité :</strong>{' '}
+                    {pack.compatibilityMessage}
+                  </div>
                   <div className="text-[11px] font-mono text-slate-400 pt-1">
                     {matchedCount > 0 ? (
                       <span className="text-emerald-400">

@@ -4076,7 +4076,7 @@ app.post('/api/admin/vault/import-github', requireAdmin, async (req, res) => {
   }
 });
 
-interface Pack4StradaSpec {
+interface PackAppSpec {
   repo: string;
   sourceType?: 'github' | 'fdroid' | 'direct_map';
   fdroidPackage?: string;
@@ -4088,8 +4088,23 @@ interface Pack4StradaSpec {
   excludeFromZip?: boolean;
 }
 
-const PACK4_STRADA_OS_SPECS: Pack4StradaSpec[] = [
-  { repo: 'lordnordic-debug/StradaOS', label: 'Strada OS Launcher' },
+interface LauncherPackDefinition {
+  id: string;
+  packNumber: number;
+  title: string;
+  shortTitle: string;
+  zipFileName: string;
+  badge: string;
+  launcherSpec: PackAppSpec;
+  compatibility: {
+    androidVersions: string;
+    hardwareTargets: string;
+    ramMinimum: string;
+    compatibilityMessage: string;
+  };
+}
+
+const PACK_COMMON_APPS_SUITE: PackAppSpec[] = [
   { repo: 'organicmaps/organicmaps', label: 'Organic Maps GPS Hors-Ligne Algérie' },
   {
     repo: 'fdroid/net.osmand.plus',
@@ -4132,6 +4147,281 @@ const PACK4_STRADA_OS_SPECS: Pack4StradaSpec[] = [
     excludeFromZip: true,
   },
 ];
+
+const LAUNCHER_PACK_DEFINITIONS: LauncherPackDefinition[] = [
+  {
+    id: 'pack4_strada_os',
+    packNumber: 4,
+    title: 'Pack 4 · Strada OS + Google Maps + GPS Algérie + Multimédia & Coran DZ',
+    shortTitle: 'Pack 4 · Strada OS',
+    zipFileName: 'Pack4_StradaOS_Complet.zip',
+    badge: 'Universel · Android 4.1–14',
+    launcherSpec: { repo: 'lordnordic-debug/StradaOS', label: 'Strada OS Car Launcher (Interface Principale)' },
+    compatibility: {
+      androidVersions: 'Android 4.1 à 14',
+      hardwareTargets: 'Tous autoradios chinois & tablettes Android (7" à 12")',
+      ramMinimum: '1 Go RAM minimum',
+      compatibilityMessage:
+        'Compatibilité Universelle (Android 4.1 à 14 · 1 Go RAM+) : fonctionne sur quasiment tous les autoradios et tablettes chinoises sans Google Play Services. Interface légère (1,5 Mo) avec cartes OSM et compteur GPS intégrés.',
+    },
+  },
+  {
+    id: 'pack5_openlauncher',
+    packNumber: 5,
+    title: 'Pack 5 · OpenLauncher Auto OEM+ + Google Maps + GPS DZ & Multimédia',
+    shortTitle: 'Pack 5 · OpenLauncher',
+    zipFileName: 'Pack5_OpenLauncher_Complet.zip',
+    badge: 'OEM+ · Android 8.0–14',
+    launcherSpec: { repo: 'dw2lam/openlauncher', label: 'OpenLauncher Auto (Thèmes OEM+ & CarPlay/AA)' },
+    compatibility: {
+      androidVersions: 'Android 8.0 à 14',
+      hardwareTargets: 'Autoradios chinois universels (Topway TS10/TS18, FYT, tablettes 2+32 Go / 4+64 Go)',
+      ramMinimum: '2 Go RAM recommandés',
+      compatibilityMessage:
+        'Compatibilité OpenLauncher (Android 8.0 à 14 · 2 Go RAM+) : conçu pour postes chinois et tablettes grand format sans Play Services. Inclut fonds d’écran OEM+, accents couleur, widgets musique et raccourcis CarPlay/Android Auto.',
+    },
+  },
+  {
+    id: 'pack6_bg_carhome',
+    packNumber: 6,
+    title: 'Pack 6 · BG Car Home (Geely / GKUI) + Google Maps + GPS DZ & Multimédia',
+    shortTitle: 'Pack 6 · BG Car Home',
+    zipFileName: 'Pack6_BG_CarHome_Complet.zip',
+    badge: 'Geely Coolray / X50 · OEM',
+    launcherSpec: {
+      repo: 'IgnatovichStanislav/belgee-x50-carhome-launcher',
+      label: 'BG Car Home (Cockpit Geely Coolray / Belgee X50)',
+    },
+    compatibility: {
+      androidVersions: 'Android 8.1 à 13',
+      hardwareTargets: 'Geely Coolray / Belgee X50 / Binyue (système GKUI) & postes chinois compatibles',
+      ramMinimum: '2 Go RAM minimum',
+      compatibilityMessage:
+        'Compatibilité BG Car Home (Android 8.1 à 13) : optimisé pour Geely Coolray / Belgee X50 (GKUI) avec tuiles climatisation, CarPlay/AA et thèmes Jour/Nuit. Sur autoradio Android générique, certaines tuiles CAN bus restent masquées sans danger.',
+    },
+  },
+  {
+    id: 'pack7_cleandash',
+    packNumber: 7,
+    title: 'Pack 7 · CleanDash (Topway · FYT · Microntek) + Google Maps + GPS DZ',
+    shortTitle: 'Pack 7 · CleanDash',
+    zipFileName: 'Pack7_CleanDash_Complet.zip',
+    badge: 'Topway TS10/TS18 · FYT',
+    launcherSpec: { repo: 'donnyyu/CleanDash', label: 'CleanDash (Interface Topway TS10/TS18 · FYT · Microntek)' },
+    compatibility: {
+      androidVersions: 'Android 8.0 à 14',
+      hardwareTargets: 'Topway TS10 / TS18, FYT UIS7862 / UIS8581 & Microntek',
+      ramMinimum: '2 Go RAM minimum',
+      compatibilityMessage:
+        'Compatibilité CleanDash (Android 8.0 à 14) : idéal pour postes Topway TS10/TS18, FYT et Microntek (0,4 Mo). Style BG Car Home épuré avec 6 thèmes Jour/Nuit, lecteur média universel et zéro permission internet sur le launcher.',
+    },
+  },
+  {
+    id: 'pack8_dashwheel',
+    packNumber: 8,
+    title: 'Pack 8 · Dashwheel Pro (FYT · QF · Microntek) + Google Maps + GPS DZ',
+    shortTitle: 'Pack 8 · Dashwheel',
+    zipFileName: 'Pack8_Dashwheel_Complet.zip',
+    badge: 'FYT / QF / OBD2 · Android 9+',
+    launcherSpec: { repo: 'deviloufr-ai/Dashwheel', label: 'Dashwheel Pro (55+ Widgets CAN/OBD2)' },
+    compatibility: {
+      androidVersions: 'Android 9.0 à 14',
+      hardwareTargets: 'Postes chinois FYT, QF, Microntek, ROCO K706 & tablettes 10"–13"',
+      ramMinimum: '3 Go à 4 Go RAM recommandés',
+      compatibilityMessage:
+        'Compatibilité Dashwheel Pro (Android 9.0+ · 3+ Go RAM) : pensé pour autoradios FYT, QF, Microntek et ROCO K706. Intègre 55+ widgets (carte, vitesse, météo, musique, CAN/OBD2). Déconseillé sur vieux postes 1 Go RAM.',
+    },
+  },
+  {
+    id: 'pack9_fyt_mod',
+    packNumber: 9,
+    title: 'Pack 9 · FYT Launcher Mod (UIS7862 / UIS8581) + Google Maps + GPS DZ',
+    shortTitle: 'Pack 9 · FYT UIS7862',
+    zipFileName: 'Pack9_FYT_UIS7862_Complet.zip',
+    badge: 'Teyes / Mekede / Navifly',
+    launcherSpec: {
+      repo: 'vasyl91/FYT-Launcher-Mod',
+      assetHint: 'fyt_release',
+      label: 'FYT Launcher Mod (UIS7862 / UIS8581)',
+    },
+    compatibility: {
+      androidVersions: 'Android 10 à 13',
+      hardwareTargets: 'Plateformes FYT UIS7862 & UIS8581 (Teyes CC3, Mekede M6 Pro, Navifly, Joying)',
+      ramMinimum: '3 Go RAM minimum',
+      compatibilityMessage:
+        'Compatibilité FYT Mod (Android 10–13 · UIS7862/UIS8581 uniquement) : développé spécialement pour les autoradios chinois Teyes, Mekede, Navifly et Joying à puce FYT. Peut ne pas exploiter les widgets radio natifs hors plateforme FYT.',
+    },
+  },
+  {
+    id: 'pack10_rehome_360',
+    packNumber: 10,
+    title: 'Pack 10 · Rehome Go (Caméra 360° & Universel Chinois) + Maps & Multimédia',
+    shortTitle: 'Pack 10 · Rehome 360°',
+    zipFileName: 'Pack10_Rehome360_Complet.zip',
+    badge: 'Caméra 360° · Chinois',
+    launcherSpec: {
+      repo: 'shr-hm-t/rehome-launcher-for-car',
+      label: 'Rehome Go (Compatible Caméra 360° OEM)',
+    },
+    compatibility: {
+      androidVersions: 'Android 8.0 à 14',
+      hardwareTargets: 'Véhicules & autoradios chinois avec Caméra 360° d’origine (Chery, Geely, Haval, MG)',
+      ramMinimum: '2 Go RAM minimum',
+      compatibilityMessage:
+        'Compatibilité Rehome Go (Android 8.0 à 14) : léger (0,2 Mo) et optimisé pour préserver le déclenchement rapide de la Caméra 360° / marche arrière sur autoradios chinois OEM et après-vente.',
+    },
+  },
+  {
+    id: 'pack11_dash_carplay',
+    packNumber: 11,
+    title: 'Pack 11 · Dash CarPlay Ultra-Léger (1–2 Go RAM) + Maps & Multimédia',
+    shortTitle: 'Pack 11 · Dash CarPlay',
+    zipFileName: 'Pack11_Dash_CarPlay_Complet.zip',
+    badge: '1–2 Go RAM · Style CarPlay',
+    launcherSpec: {
+      repo: 'debashisn94/dash-car-launcher',
+      label: 'Dash Car Launcher (Style CarPlay · 2,1 Mo)',
+    },
+    compatibility: {
+      androidVersions: 'Android 7.0 à 14',
+      hardwareTargets: 'Petits autoradios chinois d’entrée de gamme 1–2 Go RAM (AC8227L, MTK, Allwinner T3)',
+      ramMinimum: '1 Go RAM minimum',
+      compatibilityMessage:
+        'Compatibilité Dash CarPlay (Android 7.0+ · 1–2 Go RAM) : interface ultra-rapide (2,1 Mo) style CarPlay sans latence sur autoradios chinois AC8227L, MTK ou T3 ayant peu de mémoire vive.',
+    },
+  },
+  {
+    id: 'pack12_fazz_topway',
+    packNumber: 12,
+    title: 'Pack 12 · Fazz Launcher (Topway T9 / TS10 · 3 Thèmes) + Maps & Coran',
+    shortTitle: 'Pack 12 · Fazz Topway',
+    zipFileName: 'Pack12_Fazz_Topway_Complet.zip',
+    badge: 'Topway T9/TS10 · Prières',
+    launcherSpec: { repo: 'fazrilamin/fazzlauncher', label: 'Fazz Launcher (Topway T9 / TS10 · 3 Thèmes OEM)' },
+    compatibility: {
+      androidVersions: 'Android 8.0 à 13',
+      hardwareTargets: 'Autoradios chinois Topway T9, TS10, TS18 & écrans paysage 1024×600 / 1280×720',
+      ramMinimum: '2 Go RAM minimum',
+      compatibilityMessage:
+        'Compatibilité Fazz Launcher (Android 8.0–13) : testé sur postes Topway T9 et TS10 avec 3 thèmes intégrés (OEM, Cluster, Maps), lecteur média et affichage des horaires de prière.',
+    },
+  },
+  {
+    id: 'pack13_autoos_legacy',
+    packNumber: 13,
+    title: 'Pack 13 · AutoOS Launcher (Anciens Postes Android 6.0+) + Maps & Sono',
+    shortTitle: 'Pack 13 · AutoOS 6.0+',
+    zipFileName: 'Pack13_AutoOS_Android6_Complet.zip',
+    badge: 'Android 6.0+ · RK3326/T3',
+    launcherSpec: { repo: 'MertCicen/AutoOSLauncher', label: 'AutoOS Launcher (Compatible dès Android 6.0)' },
+    compatibility: {
+      androidVersions: 'Android 6.0 à 13',
+      hardwareTargets: 'Anciens autoradios chinois Android 6 / 7 / 8 (RK3326, Allwinner T3, Quad-Core)',
+      ramMinimum: '1 Go RAM minimum',
+      compatibilityMessage:
+        'Compatibilité AutoOS Anciens Postes (dès Android 6.0 · 1 Go RAM+) : sauve les anciens autoradios chinois lents sans Google Play Services. Inclut compteur vitesse GPS, chrono trajet et égaliseur intégré.',
+    },
+  },
+  {
+    id: 'pack14_femto_m3',
+    packNumber: 14,
+    title: 'Pack 14 · Femto Car Launcher (Material 3 · Android 13+) + Maps & Média',
+    shortTitle: 'Pack 14 · Femto M3',
+    zipFileName: 'Pack14_Femto_Android13_Complet.zip',
+    badge: 'Android 13–14 Uniquement',
+    launcherSpec: {
+      repo: 'seijikohara/femto-car-launcher',
+      assetHint: 'femto-car-launcher-v',
+      label: 'Femto Car Launcher (Material 3 Moderne)',
+    },
+    compatibility: {
+      androidVersions: 'Android 13 et Android 14 uniquement',
+      hardwareTargets: 'Tablettes & postes chinois récents Android 13/14 (4–8 Go RAM)',
+      ramMinimum: '4 Go RAM recommandés',
+      compatibilityMessage:
+        'ATTENTION Compatibilité Femto (Android 13 / 14 UNIQUEMENT) : ne s’installe pas sous Android 8/9/10/11/12. Conçu en Jetpack Compose / Material 3 pour les autoradios et tablettes récentes à haute fluidité.',
+    },
+  },
+  {
+    id: 'pack15_esmer_byd',
+    packNumber: 15,
+    title: 'Pack 15 · ESMER UI (BYD DiLink 3.0 Cockpit) + Google Maps & Multimédia',
+    shortTitle: 'Pack 15 · ESMER BYD',
+    zipFileName: 'Pack15_ESMER_BYD_Complet.zip',
+    badge: 'BYD DiLink 3.0 OEM',
+    launcherSpec: { repo: 'akyuznet/ESMER-UI', label: 'ESMER UI (Cockpit BYD DiLink 3.0)' },
+    compatibility: {
+      androidVersions: 'Android 10 à 13',
+      hardwareTargets: 'BYD DiLink 3.0 (Atto 3, Dolphin, Seal, Song Plus, Han, Tang · écran rotatif)',
+      ramMinimum: '4 Go RAM',
+      compatibilityMessage:
+        'Compatibilité ESMER UI (BYD DiLink 3.0 · Android 10–13) : launcher style OEM spécialement conçu pour les écrans BYD avec barres latérale/inférieure ancrables, commandes clim et télémétrie véhicule BYD.',
+    },
+  },
+  {
+    id: 'pack16_impulse_haval',
+    packNumber: 16,
+    title: 'Pack 16 · Impulse Home 3D (Haval H6 SA8155) + Google Maps & Multimédia',
+    shortTitle: 'Pack 16 · Impulse Haval H6',
+    zipFileName: 'Pack16_Impulse_HavalH6_Complet.zip',
+    badge: 'Haval H6 · 1920×720',
+    launcherSpec: { repo: 'netseek/impulse-home', label: 'Impulse Home 3D (Cockpit Haval H6)' },
+    compatibility: {
+      androidVersions: 'Android 9 à 12',
+      hardwareTargets: 'Haval H6 (plateforme Qualcomm SA8155 · écran 1920×720)',
+      ramMinimum: '4 Go RAM · Résolution 1920×720',
+      compatibilityMessage:
+        'Compatibilité Impulse Home 3D (Haval H6 SA8155 · 1920×720 uniquement) : équivalent direct BG Car Home avec modèle 3D temps réel, portes, feux, clim et trajets bus véhicule. Réservé à Haval H6 1920×720.',
+    },
+  },
+  {
+    id: 'pack17_carlauncher_paysage',
+    packNumber: 17,
+    title: 'Pack 17 · Car Launcher Paysage + Kesh Car (Universel Tablettes) + Maps',
+    shortTitle: 'Pack 17 · Car Launcher',
+    zipFileName: 'Pack17_CarLauncher_Complet.zip',
+    badge: 'Tablettes Paysage · 7"–14"',
+    launcherSpec: { repo: 'wpfyorg/car-launcher', label: 'Car Launcher Paysage (Clair/Sombre + GPS)' },
+    compatibility: {
+      androidVersions: 'Android 8.0 à 14',
+      hardwareTargets: 'Tablettes Android montées au tableau de bord & autoradios grand écran 10"–14"',
+      ramMinimum: '2 Go RAM minimum',
+      compatibilityMessage:
+        'Compatibilité Car Launcher Paysage (Android 8.0 à 14 · 2 Go RAM+) : idéal pour tablettes Android installées en voiture ou grands écrans chinois en mode paysage avec bascule automatique Jour/Nuit.',
+    },
+  },
+];
+
+const getLauncherPackSpecs = (pack: LauncherPackDefinition): PackAppSpec[] => [
+  pack.launcherSpec,
+  ...PACK_COMMON_APPS_SUITE,
+];
+
+const findPackAndSpec = (packId: string | undefined, repo: string | undefined): {
+  pack: LauncherPackDefinition;
+  spec?: PackAppSpec;
+} => {
+  const cleanPackId = (packId || '').trim().toLowerCase();
+  const pack =
+    LAUNCHER_PACK_DEFINITIONS.find((p) => p.id.toLowerCase() === cleanPackId) ||
+    LAUNCHER_PACK_DEFINITIONS[0];
+
+  if (!repo) {
+    return { pack };
+  }
+
+  const allPackSpecs = getLauncherPackSpecs(pack);
+  let spec = allPackSpecs.find((s) => s.repo.toLowerCase() === repo.toLowerCase());
+  if (!spec) {
+    for (const candidatePack of LAUNCHER_PACK_DEFINITIONS) {
+      spec = getLauncherPackSpecs(candidatePack).find(
+        (s) => s.repo.toLowerCase() === repo.toLowerCase()
+      );
+      if (spec) break;
+    }
+  }
+  return { pack, spec };
+};
 
 const fdroidPackageCache = new Map<
   string,
@@ -4176,7 +4466,7 @@ async function openVerifiedPack4Stream(assetUrl: string, signal: AbortSignal): P
   return null;
 }
 
-async function resolvePack4Asset(spec: Pack4StradaSpec): Promise<{
+async function resolvePackAppAsset(spec: PackAppSpec): Promise<{
   ok: true;
   fileName: string;
   downloadUrl: string;
@@ -4304,17 +4594,72 @@ async function resolvePack4Asset(spec: Pack4StradaSpec): Promise<{
   };
 }
 
-app.post('/api/admin/vault/import-pack4', requireAdmin, async (req, res) => {
+const buildPackManifestItem = (spec: PackAppSpec) => {
+  const entry = OFFICIAL_GITHUB_REPOS.find(
+    (r) => r.repo.toLowerCase() === spec.repo.toLowerCase()
+  );
+  const localMatch = saasDatabase.findActiveVaultFileForRepo(spec.repo);
+  const cachedGh = entry ? githubReleasesCache.get(entry.repo) : undefined;
+  const cachedFdroid = spec.fdroidPackage ? fdroidPackageCache.get(spec.fdroidPackage) : undefined;
+  const hint = (spec.assetHint || '').toLowerCase();
+  const asset =
+    cachedGh?.assets && cachedGh.assets.length > 0
+      ? (hint ? cachedGh.assets.find((a) => a.name.toLowerCase().includes(hint)) : undefined) ||
+        cachedGh.assets[0]
+      : undefined;
+
+  let displayFileName =
+    localMatch?.fileName ||
+    spec.directFileName ||
+    cachedFdroid?.fileName ||
+    asset?.name ||
+    `${spec.fdroidPackage || spec.repo.split('/').pop()}.apk`;
+
+  if (
+    !localMatch &&
+    asset?.name &&
+    (['app-release.apk', 'app-debug.apk', 'app-release-signed.apk'].includes(
+      asset.name.toLowerCase()
+    ) ||
+      /^\d/.test(asset.name))
+  ) {
+    displayFileName = `${entry?.name || spec.repo.split('/').pop()}_${asset.name}`;
+  }
+
+  const officialReleasesUrl =
+    spec.directHtmlUrl ||
+    (spec.fdroidPackage
+      ? `https://f-droid.org/packages/${spec.fdroidPackage}/`
+      : entry?.officialHtmlUrl || `https://github.com/${spec.repo}/releases`);
+
+  return {
+    repo: spec.repo,
+    label: spec.label,
+    fileName: displayFileName,
+    sizeBytes: spec.sourceType === 'direct_map' ? 302_678_261 : asset?.sizeBytes || null,
+    version:
+      cachedFdroid?.version ||
+      asset?.releaseTag ||
+      (spec.sourceType === 'direct_map' ? 'DZ-Offline' : null),
+    cachedInVault: Boolean(localMatch),
+    excludeFromZip: Boolean(spec.excludeFromZip),
+    officialReleasesUrl,
+  };
+};
+
+const handleAdminImportPack = async (req: express.Request, res: express.Response) => {
   const allowedTiers = Array.isArray(req.body?.allowedTiers)
     ? req.body.allowedTiers
     : ['master', 'tablette_chinois', 'reprog', 'standard'];
 
+  const { pack } = findPackAndSpec(req.body?.packId, undefined);
+  const specs = getLauncherPackSpecs(pack);
   const existingItems = saasDatabase.listVaultPackages(true);
   const importedItems: any[] = [];
   const skippedRepos: string[] = [];
   const failedRepos: { repo: string; error: string }[] = [];
 
-  for (const spec of PACK4_STRADA_OS_SPECS) {
+  for (const spec of specs) {
     if (spec.excludeFromZip) continue;
 
     const alreadyPresent = existingItems.some((item) => {
@@ -4326,7 +4671,7 @@ app.post('/api/admin/vault/import-pack4', requireAdmin, async (req, res) => {
       continue;
     }
 
-    const resolved = await resolvePack4Asset(spec);
+    const resolved = await resolvePackAppAsset(spec);
     if (!resolved.ok) {
       failedRepos.push({ repo: spec.repo, error: resolved.error });
       continue;
@@ -4377,12 +4722,12 @@ app.post('/api/admin/vault/import-pack4', requireAdmin, async (req, res) => {
       }
 
       const saved = saasDatabase.saveVaultPackageFromFile({
-        title: `[Pack 4] ${spec.label}`,
+        title: `[Pack ${pack.packNumber}] ${spec.label}`,
         originalFileName: resolved.fileName,
         version: resolved.version,
         category: 'Pack Atelier',
         allowedTiers,
-        notes: `[PACK4_STRADA_OS] Source (${spec.repo}) · ${resolved.license} · SHA-256 vérifié`,
+        notes: `[PACK4_STRADA_OS] [${pack.id.toUpperCase()}] Source (${spec.repo}) · ${resolved.license} · ${pack.compatibility.androidVersions}`,
         sourceFilePath: tempDownloadPath,
         expectedSha256: resolved.sha256 ?? undefined,
       });
@@ -4419,111 +4764,102 @@ app.post('/api/admin/vault/import-pack4', requireAdmin, async (req, res) => {
 
   return res.json({
     success: true,
+    packId: pack.id,
     importedCount: importedItems.length,
     skippedCount: skippedRepos.length,
     failedRepos,
     items: importedItems,
   });
-});
+};
 
-interface Pack4DownloadTicket {
+app.post('/api/admin/vault/import-pack', requireAdmin, handleAdminImportPack);
+app.post('/api/admin/vault/import-pack4', requireAdmin, handleAdminImportPack);
+
+interface PackDownloadTicket {
+  packId: string;
   repo?: string;
   clientName: string;
   expiresAtMs: number;
   usesLeft: number;
 }
 
-const pack4DownloadTickets = new Map<string, Pack4DownloadTicket>();
+const packDownloadTickets = new Map<string, PackDownloadTicket>();
 
-const prunePack4Tickets = () => {
+const prunePackTickets = () => {
   const now = Date.now();
-  for (const [key, val] of pack4DownloadTickets.entries()) {
+  for (const [key, val] of packDownloadTickets.entries()) {
     if (val.expiresAtMs <= now || val.usesLeft <= 0) {
-      pack4DownloadTickets.delete(key);
+      packDownloadTickets.delete(key);
     }
   }
 };
 
-app.get('/api/vault/pack4-manifest', openAccessOrAuth, (_req, res) => {
-  const items = PACK4_STRADA_OS_SPECS.map((spec) => {
-    const entry = OFFICIAL_GITHUB_REPOS.find(
-      (r) => r.repo.toLowerCase() === spec.repo.toLowerCase()
-    );
-    const localMatch = saasDatabase.findActiveVaultFileForRepo(spec.repo);
-    const cachedGh = entry ? githubReleasesCache.get(entry.repo) : undefined;
-    const cachedFdroid = spec.fdroidPackage ? fdroidPackageCache.get(spec.fdroidPackage) : undefined;
-    const hint = (spec.assetHint || '').toLowerCase();
-    const asset =
-      cachedGh?.assets && cachedGh.assets.length > 0
-        ? (hint ? cachedGh.assets.find((a) => a.name.toLowerCase().includes(hint)) : undefined) ||
-          cachedGh.assets[0]
-        : undefined;
-
-    let displayFileName =
-      localMatch?.fileName ||
-      spec.directFileName ||
-      cachedFdroid?.fileName ||
-      asset?.name ||
-      `${spec.fdroidPackage || spec.repo.split('/').pop()}.apk`;
-
-    if (
-      !localMatch &&
-      asset?.name &&
-      (['app-release.apk', 'app-debug.apk', 'app-release-signed.apk'].includes(
-        asset.name.toLowerCase()
-      ) ||
-        /^\d/.test(asset.name))
-    ) {
-      displayFileName = `${entry?.name || spec.repo.split('/').pop()}_${asset.name}`;
-    }
-
-    const officialReleasesUrl =
-      spec.directHtmlUrl ||
-      (spec.fdroidPackage
-        ? `https://f-droid.org/packages/${spec.fdroidPackage}/`
-        : entry?.officialHtmlUrl || `https://github.com/${spec.repo}/releases`);
-
+app.get('/api/vault/packs', openAccessOrAuth, (_req, res) => {
+  const packs = LAUNCHER_PACK_DEFINITIONS.map((pack) => {
+    const items = getLauncherPackSpecs(pack).map(buildPackManifestItem);
     return {
-      repo: spec.repo,
-      label: spec.label,
-      fileName: displayFileName,
-      sizeBytes: spec.sourceType === 'direct_map' ? 302_678_261 : asset?.sizeBytes || null,
-      version: cachedFdroid?.version || asset?.releaseTag || (spec.sourceType === 'direct_map' ? 'DZ-Offline' : null),
-      cachedInVault: Boolean(localMatch),
-      excludeFromZip: Boolean(spec.excludeFromZip),
-      officialReleasesUrl,
+      id: pack.id,
+      packNumber: pack.packNumber,
+      title: pack.title,
+      shortTitle: pack.shortTitle,
+      zipFileName: pack.zipFileName,
+      badge: pack.badge,
+      launcherRepo: pack.launcherSpec.repo,
+      launcherLabel: pack.launcherSpec.label,
+      compatibility: pack.compatibility,
+      totalApps: items.filter((it) => !it.excludeFromZip).length,
+      totalItems: items.length,
+      items,
     };
   });
 
   return res.json({
     success: true,
-    packId: 'pack4_strada_os',
-    title: 'Pack 4 · Strada OS + Google Maps + GPS Hors-Ligne Algérie + Multimédia & Coran DZ',
+    packs,
+  });
+});
+
+app.get('/api/vault/pack4-manifest', openAccessOrAuth, (_req, res) => {
+  const pack4 = LAUNCHER_PACK_DEFINITIONS[0];
+  const items = getLauncherPackSpecs(pack4).map(buildPackManifestItem);
+
+  return res.json({
+    success: true,
+    packId: pack4.id,
+    title: pack4.title,
+    compatibility: pack4.compatibility,
     totalApps: items.filter((it) => !it.excludeFromZip).length,
     totalItems: items.length,
     items,
   });
 });
 
-app.post('/api/vault/pack4/create-ticket', requireAuth, (req: AuthenticatedRequest, res) => {
+const handleCreatePackTicket = (req: AuthenticatedRequest, res: express.Response) => {
   const session = req.authSession!;
+  const rawPackId = typeof req.body?.packId === 'string' ? req.body.packId.trim() : '';
   const rawRepo = typeof req.body?.repo === 'string' ? req.body.repo.trim() : '';
-  const targetSpec = rawRepo
-    ? PACK4_STRADA_OS_SPECS.find((s) => s.repo.toLowerCase() === rawRepo.toLowerCase())
-    : undefined;
+
+  if (rawPackId && !LAUNCHER_PACK_DEFINITIONS.some((p) => p.id.toLowerCase() === rawPackId.toLowerCase())) {
+    return res.status(400).json({
+      success: false,
+      error: 'Pack introuvable.',
+    });
+  }
+
+  const { pack, spec: targetSpec } = findPackAndSpec(rawPackId || 'pack4_strada_os', rawRepo || undefined);
 
   if (rawRepo && !targetSpec) {
     return res.status(400).json({
       success: false,
-      error: 'Application Pack 4 invalide ou non autorisée.',
+      error: 'Application Pack invalide ou non autorisée.',
     });
   }
 
   const check = saasDatabase.verifyPaidPackSession({
     session,
     logActionDetails: targetSpec
-      ? `Téléchargement Pack 4 : ${targetSpec.label}`
-      : 'Téléchargement Pack 4 Strada OS Complet (.ZIP 18 APK)',
+      ? `Téléchargement ${pack.shortTitle} · ${targetSpec.label}`
+      : `Téléchargement ${pack.shortTitle} Complet (.ZIP 18 APK)`,
   });
 
   if (!check.allowed) {
@@ -4535,9 +4871,10 @@ app.post('/api/vault/pack4/create-ticket', requireAuth, (req: AuthenticatedReque
     });
   }
 
-  prunePack4Tickets();
+  prunePackTickets();
   const ticket = crypto.randomBytes(24).toString('hex');
-  pack4DownloadTickets.set(ticket, {
+  packDownloadTickets.set(ticket, {
+    packId: pack.id,
     repo: targetSpec?.repo,
     clientName: check.clientName,
     expiresAtMs: Date.now() + 120_000,
@@ -4545,8 +4882,8 @@ app.post('/api/vault/pack4/create-ticket', requireAuth, (req: AuthenticatedReque
   });
 
   const downloadPath = targetSpec
-    ? `/api/vault/pack4/apk?ticket=${encodeURIComponent(ticket)}`
-    : `/api/vault/pack4/zip?ticket=${encodeURIComponent(ticket)}`;
+    ? `/api/vault/pack/apk?ticket=${encodeURIComponent(ticket)}`
+    : `/api/vault/pack/zip?ticket=${encodeURIComponent(ticket)}`;
 
   return res.json({
     success: true,
@@ -4554,14 +4891,17 @@ app.post('/api/vault/pack4/create-ticket', requireAuth, (req: AuthenticatedReque
     downloadPath,
     fileName: targetSpec
       ? targetSpec.directFileName || `${targetSpec.repo.split('/').pop()}.apk`
-      : 'Pack4_StradaOS_Complet.zip',
+      : pack.zipFileName,
   });
-});
+};
 
-app.get('/api/vault/pack4/apk', async (req, res) => {
-  prunePack4Tickets();
+app.post('/api/vault/pack/create-ticket', requireAuth, handleCreatePackTicket);
+app.post('/api/vault/pack4/create-ticket', requireAuth, handleCreatePackTicket);
+
+const handleDownloadPackSingleApk = async (req: express.Request, res: express.Response) => {
+  prunePackTickets();
   const ticketId = typeof req.query.ticket === 'string' ? req.query.ticket.trim() : '';
-  const ticket = ticketId ? pack4DownloadTickets.get(ticketId) : undefined;
+  const ticket = ticketId ? packDownloadTickets.get(ticketId) : undefined;
   if (!ticket || !ticket.repo || ticket.expiresAtMs <= Date.now() || ticket.usesLeft <= 0) {
     return res.status(403).json({
       success: false,
@@ -4570,11 +4910,9 @@ app.get('/api/vault/pack4/apk', async (req, res) => {
   }
   ticket.usesLeft -= 1;
 
-  const spec = PACK4_STRADA_OS_SPECS.find(
-    (s) => s.repo.toLowerCase() === ticket.repo!.toLowerCase()
-  );
+  const { spec } = findPackAndSpec(ticket.packId, ticket.repo);
   if (!spec) {
-    return res.status(404).json({ success: false, error: 'Application Pack 4 introuvable.' });
+    return res.status(404).json({ success: false, error: 'Application Pack introuvable.' });
   }
 
   const localMatch = saasDatabase.findActiveVaultFileForRepo(spec.repo);
@@ -4585,7 +4923,7 @@ app.get('/api/vault/pack4/apk', async (req, res) => {
     return res.sendFile(localMatch.filePath);
   }
 
-  const resolved = await resolvePack4Asset(spec);
+  const resolved = await resolvePackAppAsset(spec);
   if (!resolved.ok) {
     return res.status(502).json({
       success: false,
@@ -4632,22 +4970,27 @@ app.get('/api/vault/pack4/apk', async (req, res) => {
   } finally {
     req.off('close', onClose);
   }
-});
+};
 
-app.get('/api/vault/pack4/zip', async (req, res) => {
-  prunePack4Tickets();
+app.get('/api/vault/pack/apk', handleDownloadPackSingleApk);
+app.get('/api/vault/pack4/apk', handleDownloadPackSingleApk);
+
+const handleDownloadPackZip = async (req: express.Request, res: express.Response) => {
+  prunePackTickets();
   const ticketId = typeof req.query.ticket === 'string' ? req.query.ticket.trim() : '';
-  const ticket = ticketId ? pack4DownloadTickets.get(ticketId) : undefined;
+  const ticket = ticketId ? packDownloadTickets.get(ticketId) : undefined;
   if (!ticket || ticket.repo || ticket.expiresAtMs <= Date.now() || ticket.usesLeft <= 0) {
     return res.status(403).json({
       success: false,
-      error: 'Ticket de téléchargement Pack 4 expiré ou invalide. Relancez le clic.',
+      error: 'Ticket de téléchargement Pack expiré ou invalide. Relancez le clic.',
     });
   }
   ticket.usesLeft -= 1;
 
+  const { pack } = findPackAndSpec(ticket.packId, undefined);
+
   res.setHeader('Content-Type', 'application/zip');
-  res.setHeader('Content-Disposition', 'attachment; filename="Pack4_StradaOS_Complet.zip"');
+  res.setHeader('Content-Disposition', `attachment; filename="${pack.zipFileName}"`);
   res.setHeader('Cache-Control', 'no-store');
   res.flushHeaders();
 
@@ -4660,33 +5003,39 @@ app.get('/api/vault/pack4/zip', async (req, res) => {
   req.on('close', onClose);
 
   const zip = new StreamingZipWriter(res);
-  const zipSpecs = PACK4_STRADA_OS_SPECS.filter((s) => !s.excludeFromZip);
+  const zipSpecs = getLauncherPackSpecs(pack).filter((s) => !s.excludeFromZip);
 
   try {
     const readme = [
-      'AUTOPRO DZ - PACK 4 STRADA OS + GOOGLE MAPS + GPS ALGERIE HORS-LIGNE',
+      `AUTOPRO DZ - ${pack.title.toUpperCase()}`,
       '========================================================================',
       `Client : ${ticket.clientName}`,
       '',
-      'Contenu inclus (18 APK) :',
+      'MESSAGE DE COMPATIBILITE :',
+      `- Versions Android : ${pack.compatibility.androidVersions}`,
+      `- Autoradios / Vehicules : ${pack.compatibility.hardwareTargets}`,
+      `- Memoire RAM : ${pack.compatibility.ramMinimum}`,
+      `- Detail : ${pack.compatibility.compatibilityMessage}`,
+      '',
+      `Contenu inclus (${zipSpecs.length} APK) :`,
       ...zipSpecs.map((s, idx) => `${idx + 1}. ${s.label} (${s.repo})`),
       '',
-      'Guide Navigation Algérie (Avec ou Sans Internet) :',
-      '- Google Maps direct sans Play Services : installez GMaps WV (us_spotco_maps_*.apk).',
-      '- Google Maps & Waze officiels : ouvrez Aurora Store (com_aurora_store_*.apk) et telechargez Google Maps / Waze.',
+      'Guide Navigation Algerie (Avec ou Sans Internet) :',
+      '- Google Maps direct sans Play Services : installez GMaps WV (spotco_maps_*.apk).',
+      '- Google Maps & Waze officiels : ouvrez Aurora Store (aurora_store_*.apk) et telechargez Google Maps / Waze.',
       '- GPS Hors-Ligne Algerie (58 Wilayas sans 4G) : ouvrez Organic Maps ou OsmAnd~ puis telechargez la carte "Algerie / Algeria",',
-      '  ou telechargez directement Algeria_africa_2.obf.zip depuis le Coffre (bouton Carte Algerie Hors-Ligne).',
+      '  ou telechargez directement Algeria_africa_2.obf.zip depuis le Coffre (bouton Carte DZ).',
       '',
       'Installation sur autoradio Android :',
       '- Methode 1 (Cle USB FAT32) : copiez les .apk sur cle USB puis installez-les sur l\'autoradio.',
-      '- Methode 2 (Sans Fil Wi-Fi depuis PC) : lancez Installer_ADB_WiFi_Pack4.bat apres avoir decompresse ce ZIP.',
+      `- Methode 2 (Sans Fil Wi-Fi depuis PC) : lancez Installer_ADB_WiFi_${pack.id}.bat apres extraction.`,
       '',
     ].join('\r\n');
 
-    await zip.addBufferFile('00_LISEZMOI_AutoPro.txt', Buffer.from(readme, 'utf8'));
+    await zip.addBufferFile('00_LISEZMOI_COMPATIBILITE_AutoPro.txt', Buffer.from(readme, 'utf8'));
 
-    const bat = `@echo off\r\ntitle AutoPro DZ - Installation Pack 4 Strada OS (ADB Wi-Fi)\r\ncolor 0B\r\nset /p IP="Entrez IP autoradio (ex: 192.168.43.100:5555) : "\r\nadb connect %IP%\r\nfor %%f in (*.apk) do (\r\n  echo Installation %%f...\r\n  adb -s %IP% install -r -g "%%f"\r\n)\r\necho Termine ! Selectionnez Strada OS comme Ecran d'accueil.\r\npause\r\n`;
-    await zip.addBufferFile('Installer_ADB_WiFi_Pack4.bat', Buffer.from(bat, 'utf8'));
+    const bat = `@echo off\r\ntitle AutoPro DZ - ${pack.shortTitle} (ADB Wi-Fi)\r\ncolor 0B\r\necho Compatibilite : ${pack.compatibility.androidVersions} - ${pack.compatibility.hardwareTargets}\r\nset /p IP="Entrez IP autoradio (ex: 192.168.43.100:5555) : "\r\nadb connect %IP%\r\nfor %%f in (*.apk) do (\r\n  echo Installation %%f...\r\n  adb -s %IP% install -r -g "%%f"\r\n)\r\necho Termine ! Selectionnez le launcher du ${pack.shortTitle} comme Ecran d'accueil.\r\npause\r\n`;
+    await zip.addBufferFile(`Installer_ADB_WiFi_${pack.id}.bat`, Buffer.from(bat, 'utf8'));
 
     const errorsLog: string[] = [];
 
@@ -4705,7 +5054,7 @@ app.get('/api/vault/pack4/zip', async (req, res) => {
         continue;
       }
 
-      const resolved = await resolvePack4Asset(spec);
+      const resolved = await resolvePackAppAsset(spec);
       if (!resolved.ok) {
         errorsLog.push(`${spec.repo}: ${resolved.error}`);
         continue;
@@ -4738,14 +5087,17 @@ app.get('/api/vault/pack4/zip', async (req, res) => {
       res.end();
     }
   } catch (err) {
-    console.error('[Vault Pack4 ZIP] Stream error:', err);
+    console.error('[Vault Pack ZIP] Stream error:', err);
     if (!res.destroyed) {
       res.end();
     }
   } finally {
     req.off('close', onClose);
   }
-});
+};
+
+app.get('/api/vault/pack/zip', handleDownloadPackZip);
+app.get('/api/vault/pack4/zip', handleDownloadPackZip);
 
 app.post('/api/vault/verify-hash', requireAdmin, (req, res) => {
   const rawHash = typeof req.body?.sha256 === 'string' ? req.body.sha256.trim().toLowerCase() : '';
