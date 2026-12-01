@@ -359,6 +359,114 @@ const WORKSHOP_PROFIT_PACKS: WorkshopProfitPack[] = [
       },
     ],
   },
+  {
+    id: 'pack_strada_os_allinone',
+    title: 'Pack 4 · Strada OS Complet (Multimédia, Jarvis, Coran & Radio DZ)',
+    priceDzd: '12 000 – 18 000 DA',
+    targetVehicles: 'Tous autoradios chinois (Android 4.1 à 14) & Tablettes',
+    badgeColor: 'text-violet-300 border-violet-500/40 bg-violet-950/50',
+    includeStep1: true,
+    matchKeywords: [
+      'stradaos',
+      'organicmaps',
+      'spotube',
+      'outertune',
+      'smarttube',
+      'jarvis',
+      'alleq',
+      'openeq',
+      'shizuku',
+      'elk-bledom',
+      'wled',
+      'qurankareemradio',
+      'quran-',
+      'm3uandroid',
+      'radiodroid',
+    ],
+    summary:
+      'Strada OS + Maps DZ + Spotify (Spotube) + YouTube + Jarvis + Equalizer (allEQ/OpenEQ) + LED Ambiance (BLEDOM/WLED) + Chaîne Coran TV + Radio Algérienne.',
+    repos: [
+      {
+        repo: 'lordnordic-debug/StradaOS',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'Strada OS Launcher (+ OSM Maps)',
+      },
+      {
+        repo: 'organicmaps/organicmaps',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'Organic Maps (GPS DZ Hors-Ligne)',
+      },
+      {
+        repo: 'team-spotube/spotube',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'Spotube (Spotify Sans Pub)',
+      },
+      {
+        repo: 'OuterTune/OuterTune',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'OuterTune (YouTube Music + MP3)',
+      },
+      {
+        repo: 'yuliskov/SmartTube',
+        folder: '04_Pack_StradaOS_Complet',
+        assetHint: 'universal',
+        label: 'SmartTube (YouTube Sans Pub)',
+      },
+      {
+        repo: 'AbuZar-Ansarii/Jarvis',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'Jarvis (Assistant Vocal)',
+      },
+      {
+        repo: 'RikkaApps/Shizuku',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'Shizuku (Pont Equalizer allEQ)',
+      },
+      {
+        repo: 'omixin/allEQ',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'allEQ (Equalizer 10 Bandes)',
+      },
+      {
+        repo: 'Turbofan3360/OpenEQ',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'OpenEQ (Equalizer Sans Root)',
+      },
+      {
+        repo: 'muntahics/ELK-BLEDOM',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'ELK-BLEDOM (Lumière Ambiance BLE)',
+      },
+      {
+        repo: 'Moustachauve/WLED-App',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'WLED (Lumière Ambiance Wi-Fi)',
+      },
+      {
+        repo: 'ramysami/quran-kareem-radio-tv',
+        folder: '04_Pack_StradaOS_Complet',
+        label: 'Coran Karim Radio & TV',
+      },
+      {
+        repo: 'quran/quran_android',
+        folder: '04_Pack_StradaOS_Complet',
+        assetHint: 'no-google',
+        label: 'Quran Android (Audio Auto)',
+      },
+      {
+        repo: 'oxyroid/M3UAndroid',
+        folder: '04_Pack_StradaOS_Complet',
+        assetHint: 'universal',
+        label: 'M3UAndroid (Chaîne 5 Coran TV & DZ)',
+      },
+      {
+        repo: 'segler-alex/RadioDroid',
+        folder: '04_Pack_StradaOS_Complet',
+        assetHint: 'free-release',
+        label: 'RadioDroid (Radio Algérienne Live)',
+      },
+    ],
+  },
 ];
 
 function buildTermuxPackDownloadCommand(packsToInclude: WorkshopProfitPack[]): string {
@@ -393,11 +501,15 @@ for repo, folder, hint in SPECS:
             print(f"[SKIP] Aucun APK trouve sur {repo}")
             continue
         chosen = next((a for a in apks if hint and hint.lower() in a["name"].lower()), apks[0])
-        out_path = os.path.join(dest_dir, chosen["name"])
+        raw_name = chosen["name"]
+        repo_short = repo.split("/")[-1]
+        needs_prefix = raw_name.lower() in ("app-release.apk", "app-debug.apk", "app-release-signed.apk") or raw_name[0].isdigit()
+        safe_name = f"{repo_short}_{raw_name}" if needs_prefix else raw_name
+        out_path = os.path.join(dest_dir, safe_name)
         if os.path.exists(out_path) and os.path.getsize(out_path) > 10000:
-            print(f"[OK deja present] {folder}/{chosen['name']}")
+            print(f"[OK deja present] {folder}/{safe_name}")
             continue
-        print(f"[DL] {folder}/{chosen['name']}...")
+        print(f"[DL] {folder}/{safe_name}...")
         dl_req = urllib.request.Request(chosen["browser_download_url"], headers={"User-Agent": "AutoPro-Termux-Pack/1.0"})
         with urllib.request.urlopen(dl_req, timeout=120) as dl, open(out_path, "wb") as f:
             while True:
@@ -405,11 +517,61 @@ for repo, folder, hint in SPECS:
                 if not chunk:
                     break
                 f.write(chunk)
-        print(f"[OK] {folder}/{chosen['name']}")
+        print(f"[OK] {folder}/{safe_name}")
     except Exception as e:
         print(f"[ERR] {repo}: {e}")
 print("Termine ! Cliquez sur 'Actualiser le pont' dans AutoPro.")
 PY`;
+}
+
+function downloadAdbWifiPackBat(pack: WorkshopProfitPack, targetIp: string) {
+  const cleanIp = isValidAdbIpTarget(targetIp) ? targetIp.trim() : '192.168.43.100:5555';
+  const ipWithPort = cleanIp.includes(':') ? cleanIp : `${cleanIp}:5555`;
+  const folderName = pack.repos[0]?.folder || pack.id;
+  const repoRows = pack.repos
+    .map((r) => `echo   - ${r.label} [https://github.com/${r.repo}/releases]`)
+    .join('\r\n');
+
+  const batContent = `@echo off
+title AutoPro DZ - Installateur ADB Sans Fil : ${pack.title}
+color 0B
+echo ===========================================================================
+echo   ${pack.title}
+echo   Cible ADB Wi-Fi : ${ipWithPort}
+echo ===========================================================================
+echo Contenu du pack :
+${repoRows}
+echo.
+set /p ADB_TARGET="Confirmez IP:5555 autoradio [Defaut ${ipWithPort}] : "
+if "%ADB_TARGET%"=="" set ADB_TARGET=${ipWithPort}
+echo.
+echo [1/3] Connexion ADB Sans Fil a %ADB_TARGET%...
+adb connect %ADB_TARGET%
+adb devices
+echo.
+echo [2/3] Activation Multi-Ecran et Fluidite tablettes chinoises...
+adb -s %ADB_TARGET% shell settings put global force_resizable_activities 1
+adb -s %ADB_TARGET% shell settings put global enable_freeform_support 1
+adb -s %ADB_TARGET% shell settings put global window_animation_scale 0.5
+echo.
+echo [3/3] Installation de tous les APK presents dans ce dossier (${folderName})...
+for %%f in (*.apk) do (
+  echo Deploiement %%f...
+  adb -s %ADB_TARGET% install -r -g "%%f"
+)
+echo.
+echo Pack installe ! Pensez a choisir Strada OS comme Ecran d'accueil par defaut.
+pause
+`;
+  const blob = new Blob([batContent], { type: 'application/x-bat;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `AutoPro_ADB_WiFi_${folderName}.bat`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 
@@ -934,7 +1096,7 @@ export const ChineseAutoDeployer: React.FC = () => {
           <button
             type="button"
             onClick={() =>
-              handleCopyPackScript(WORKSHOP_PROFIT_PACKS, 'all_packs', 'Tous les 3 Packs Atelier')
+              handleCopyPackScript(WORKSHOP_PROFIT_PACKS, 'all_packs', 'Tous les 4 Packs Atelier')
             }
             className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
@@ -945,13 +1107,13 @@ export const ChineseAutoDeployer: React.FC = () => {
             )}
             <span>
               {copiedPackScriptId === 'all_packs'
-                ? 'Commande 3 Packs copiée !'
-                : 'Télécharger les 3 Packs dans Termux'}
+                ? 'Commande 4 Packs copiée !'
+                : 'Télécharger les 4 Packs dans Termux'}
             </span>
           </button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {WORKSHOP_PROFIT_PACKS.map((pack) => {
             const matchedCount = allApkPaths.filter((p) => {
               const lower = p.toLowerCase();
@@ -1005,6 +1167,18 @@ export const ChineseAutoDeployer: React.FC = () => {
                       <Copy className="w-3.5 h-3.5" />
                     )}
                     <span>{copiedPackScriptId === pack.id ? 'Copié' : 'Script Termux'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadAdbWifiPackBat(pack, manualIp || connectedTarget || '');
+                      appendLog('info', `Script ADB Sans Fil (.bat) téléchargé pour "${pack.title}".`);
+                    }}
+                    className="min-h-[38px] px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-emerald-500/40 text-xs font-semibold text-emerald-300 flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                    title="Télécharger le script ADB Wi-Fi (.bat) pour installer ce pack"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>ADB Wi-Fi .bat</span>
                   </button>
                 </div>
               </div>
