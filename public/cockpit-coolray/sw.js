@@ -1,4 +1,4 @@
-const C = 'cockpit-v1';
+const C = 'cockpit-v2';
 const F = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (e) => {

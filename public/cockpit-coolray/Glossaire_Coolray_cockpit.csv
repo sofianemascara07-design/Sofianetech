@@ -1,0 +1,59 @@
+﻿type,categorie,chinois,pinyin,francais,english,arabe,statut,notes
+voyant,Rouge,机油压力过低,jīyóu yālì guò dī,Pression d'huile basse,Low oil pressure,ضغط زيت المحرك منخفض,Base catalogue,
+voyant,Rouge,冷却液温度过高,lěngquèyè wēndù guò gāo,Surchauffe moteur,Coolant temperature too high,درجة حرارة سائل التبريد مرتفعة,Base catalogue,
+voyant,Rouge,制动系统故障,zhìdòng xìtǒng gùzhàng,Défaut du système de freinage,Brake system fault,عطل في نظام الفرامل,Base catalogue,
+voyant,Rouge,蓄电池 / 充电系统故障,xùdiànchí / chōngdiàn xìtǒng gùzhàng,Défaut batterie / charge,Battery / charging fault,عطل في البطارية / نظام الشحن,Base catalogue,
+voyant,Rouge,安全气囊故障,ānquán qìnáng gùzhàng,Défaut airbag (SRS),Airbag (SRS) fault,عطل في الوسادة الهوائية,Base catalogue,
+voyant,Rouge,变速箱过热 / 故障,biànsùxiāng guòrè / gùzhàng,Surchauffe / défaut de boîte,Transmission overheating / fault,ارتفاع حرارة / عطل علبة السرعات,À vérifier,"Type de boîte (7DCT, CVT, 5MT) à confirmer selon la version"
+voyant,Orange,发动机故障灯,fādòngjī gùzhàng dēng,Témoin moteur,Check engine,مصباح عطل المحرك,Base catalogue,
+voyant,Orange,EPC 故障灯,EPC gùzhàng dēng,Défaut gestion moteur,Engine power control fault,عطل في التحكم بقدرة المحرك,À vérifier,EPC est un terme Volkswagen ; confirmer le libellé exact chez Geely
+voyant,Orange,胎压异常,tāiyā yìcháng,Pression des pneus anormale,Abnormal tire pressure,ضغط الإطارات غير طبيعي,Base catalogue,
+voyant,Orange,车身稳定系统,chēshēn wěndìng xìtǒng,Contrôle de stabilité (ESC),Stability control (ESC),نظام الثبات الإلكتروني,Base catalogue,
+voyant,Orange,电子助力转向故障,diànzǐ zhùlì zhuǎnxiàng gùzhàng,Défaut direction assistée,Power steering fault,عطل في المقود المساعد الكهربائي,Base catalogue,
+voyant,Orange,颗粒捕集器再生,kēlì bǔjíqì zàishēng,Régénération du filtre à particules,Particulate filter regeneration,تجديد فلتر الجسيمات,À vérifier,Présence et affichage de ce voyant à confirmer pour le modèle
+voyant,Orange,前碰撞预警受限,qián pèngzhuàng yùjǐng shòuxiàn,Alerte de collision limitée,Forward collision warning limited,إنذار التصادم الأمامي محدود,Base catalogue,
+voyant,Vert,自动驻车,zìdòng zhùchē,Maintien automatique à l'arrêt,Auto Hold,الإيقاف التلقائي (Auto Hold),Base catalogue,
+voyant,Vert,车道保持辅助,chēdào bǎochí fǔzhù,Maintien dans la voie,Lane keeping assist,مساعد البقاء في المسار,Base catalogue,
+voyant,Vert,换挡提示,huàndǎng tíshì,Indicateur de rapport,Gear shift indicator,مؤشر تغيير السرعة,À vérifier,Boîte manuelle seulement
+message,Démarrage,请踩下制动踏板按启动按钮,qǐng cǎixià zhìdòng tàbǎn àn qǐdòng ànniǔ,"Appuyez sur le frein, puis sur Start","Press the brake pedal, then the start button",اضغط على دواسة الفرامل ثم زر التشغيل,Base catalogue,Boîtes automatiques
+message,Démarrage,请踩下离合器踏板启动,qǐng cǎixià líhéqì tàbǎn qǐdòng,Appuyez sur l'embrayage pour démarrer,Press the clutch pedal to start,اضغط على دواسة القابض للتشغيل,Base catalogue,Boîte manuelle
+message,Clé,未检测到智能钥匙,wèi jiǎncè dào zhìnéng yàoshi,Clé intelligente non détectée,Smart key not detected,لم يتم اكتشاف المفتاح الذكي,Base catalogue,
+message,Clé,钥匙电量低，请更换电池,"yàoshi diànliàng dī, qǐng gēnghuàn diànchí","Pile de la clé faible, remplacez-la","Key battery low, please replace",بطارية المفتاح منخفضة، يرجى استبدالها,Base catalogue,
+message,Sécurité,请系好安全带,qǐng jìhǎo ānquándài,Attachez votre ceinture,Please fasten your seat belt,يرجى ربط حزام الأمان,Base catalogue,
+message,Sécurité,车门未关好,chēmén wèi guānhǎo,Porte mal fermée,Door not properly closed,الباب غير مغلق جيدًا,Base catalogue,
+message,Conduite,请将档位挂入P档,qǐng jiāng dǎngwèi guàrù P dǎng,Placez le levier sur P,Please shift to P,يرجى وضع ناقل الحركة على الوضع P,Base catalogue,
+message,Entretien,保养提示,bǎoyǎng tíshì,Rappel d'entretien,Maintenance reminder,تذكير بالصيانة,Base catalogue,
+menu,Réglages,设置 / 系统设置,shèzhì / xìtǒng shèzhì,Paramètres système,System settings,إعدادات النظام,Base catalogue,
+menu,Réglages,语言设置,yǔyán shèzhì,Langue,Language settings,إعدادات اللغة,À vérifier,Souvent chinois seulement sur les unités chinoises
+menu,Réglages,时间与日期,shíjiān yǔ rìqī,Date et heure,Date and time,التاريخ والوقت,Base catalogue,
+menu,Réglages,自动同步,zìdòng tóngbù,Synchronisation automatique,Auto sync,المزامنة التلقائية,Base catalogue,À désactiver pour régler l’heure à la main
+menu,Réglages,无线网络,wúxiàn wǎngluò,Wi-Fi (réseau sans fil),Wi-Fi (wireless network),الشبكة اللاسلكية (واي فاي),Base catalogue,Partage de connexion
+menu,Réglages,蓝牙,lányá,Bluetooth,Bluetooth,بلوتوث,Base catalogue,Appels mains libres
+menu,Réglages,显示与亮度,xiǎnshì yǔ liàngdù,Affichage et luminosité,Display and brightness,العرض والسطوع,Base catalogue,
+menu,Réglages,日夜间模式,rì yèjiān móshì,Mode jour / nuit,Day / night mode,الوضع النهاري / الليلي,Base catalogue,
+menu,Véhicule,车辆设置,chēliàng shèzhì,Réglages du véhicule,Vehicle settings,إعدادات المركبة,Base catalogue,Carrosserie et sécurité
+menu,Véhicule,灯光设置,dēngguāng shèzhì,Réglages d’éclairage,Lighting settings,إعدادات الإضاءة,Base catalogue,
+menu,Véhicule,氛围灯,fēnwéi dēng,Éclairage d’ambiance,Ambient light,إضاءة الأجواء,Base catalogue,LED intérieures
+menu,Véhicule,自动大灯,zìdòng dàdēng,Feux automatiques,Auto headlights,المصابيح الأمامية التلقائية,Base catalogue,
+menu,Véhicule,门窗与锁,ménchuāng yǔ suǒ,"Portes, vitres et verrouillage","Doors, windows and locks",الأبواب والنوافذ والأقفال,Base catalogue,
+menu,Véhicule,锁车自动折叠后视镜,suǒ chē zìdòng zhédié hòushìjìng,Rabattement auto des rétroviseurs au verrouillage,Auto-fold mirrors on lock,طي المرايا تلقائيًا عند القفل,Base catalogue,
+menu,Véhicule,胎压复位,tāiyā fùwèi,Réinitialisation de la pression des pneus (TPMS),Tire pressure reset (TPMS),إعادة ضبط ضغط الإطارات,Base catalogue,À faire après ajustement de la pression
+menu,Caméra,全景影像 / 360度,quánjǐng yǐngxiàng / 360 dù,Caméra panoramique 360°,360° surround camera,كاميرا بانورامية 360°,Base catalogue,Aide au stationnement
+menu,Caméra,透明底盘,tòumíng dǐpán,Châssis transparent,Transparent chassis view,عرض الشاسيه الشفاف,Base catalogue,
+menu,Conduite,驾驶模式,jiàshǐ móshì,Modes de conduite,Drive modes,أوضاع القيادة,Base catalogue,
+menu,Conduite,经济,jīngjì,Éco,Eco,اقتصادي,Base catalogue,Mode de conduite
+menu,Conduite,舒适,shūshì,Confort,Comfort,مريح,Base catalogue,Mode de conduite
+menu,Conduite,运动,yùndòng,Sport,Sport,رياضي,Base catalogue,Mode de conduite
+menu,Conduite,智能,zhìnéng,Adaptatif (intelligent),Smart / adaptive,ذكي,À vérifier,Littéralement « intelligent »
+clim,Climatisation,空调,kōngtiáo,Climatisation,Air conditioning,تكييف الهواء,Base catalogue,
+clim,Climatisation,制冷,zhìlěng,Refroidissement (A/C),Cooling (A/C),التبريد,Base catalogue,Compresseur
+clim,Climatisation,风量,fēngliàng,Débit d’air (ventilation),Fan speed,سرعة المروحة,Base catalogue,
+clim,Climatisation,内循环,nèi xúnhuán,Recyclage de l’air,Air recirculation,تدوير الهواء الداخلي,Base catalogue,
+clim,Climatisation,外循环,wài xúnhuán,Air extérieur,Fresh air,الهواء الخارجي,Base catalogue,
+clim,Climatisation,前除霜,qián chúshuāng,Dégivrage avant,Front defrost,إزالة الصقيع الأمامي,Base catalogue,Désembuage du pare-brise
+clim,Climatisation,后除霜,hòu chúshuāng,Dégivrage arrière,Rear defrost,إزالة الصقيع الخلفي,Base catalogue,Lunette chauffante
+clim,Sièges,座椅加热,zuòyǐ jiārè,Sièges chauffants,Heated seats,تدفئة المقاعد,Base catalogue,"Binyue L, 3 niveaux"
+clim,Sièges,座椅通风,zuòyǐ tōngfēng,Sièges ventilés,Ventilated seats,تهوية المقاعد,Base catalogue,"Binyue L, 3 niveaux"
+clim,Modes,小憩模式,xiǎoqì móshì,Mode sieste,Nap mode,وضع القيلولة,Base catalogue,
+clim,Modes,洗车模式,xǐchē móshì,Mode lavage,Car wash mode,وضع غسيل السيارة,Base catalogue,"Ferme vitres et toit, rabat les rétros"
+clim,Connexion,手机互联,shǒujī hùlián,Connexion smartphone (HiCar / Carlink),Phone connection (HiCar / Carlink),ربط الهاتف (HiCar / Carlink),Base catalogue,Équivalent CarPlay / Android Auto
