@@ -575,6 +575,167 @@ pause
 }
 
 
+const TERMUX_BRIDGE_8080_COMMAND = `pkg update -y && pkg install -y python android-tools
+mkdir -p ~/autopro_packs
+cat << 'PY' > ~/autopro_bridge.py
+import http.server, json, os, re, socket, subprocess, concurrent.futures
+
+PACKS_ROOT = os.path.expanduser("~/autopro_packs")
+STATE = {"target": None}
+
+def run_cmd(args, timeout=25):
+    try:
+        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+    except Exception as e:
+        return 1, "", str(e)
+
+def get_connected_device():
+    code, out, _ = run_cmd(["adb", "devices"], 8)
+    devs = []
+    for line in out.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == "device":
+            devs.append(parts[0])
+    if STATE["target"] in devs:
+        return STATE["target"]
+    return devs[0] if devs else STATE["target"]
+
+def list_packs():
+    os.makedirs(PACKS_ROOT, exist_ok=True)
+    packs = {}
+    for root, _, files in os.walk(PACKS_ROOT):
+        apks = sorted(f for f in files if f.lower().endswith(".apk"))
+        if apks:
+            rel = os.path.relpath(root, PACKS_ROOT).replace("\\\\", "/")
+            packs["Racine" if rel == "." else rel] = apks
+    return packs
+
+def scan_wifi_5555():
+    logs = ["Scan ADB Wi-Fi (port 5555) en cours..."]
+    dev = get_connected_device()
+    if dev:
+        logs.append(f"[OK] Appareil deja connecte : {dev}")
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        local_ip = s.getsockname()[0]
+    except Exception:
+        local_ip = "192.168.43.1"
+    finally:
+        s.close()
+    prefix = ".".join(local_ip.split(".")[:3])
+    def probe(i):
+        ip = f"{prefix}.{i}"
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(0.35)
+        ok = sock.connect_ex((ip, 5555)) == 0
+        sock.close()
+        return ip if ok else None
+    found = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=40) as ex:
+        for res in ex.map(probe, range(1, 255)):
+            if res:
+                found.append(res)
+    for ip in found:
+        target = f"{ip}:5555"
+        _, out, err = run_cmd(["adb", "connect", target], 8)
+        msg = out or err
+        logs.append(f"[{ip}] {msg}")
+        if "connected" in msg.lower():
+            STATE["target"] = target
+    if not found:
+        logs.append("Aucun port 5555 ouvert detecte sur " + prefix + ".0/24 (entrez l'IP manuellement).")
+    return STATE["target"], logs
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def _cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+
+    def _json(self, code, payload):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(code)
+        self._cors()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
+
+    def do_GET(self):
+        dev = get_connected_device()
+        self._json(200, {
+            "packs": list_packs(),
+            "ip": dev,
+            "logs": [f"Pont Termux AutoPro actif sur :8080 (Cible: {dev or 'aucune'})"]
+        })
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except Exception:
+            return self._json(400, {"error": "JSON invalide"})
+        action = data.get("action")
+        if action == "scan":
+            ip, logs = scan_wifi_5555()
+            return self._json(200, {"ip": ip, "packs": list_packs(), "logs": logs})
+        if action == "connect":
+            raw_ip = str(data.get("ip", "")).strip()
+            if not re.match(r"^\\d{1,3}(\\.\\d{1,3}){3}(:\\d{1,5})?$", raw_ip):
+                return self._json(400, {"error": "IP invalide"})
+            target = raw_ip if ":" in raw_ip else f"{raw_ip}:5555"
+            _, out, err = run_cmd(["adb", "connect", target], 10)
+            msg = out or err or "Termine"
+            if "connected" in msg.lower():
+                STATE["target"] = target
+            return self._json(200, {"ip": STATE["target"] or target, "logs": [f"[ADB CONNECT] {msg}"]})
+        dev = get_connected_device()
+        if not dev:
+            return self._json(400, {"error": "Aucun appareil ADB connecte. Scannez ou connectez IP:5555 d'abord."})
+        if action == "step1":
+            cmds = [
+                ["adb", "-s", dev, "shell", "settings", "put", "global", "force_resizable_activities", "1"],
+                ["adb", "-s", dev, "shell", "settings", "put", "global", "enable_freeform_support", "1"],
+                ["adb", "-s", dev, "shell", "settings", "put", "global", "window_animation_scale", "0.5"],
+                ["adb", "-s", dev, "shell", "settings", "put", "global", "transition_animation_scale", "0.5"]
+            ]
+            logs = ["[ETAPE 1] Debridage Multi-Ecran & fluidite sur " + dev]
+            for c in cmds:
+                code, out, err = run_cmd(c, 10)
+                logs.append(f"{'OK' if code == 0 else 'WARN'}: {' '.join(c[4:])} {out or err}".strip())
+            return self._json(200, {"ip": dev, "logs": logs})
+        if action == "install":
+            apks = data.get("apks") or []
+            root_real = os.path.realpath(PACKS_ROOT)
+            logs = []
+            for rel in apks:
+                full = os.path.realpath(os.path.join(PACKS_ROOT, str(rel)))
+                if not full.startswith(root_real + os.sep) or not os.path.isfile(full):
+                    logs.append(f"[ERR] Chemin invalide : {rel}")
+                    continue
+                logs.append(f"[INSTALL] {rel} -> {dev}...")
+                code, out, err = run_cmd(["adb", "-s", dev, "install", "-r", "-g", full], 180)
+                logs.append(f"[{'OK' if code == 0 else 'ERR'}] {rel} : {out or err}")
+            return self._json(200, {"ip": dev, "packs": list_packs(), "logs": logs})
+        return self._json(400, {"error": f"Action inconnue : {action}"})
+
+    def log_message(self, *args):
+        pass
+
+print("AutoPro Pont Termux en ecoute sur http://127.0.0.1:8080")
+http.server.ThreadingHTTPServer(("127.0.0.1", 8080), Handler).serve_forever()
+PY
+python3 ~/autopro_bridge.py`;
+
 export const ChineseAutoDeployer: React.FC = () => {
   const [bridgeUrl, setBridgeUrl] = useState<string>(DEFAULT_BRIDGE_URL);
   const [bridgeConnected, setBridgeConnected] = useState<boolean>(false);
@@ -593,6 +754,8 @@ export const ChineseAutoDeployer: React.FC = () => {
   const [copiedLogs, setCopiedLogs] = useState<boolean>(false);
   const [copiedPackScriptId, setCopiedPackScriptId] = useState<string | null>(null);
   const [showScriptPackId, setShowScriptPackId] = useState<string | null>(null);
+  const [copiedBridge8080, setCopiedBridge8080] = useState<boolean>(false);
+  const [showBridge8080Cmd, setShowBridge8080Cmd] = useState<boolean>(false);
 
   const logsEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -996,13 +1159,65 @@ export const ChineseAutoDeployer: React.FC = () => {
             <RefreshCw className={`w-4 h-4 text-cyan-400 ${checkingBridge ? 'animate-spin' : ''}`} />
             <span>Actualiser le pont</span>
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard.writeText(TERMUX_BRIDGE_8080_COMMAND);
+              setCopiedBridge8080(true);
+              setShowBridge8080Cmd(true);
+              appendLog('info', 'Commande serveur Termux :8080 copiée. Collez-la dans Termux puis actualisez le pont.');
+              setTimeout(() => setCopiedBridge8080(false), 2500);
+            }}
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/50 text-xs font-bold text-cyan-300 flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          >
+            {copiedBridge8080 ? (
+              <Check className="w-4 h-4 text-emerald-400" />
+            ) : (
+              <Terminal className="w-4 h-4 text-cyan-400" />
+            )}
+            <span>{copiedBridge8080 ? 'Commande :8080 copiée !' : 'Activer Termux :8080'}</span>
+          </button>
         </div>
       </div>
 
+      {showBridge8080Cmd && (
+        <div className="p-4 rounded-xl bg-slate-950 border border-cyan-500/40 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-cyan-300">
+              Collez cette commande dans Termux pour démarrer l&apos;écoute sur le port 8080 (ADB Wi-Fi + ~/autopro_packs) :
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowBridge8080Cmd(false)}
+              className="text-xs text-slate-400 hover:text-white cursor-pointer"
+            >
+              Fermer
+            </button>
+          </div>
+          <pre className="max-h-48 overflow-auto text-[11px] font-mono text-slate-300 bg-slate-900/90 p-3 rounded-lg border border-slate-800 whitespace-pre-wrap break-all">
+            {TERMUX_BRIDGE_8080_COMMAND}
+          </pre>
+        </div>
+      )}
+
       {bridgeError && (
-        <div className="p-4 rounded-xl bg-rose-950/60 border border-rose-500/50 text-rose-200 text-xs sm:text-sm flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-          <span>{bridgeError}</span>
+        <div className="p-4 rounded-xl bg-rose-950/60 border border-rose-500/50 text-rose-200 text-xs sm:text-sm flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <span>{bridgeError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard.writeText(TERMUX_BRIDGE_8080_COMMAND);
+              setCopiedBridge8080(true);
+              setShowBridge8080Cmd(true);
+              setTimeout(() => setCopiedBridge8080(false), 2500);
+            }}
+            className="px-3 py-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-800/70 border border-rose-400/40 text-xs font-bold text-white whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Copier script :8080
+          </button>
         </div>
       )}
 
