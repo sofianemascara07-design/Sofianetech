@@ -111,12 +111,15 @@ DATA.forEach(d=>d._s=norm([d.chinois,d.pinyin,d.francais,d.english,d.arabe,d.cat
 const $=id=>document.getElementById(id);
 const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-function apiPhotoUrl(){
+function apiBaseUrl(){
   const h=location.hostname;
   if(h==="localhost"||h==="127.0.0.1"||h.endsWith(".run.app")||h.endsWith(".onrender.com")){
-    return "/api/translate/cockpit-photo";
+    return "";
   }
-  return "https://autopro-suitebacken.onrender.com/api/translate/cockpit-photo";
+  return "https://autopro-suitebacken.onrender.com";
+}
+function apiPhotoUrl(){
+  return apiBaseUrl()+"/api/translate/cockpit-photo";
 }
 
 function chips(el,arr,get,set){
@@ -294,6 +297,17 @@ chips($("langs"),LANGS,()=>lang,v=>lang=v);
 $("q").addEventListener("input",()=>{renderLimit=100;render();});
 render();
 void loadDico(true);
+fetch(apiBaseUrl()+"/api/license/status")
+  .then(r=>r.ok?r.json():null)
+  .then(s=>{
+    if(s&&s.translatorVaultLocked===true){
+      const w=document.querySelector(".wrap");
+      if(w){
+        w.innerHTML=`<div class="top-nav"><a class="back-link" href="/">&larr; Retour AutoPro Hub</a><span>Coffre Payant AutoPro</span></div><div class="card Orange"><h2>🔒 Module Traduction fermé dans le Coffre Payant</h2><p>L'accès libre est terminé. Ouvrez AutoPro Hub et activez un Pass Abonné / VIP pour débloquer le traducteur Cockpit Coolray &amp; la lecture photo IA.</p><div class="cam-actions"><a class="btn-cam pri" href="/">Entrer ma Clé Pass sur AutoPro Hub</a><a class="btn-cam" href="https://wa.me/213557767804?text=${encodeURIComponent("Salam Sofiane, je souhaite débloquer le Coffre Payant Traduction Cockpit Coolray.")}" target="_blank" rel="noopener">WhatsApp Sofiane</a></div></div>`;
+      }
+    }
+  })
+  .catch(()=>{});
 if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(()=>{})}
 </script>
 </body>

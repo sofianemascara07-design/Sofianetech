@@ -104,6 +104,24 @@ export default function App() {
   );
   const [dtcCodes] = useState(INITIAL_DTC_CODES);
   const [demoRemainingText, setDemoRemainingText] = useState<string | null>(null);
+  const [translatorVaultLocked, setTranslatorVaultLocked] = useState<boolean>(false);
+
+  const refreshPublicSecurityStatus = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/license/status');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data?.translatorVaultLocked === 'boolean') {
+        setTranslatorVaultLocked(data.translatorVaultLocked);
+      }
+    } catch {
+      // Non-fatal offline check
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshPublicSecurityStatus();
+  }, [refreshPublicSecurityStatus, activeTab, licenseSession.tier]);
 
   useEffect(() => {
     if (activeWallpaper.kind === 'custom' && !activeWallpaper.src) {
@@ -442,6 +460,9 @@ export default function App() {
             connectionMode={connectionMode}
             isConnected={isConnected}
             onOpenConnectModal={() => setIsConnectModalOpen(true)}
+            licenseSession={licenseSession}
+            translatorVaultLocked={translatorVaultLocked}
+            onOpenLicenseModal={() => setAuthGateModalTab('subscriber')}
           />
         )}
 

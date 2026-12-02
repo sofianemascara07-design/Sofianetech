@@ -118,6 +118,7 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
   const [security, setSecurity] = useState<SecuritySettings>({
     demoLinksEnabled: false,
     defaultDemoMinutes: 10,
+    translatorVaultLocked: false,
     blockedDemoKeys: [],
   });
   const [loading, setLoading] = useState(true);
@@ -273,6 +274,38 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
         );
       } else {
         showMsg('error', data.error || 'Erreur lors de la mise à jour sécurité.');
+      }
+    } catch {
+      showMsg('error', 'Erreur serveur.');
+    } finally {
+      setSavingSecurity(false);
+    }
+  };
+
+  const handleToggleTranslatorVault = async () => {
+    setSavingSecurity(true);
+    try {
+      const nextLocked = !Boolean(security.translatorVaultLocked);
+      const res = await apiFetch('/api/admin/security', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          translatorVaultLocked: nextLocked,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSecurity(data.securitySettings);
+        showMsg(
+          'success',
+          nextLocked
+            ? 'Module Traduction (Cockpit Chinois + IA + 1 427 Menus) FERMÉ dans le Coffre Payant.'
+            : 'Module Traduction OUVERT gratuitement à tous les utilisateurs.'
+        );
+      } else {
+        showMsg('error', data.error || 'Erreur lors de la mise à jour du Coffre Traduction.');
       }
     } catch {
       showMsg('error', 'Erreur serveur.');
@@ -836,6 +869,32 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
               >
                 {security.demoLinksEnabled ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                 <span>{security.demoLinksEnabled ? 'Démo Ouverte' : 'Verrouillée'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-950 border border-amber-500/35 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <span className="font-bold text-white block">Module Traduction &amp; Cockpit Chinois</span>
+                <span className="text-[11px] text-slate-400">
+                  {security.translatorVaultLocked
+                    ? 'Fermé dans le Coffre Payant (réservé aux Abonnés Payants & Admin).'
+                    : 'Actuellement OUVERT gratuitement. Fermez-le ici dès que vous passez en offre payante.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleTranslatorVault}
+                disabled={savingSecurity}
+                className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                  security.translatorVaultLocked
+                    ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                    : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                }`}
+              >
+                {security.translatorVaultLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                <span>{security.translatorVaultLocked ? 'Coffre Payant' : 'Ouvert Gratuit'}</span>
               </button>
             </div>
           </div>

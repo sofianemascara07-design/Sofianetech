@@ -824,9 +824,40 @@ function lookupChineseDictionary(text: string, targetLanguage: string): string |
   return null;
 }
 
+function isTranslatorVaultBlocked(req: AuthenticatedRequest): boolean {
+  const sec = saasDatabase.getPublicSecuritySettings();
+  if (!sec.translatorVaultLocked) return false;
+  const session = req.authSession;
+  if (!session) return true;
+  if (session.role === 'admin' || session.tier === 'admin') return false;
+  return session.tier === 'open_source' || session.tier === 'demo';
+}
+
+app.get('/api/translate/termux-agent.sh', openAccessOrAuth, (req: AuthenticatedRequest, res) => {
+  if (isTranslatorVaultBlocked(req)) {
+    return res
+      .status(403)
+      .type('text/plain; charset=utf-8')
+      .send('#!/data/data/com.termux/files/usr/bin/bash\necho "Module Traduction ferme dans le Coffre Payant AutoPro. Activez votre cle Abonne."\nexit 1\n');
+  }
+  const scriptPath = path.join(__dirname, 'public', 'cockpit-coolray', 'autopro-termux-translate-agent.sh');
+  if (!fs.existsSync(scriptPath)) {
+    return res.status(404).type('text/plain; charset=utf-8').send('Script introuvable.');
+  }
+  res.setHeader('Content-Disposition', 'attachment; filename="autopro-termux-translate-agent.sh"');
+  res.setHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
+  return res.sendFile(scriptPath);
+});
+
 // API: AI App & Automotive UI Translator (with 1:1 key & placeholder integrity verification)
-app.post('/api/translate/ai', openAccessOrAuth, async (req, res) => {
+app.post('/api/translate/ai', openAccessOrAuth, async (req: AuthenticatedRequest, res) => {
   try {
+    if (isTranslatorVaultBlocked(req)) {
+      return res.status(403).json({
+        error: 'Module Traduction fermé dans le Coffre Payant. Activez une licence Abonné / Pass VIP pour débloquer.',
+        vaultLocked: true,
+      });
+    }
     const { targetLanguage, sourceStrings = [], appName } = req.body || {};
     const safeSources: Array<{ key: string; text: string }> = Array.isArray(sourceStrings) ? sourceStrings : [];
     const hasAi = Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY);
@@ -924,8 +955,14 @@ Règles impératives (Zéro Hallucination) :
 });
 
 // API: Multimodal Cockpit Photo & Camera Reader (Chinese Dashboard / Screen -> FR / EN / AR)
-app.post('/api/translate/cockpit-photo', openAccessOrAuth, async (req, res) => {
+app.post('/api/translate/cockpit-photo', openAccessOrAuth, async (req: AuthenticatedRequest, res) => {
   try {
+    if (isTranslatorVaultBlocked(req)) {
+      return res.status(403).json({
+        error: 'Lecteur photo Cockpit Chinois fermé dans le Coffre Payant. Activez un Pass VIP / Abonné pour débloquer.',
+        vaultLocked: true,
+      });
+    }
     const { imageBase64, mimeType, vehicleHint } = req.body || {};
     if (typeof imageBase64 !== 'string' || !imageBase64.trim()) {
       return res.status(400).json({ error: 'Aucune image fournie. Prenez ou transférez une photo du cockpit.' });
@@ -2853,6 +2890,7 @@ app.get('/api/license/status', (_req, res) => {
   return res.json({
     demoLinksEnabled: sec.demoLinksEnabled,
     defaultDemoMinutes: sec.defaultDemoMinutes,
+    translatorVaultLocked: Boolean(sec.translatorVaultLocked),
     adminSetupRequired: !saasDatabase.isAdminConfigured(),
   });
 });
@@ -2937,7 +2975,7 @@ app.post('/api/admin/security/revoke-demos', requireAdmin, (_req, res) => {
 });
 
 app.patch('/api/admin/security', requireAdmin, (req: AuthenticatedRequest, res) => {
-  const { demoLinksEnabled, defaultDemoMinutes, newAdminPasscode } = req.body || {};
+  const { demoLinksEnabled, defaultDemoMinutes, translatorVaultLocked, newAdminPasscode } = req.body || {};
   let rotatedToken: string | undefined;
   if (newAdminPasscode && typeof newAdminPasscode === 'string') {
     const ok = saasDatabase.updateAdminPasscode(newAdminPasscode);
@@ -2954,6 +2992,7 @@ app.patch('/api/admin/security', requireAdmin, (req: AuthenticatedRequest, res) 
   const settings = saasDatabase.updateSecuritySettings({
     ...(typeof demoLinksEnabled === 'boolean' ? { demoLinksEnabled } : {}),
     ...(typeof defaultDemoMinutes === 'number' ? { defaultDemoMinutes } : {}),
+    ...(typeof translatorVaultLocked === 'boolean' ? { translatorVaultLocked } : {}),
   });
   return res.json({
     success: true,

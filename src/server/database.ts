@@ -176,6 +176,7 @@ type StoredSecuritySettings = SecuritySettings & {
 const DEFAULT_SECURITY_SETTINGS: StoredSecuritySettings = {
   demoLinksEnabled: false,
   defaultDemoMinutes: 10,
+  translatorVaultLocked: false,
   revokedAllDemosBefore: new Date().toISOString(),
   blockedDemoKeys: ['AP-DZ26-MST-9882-7EAB-5A63', 'DEMO-FREE', 'AUTOPRO-DEMO'],
   adminPasscodeUpdatedAt: new Date().toISOString(),
@@ -1935,6 +1936,9 @@ export class AutoProDatabase {
     }
     if (typeof patch.defaultDemoMinutes === 'number' && patch.defaultDemoMinutes >= 1 && patch.defaultDemoMinutes <= 120) {
       this.securitySettings.defaultDemoMinutes = patch.defaultDemoMinutes;
+    }
+    if (typeof patch.translatorVaultLocked === 'boolean') {
+      this.securitySettings.translatorVaultLocked = patch.translatorVaultLocked;
     }
     if (Array.isArray(patch.blockedDemoKeys)) {
       this.securitySettings.blockedDemoKeys = patch.blockedDemoKeys;

@@ -235,6 +235,7 @@ export interface RevokedSubscriptionTombstone {
 export interface SecuritySettings {
   demoLinksEnabled: boolean;
   defaultDemoMinutes: number;
+  translatorVaultLocked?: boolean;
   revokedAllDemosBefore?: string | null;
   blockedDemoKeys: string[];
   adminPasscodeUpdatedAt?: string;

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { TranslationItem, ConnectionMode } from '../types/automotive';
+import { TranslationItem, ConnectionMode, LicenseSession } from '../types/automotive';
 import { SAMPLE_STRINGS_TO_TRANSLATE } from '../data/mockVehicles';
-import { Languages, Sparkles, CheckCircle2, Send, Tablet, FileCode, AlertTriangle, Car, FileText, Share2, Gauge } from 'lucide-react';
+import { Languages, Sparkles, CheckCircle2, Send, Tablet, FileCode, AlertTriangle, Car, FileText, Share2, Gauge, Lock, KeyRound } from 'lucide-react';
 import { apiFetch } from '../utils/apiBridge';
 import { AiVerificationBadge, AiVerificationInfo } from './AiVerificationBadge';
 import {
@@ -9,12 +9,16 @@ import {
   shareCockpitTranslationPlanPdf,
 } from '../utils/cockpitTranslationPdf';
 import { CoolrayCockpitDictionary } from './CoolrayCockpitDictionary';
+import { TermuxAdbTranslatorAgent } from './TermuxAdbTranslatorAgent';
 
 interface AppTranslatorProps {
   connectionMode: ConnectionMode;
   isConnected: boolean;
   onOpenConnectModal: () => void;
   onOpenCockpit?: () => void;
+  licenseSession?: LicenseSession;
+  translatorVaultLocked?: boolean;
+  onOpenLicenseModal?: () => void;
 }
 
 interface HeadUnitPreset {
@@ -121,7 +125,19 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
   isConnected,
   onOpenConnectModal,
   onOpenCockpit,
+  licenseSession,
+  translatorVaultLocked = false,
+  onOpenLicenseModal,
 }) => {
+  const isAdmin = Boolean(licenseSession?.isAdmin);
+  const isPaidSubscriber = Boolean(
+    licenseSession?.isValid &&
+      !isAdmin &&
+      licenseSession.tier !== 'open_source' &&
+      licenseSession.tier !== 'demo'
+  );
+  const isLockedInPaidVault = Boolean(translatorVaultLocked) && !isAdmin && !isPaidSubscriber;
+
   const [selectedPresetId, setSelectedPresetId] = useState<string>(HEADUNIT_TRANSLATION_PRESETS[0].id);
   const [stringsList, setStringsList] = useState<TranslationItem[]>(HEADUNIT_TRANSLATION_PRESETS[0].items);
   const [targetLang, setTargetLang] = useState<string>('Français (France)');
@@ -248,6 +264,58 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
     setTimeout(() => setPushStatus(null), 6500);
   };
 
+  const whatsappVaultPassUrl = `https://wa.me/213557767804?text=${encodeURIComponent(
+    `Salam Sofiane, je souhaite débloquer le Coffre Payant Traduction (Cockpit Chinois, Caméra IA & Dictionnaire Master 1 427 menus).`
+  )}`;
+
+  if (isLockedInPaidVault) {
+    return (
+      <div className="p-6 sm:p-8 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/30 border-2 border-amber-500/50 space-y-5 shadow-xl">
+        <div className="flex items-start gap-4">
+          <div className="p-3 rounded-2xl bg-amber-500/15 border border-amber-500/40 shrink-0">
+            <Lock className="w-7 h-7 text-amber-400" />
+          </div>
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-[11px] font-bold text-amber-300">
+              Coffre Payant · Accès VIP / Abonné
+            </span>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-white">
+              Module Traduction Chinois &amp; Cockpit Coolray
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
+              Ce module complet est désormais réservé au <strong className="text-amber-300">Coffre Payant AutoPro</strong> :
+              lecteur photo caméra smartphone pour compteurs/écrans chinois, 60 fiches Geely Coolray (FR/EN/AR),
+              1 427 menus système Master APK, export <code className="text-cyan-300">strings.xml</code> et app PWA hors-ligne.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 pt-2">
+          <a
+            href={whatsappVaultPassUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-2 shadow-lg"
+          >
+            <Send className="w-4 h-4" />
+            <span>Débloquer le Coffre Payant (WhatsApp)</span>
+          </a>
+
+          {onOpenLicenseModal && (
+            <button
+              type="button"
+              onClick={onOpenLicenseModal}
+              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-xs font-bold flex items-center gap-2 cursor-pointer"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span>Entrer ma Clé Pass / Abonné</span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Top Banner */}
@@ -369,6 +437,9 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
 
       {/* Traducteur Cockpit Coolray Chinois/FR/EN/AR (PWA Vérifiée & Intégrée) */}
       <CoolrayCockpitDictionary />
+
+      {/* Agent Termux + ADB Web Wi-Fi (Extraction -> Traduction -> Réinjection) */}
+      <TermuxAdbTranslatorAgent targetLang={targetLang} />
 
       {/* Vehicle Head-Unit Preset + Target Language & App Config Strip */}
       <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 space-y-4">

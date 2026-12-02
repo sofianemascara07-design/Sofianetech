@@ -1,0 +1,179 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -e
+
+# ==============================================================================
+# AutoPro DZ - Agent Termux : Extraction -> Traduction -> Reinjection ADB Wi-Fi
+# Compatible : Geely Coolray (IHU/Flyme), Jetour, Changan, Autoradios Android
+# ==============================================================================
+
+SITE_BASE="${AUTOPRO_SITE_URL:-https://autoprodz-a7071.web.app}"
+API_BASE="${AUTOPRO_API_URL:-https://autopro-suitebacken.onrender.com}"
+WORK_DIR="${HOME}/autopro_translate_work"
+DICT_DIR="${WORK_DIR}/dicts"
+TARGET_IP="${1:-}"
+
+mkdir -p "${WORK_DIR}" "${DICT_DIR}"
+
+echo "=================================================================="
+echo "  AUTOPRO DZ - AGENT TERMUX TRADUCTION & ADB WI-FI"
+echo "  Dictionnaire : 60 Coolray + 1 427 Menus Master + IA"
+echo "=================================================================="
+
+# 1. Verification des outils Termux requis
+for bin in curl python3 adb; do
+  if ! command -v "$bin" >/dev/null 2>&1; then
+    echo "[SETUP] Installation des paquets Termux (android-tools, python, curl)..."
+    pkg update -y >/dev/null 2>&1 || true
+    pkg install -y android-tools python curl >/dev/null
+    break
+  fi
+done
+
+# 2. Synchronisation des dictionnaires hors-ligne depuis AutoPro
+echo "[1/5] Synchronisation des dictionnaires Coolray + Master..."
+curl -fsSL "${SITE_BASE}/cockpit-coolray/dictionnaire_menus.json" -o "${DICT_DIR}/dictionnaire_menus.json" || true
+curl -fsSL "${SITE_BASE}/cockpit-coolray/coolrayGlossary.json" -o "${DICT_DIR}/coolrayGlossary.json" || true
+
+if [ ! -f "${DICT_DIR}/dictionnaire_menus.json" ]; then
+  echo "[ERREUR] Impossible de telecharger dictionnaire_menus.json. Verifiez internet."
+  exit 1
+fi
+
+# 3. Connexion ADB Wi-Fi a l'ecran / tablette voiture
+if [ -z "${TARGET_IP}" ]; then
+  read -r -p "Entrez IP:PORT ADB Wi-Fi du poste (ex: 192.168.43.100:5555) : " TARGET_IP
+fi
+case "${TARGET_IP}" in
+  *:*) ;;
+  *) TARGET_IP="${TARGET_IP}:5555" ;;
+esac
+
+echo "[2/5] Connexion ADB Wi-Fi vers ${TARGET_IP}..."
+adb connect "${TARGET_IP}"
+adb -s "${TARGET_IP}" wait-for-device
+
+echo ""
+echo "Paquets detectes (filtrage auto / multimedia / systeme) :"
+adb -s "${TARGET_IP}" shell pm list packages | grep -iE "geely|ecarx|flyme|jetour|changan|car|launcher|settings|media|bt|tbox|ac|hvac" | head -n 40 || adb -s "${TARGET_IP}" shell pm list packages -3 | head -n 40
+echo ""
+read -r -p "Nom exact du package APK a traduire (ex: com.ecarx.launcher) : " PKG_NAME
+
+if [ -z "${PKG_NAME}" ]; then
+  echo "[ERREUR] Nom de package vide."
+  exit 1
+fi
+
+APK_REMOTE_PATH="$(adb -s "${TARGET_IP}" shell pm path "${PKG_NAME}" | head -n 1 | sed 's/package://g' | tr -d '\r')"
+if [ -z "${APK_REMOTE_PATH}" ]; then
+  echo "[ERREUR] APK introuvable pour ${PKG_NAME}"
+  exit 1
+fi
+
+PKG_DIR="${WORK_DIR}/${PKG_NAME}"
+mkdir -p "${PKG_DIR}"
+ORIG_APK="${PKG_DIR}/original_backup.apk"
+echo "[3/5] Extraction + Sauvegarde Anti-Brick (${APK_REMOTE_PATH})..."
+adb -s "${TARGET_IP}" pull "${APK_REMOTE_PATH}" "${ORIG_APK}"
+
+# Verification Apktool
+APKTOOL_CMD=""
+if command -v apktool >/dev/null 2>&1; then
+  APKTOOL_CMD="apktool"
+elif [ -f "${HOME}/apktool.jar" ] && command -v java >/dev/null 2>&1; then
+  APKTOOL_CMD="java -jar ${HOME}/apktool.jar"
+else
+  echo "[INFO] apktool non installe dans Termux."
+  echo "       Sauvegarde effectuee : ${ORIG_APK}"
+  echo "       Installez openjdk-17 + apktool.jar dans Termux, puis relancez ce script,"
+  echo "       ou importez res/values/strings.xml dans AutoPro -> Onglet Traducteur."
+  exit 0
+fi
+
+DECOMP_DIR="${PKG_DIR}/decompiled"
+rm -rf "${DECOMP_DIR}"
+${APKTOOL_CMD} d -f "${ORIG_APK}" -o "${DECOMP_DIR}"
+
+# 4. Traduction Python sur res/values*/strings.xml
+echo "[4/5] Traduction des fichiers strings.xml (60 Coolray + 1 427 Master)..."
+python3 - "${DECOMP_DIR}" "${DICT_DIR}" << 'PYEOF'
+import sys, os, glob, json, re
+import xml.etree.ElementTree as ET
+
+decomp_dir, dict_dir = sys.argv[1], sys.argv[2]
+lookup = {}
+
+dm_path = os.path.join(dict_dir, "dictionnaire_menus.json")
+if os.path.exists(dm_path):
+    dm = json.load(open(dm_path, "r", encoding="utf-8"))
+    for e in dm.get("entrees", []):
+        zh = (e.get("zh") or "").strip()
+        fr = (e.get("fr") or "").strip()
+        if zh and fr:
+            lookup[zh] = fr
+
+cg_path = os.path.join(dict_dir, "coolrayGlossary.json")
+if os.path.exists(cg_path):
+    cg = json.load(open(cg_path, "r", encoding="utf-8"))
+    for e in cg:
+        zh = (e.get("chinois") or "").strip()
+        fr = (e.get("francais") or "").strip()
+        if zh and fr:
+            lookup[zh] = fr
+
+xml_files = glob.glob(os.path.join(decomp_dir, "res", "values*", "strings.xml"))
+translated_count = 0
+total_cjk = 0
+
+for xf in xml_files:
+    try:
+        tree = ET.parse(xf)
+        root = tree.getroot()
+        changed = False
+        for node in root.findall("string"):
+            txt = (node.text or "").strip()
+            if not txt:
+                continue
+            if re.search(r"[\u4e00-\u9fff]", txt):
+                total_cjk += 1
+            if txt in lookup:
+                node.text = lookup[txt]
+                translated_count += 1
+                changed = True
+        if changed:
+            tree.write(xf, encoding="utf-8", xml_declaration=True)
+    except Exception as ex:
+        print("Warn XML:", xf, ex)
+
+print(f"Termine : {translated_count} chaines traduites automatiquement (sur {total_cjk} chaines CJK detectees).")
+PYEOF
+
+# 5. Recompilation, Signature & Reinjection ADB Wi-Fi
+REBUILT_APK="${PKG_DIR}/rebuilt_unsigned.apk"
+SIGNED_APK="${PKG_DIR}/translated_signed.apk"
+echo "[5/5] Recompilation de l'APK traduit..."
+${APKTOOL_CMD} b "${DECOMP_DIR}" -o "${REBUILT_APK}"
+
+if command -v apksigner >/dev/null 2>&1; then
+  KEYSTORE="${WORK_DIR}/autopro_debug.jks"
+  if [ ! -f "${KEYSTORE}" ]; then
+    keytool -genkey -v -keystore "${KEYSTORE}" -alias autopro -keyalg RSA -keysize 2048 -validity 10000 -storepass autopro123 -keypass autopro123 -dname "CN=AutoProDZ,O=Workshop,C=DZ" >/dev/null 2>&1 || true
+  fi
+  cp "${REBUILT_APK}" "${SIGNED_APK}"
+  apksigner sign --ks "${KEYSTORE}" --ks-pass pass:autopro123 "${SIGNED_APK}"
+else
+  cp "${REBUILT_APK}" "${SIGNED_APK}"
+  echo "[WARN] apksigner absent : signez ${SIGNED_APK} avant installation si l'APK demande une signature."
+fi
+
+read -r -p "Reinjecter maintenant via ADB Wi-Fi sur ${TARGET_IP} ? (o/n) : " DO_PUSH
+if [ "${DO_PUSH}" = "o" ] || [ "${DO_PUSH}" = "O" ]; then
+  echo "Installation sur ${TARGET_IP}..."
+  if ! adb -s "${TARGET_IP}" install -r -d "${SIGNED_APK}"; then
+    echo ""
+    echo "[SECURITE ANTI-BRICK] Signature systeme differente detectee (application constructeur)."
+    echo "Sauvegarde intacte : ${ORIG_APK}"
+    echo "Ne forcez PAS /system sans sauvegarde TWRP/EDL. Utilisez plutot un Overlay RRO / APK utilisateur."
+  else
+    echo "✅ Reinjection ADB Wi-Fi reussie pour ${PKG_NAME} !"
+  fi
+fi
