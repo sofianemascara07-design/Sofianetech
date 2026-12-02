@@ -18,6 +18,7 @@ import {
 import { SdrProspect, SdrProspectSpecialty, SdrProspectStatus } from '../types/automotive';
 import { apiFetch } from '../utils/apiBridge';
 import { formatCacheTimestampFr, loadSdrCache, saveSdrCache } from '../utils/diagnosticCache';
+import { assertAppDownloadPermission } from '../utils/downloadPermission';
 
 interface SdrProspectsTrackerProps {
   sharedAppUrl: string;
@@ -314,6 +315,7 @@ export const SdrProspectsTracker: React.FC<SdrProspectsTrackerProps> = ({ shared
   };
 
   const handleExportCsv = () => {
+    if (!assertAppDownloadPermission('AutoPro_Suivi_SDR_DZ.csv')) return;
     const headers = ['ID', 'Garage', 'Contact', 'Téléphone', 'Wilaya', 'Commune', 'Spécialité', 'Statut', 'Pack', 'Valeur_DZD', 'Relance', 'Notes'];
     const rows = prospects.map((p) => [
       p.id,

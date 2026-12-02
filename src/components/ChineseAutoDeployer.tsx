@@ -18,7 +18,20 @@ import {
   Package,
   Download,
   Layers,
+  Lock,
 } from 'lucide-react';
+import { LicenseSession } from '../types/automotive';
+import {
+  assertAppDownloadPermission,
+  getDownloadLockedMessage,
+  hasAppDownloadPermission,
+} from '../utils/downloadPermission';
+
+interface ChineseAutoDeployerProps {
+  licenseSession?: LicenseSession;
+  downloadsRequirePermission?: boolean;
+  onOpenLicenseModal?: () => void;
+}
 
 const DEFAULT_BRIDGE_URL = 'http://127.0.0.1:8080';
 
@@ -913,7 +926,12 @@ http.server.ThreadingHTTPServer(("127.0.0.1", 8080), Handler).serve_forever()
 PY
 python3 ~/autopro_bridge.py`;
 
-export const ChineseAutoDeployer: React.FC = () => {
+export const ChineseAutoDeployer: React.FC<ChineseAutoDeployerProps> = ({
+  licenseSession,
+  downloadsRequirePermission = true,
+  onOpenLicenseModal,
+}) => {
+  const canDownload = hasAppDownloadPermission(licenseSession, downloadsRequirePermission);
   const [bridgeUrl, setBridgeUrl] = useState<string>(DEFAULT_BRIDGE_URL);
   const [bridgeConnected, setBridgeConnected] = useState<boolean>(false);
   const [checkingBridge, setCheckingBridge] = useState<boolean>(true);
@@ -1268,6 +1286,13 @@ export const ChineseAutoDeployer: React.FC = () => {
   };
 
   const handleCopyPackScript = (packsList: WorkshopProfitPack[], scriptId: string, label: string) => {
+    if (!canDownload || !assertAppDownloadPermission(label)) {
+      const msg = getDownloadLockedMessage(label);
+      setBridgeError(msg);
+      appendLog('error', msg);
+      onOpenLicenseModal?.();
+      return;
+    }
     const cmd = buildTermuxPackDownloadCommand(packsList);
     navigator.clipboard.writeText(cmd);
     setCopiedPackScriptId(scriptId);
@@ -1494,15 +1519,23 @@ export const ChineseAutoDeployer: React.FC = () => {
                 `Tous les ${WORKSHOP_PROFIT_PACKS.length} Packs Atelier`
               )
             }
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className={`min-h-[40px] px-4 py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              canDownload
+                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                : 'bg-amber-950/80 hover:bg-amber-900/80 border border-amber-500/50 text-amber-200'
+            }`}
           >
-            {copiedPackScriptId === 'all_packs' ? (
+            {!canDownload ? (
+              <Lock className="w-4 h-4 text-amber-400" />
+            ) : copiedPackScriptId === 'all_packs' ? (
               <Check className="w-4 h-4" />
             ) : (
               <Download className="w-4 h-4" />
             )}
             <span>
-              {copiedPackScriptId === 'all_packs'
+              {!canDownload
+                ? 'Débloquer Packs Termux (Pass Admin)'
+                : copiedPackScriptId === 'all_packs'
                 ? 'Commande Packs copiée !'
                 : `Télécharger les ${WORKSHOP_PROFIT_PACKS.length} Packs dans Termux`}
             </span>
@@ -1558,26 +1591,45 @@ export const ChineseAutoDeployer: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleCopyPackScript([pack], pack.id, pack.title)}
-                    className="min-h-[38px] px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-cyan-300 flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                    className={`min-h-[38px] px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                      canDownload
+                        ? 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-cyan-300'
+                        : 'bg-amber-950/60 hover:bg-amber-900/60 border-amber-500/40 text-amber-300'
+                    }`}
                     title="Copier la commande Termux pour télécharger ce pack"
                   >
-                    {copiedPackScriptId === pack.id ? (
+                    {!canDownload ? (
+                      <Lock className="w-3.5 h-3.5 text-amber-400" />
+                    ) : copiedPackScriptId === pack.id ? (
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
-                    <span>{copiedPackScriptId === pack.id ? 'Copié' : 'Script Termux'}</span>
+                    <span>
+                      {!canDownload ? 'Pass requis' : copiedPackScriptId === pack.id ? 'Copié' : 'Script Termux'}
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
+                      if (!canDownload || !assertAppDownloadPermission(pack.title)) {
+                        const msg = getDownloadLockedMessage(pack.title);
+                        setBridgeError(msg);
+                        appendLog('error', msg);
+                        onOpenLicenseModal?.();
+                        return;
+                      }
                       downloadAdbWifiPackBat(pack, manualIp || connectedTarget || '');
                       appendLog('info', `Script ADB Sans Fil (.bat) téléchargé pour "${pack.title}".`);
                     }}
-                    className="min-h-[38px] px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-emerald-500/40 text-xs font-semibold text-emerald-300 flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                    className={`min-h-[38px] px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                      canDownload
+                        ? 'bg-slate-900 hover:bg-slate-800 border-emerald-500/40 text-emerald-300'
+                        : 'bg-amber-950/60 hover:bg-amber-900/60 border-amber-500/40 text-amber-300'
+                    }`}
                     title="Télécharger le script ADB Wi-Fi (.bat) pour installer ce pack"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    {canDownload ? <Download className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5 text-amber-400" />}
                     <span>ADB Wi-Fi .bat</span>
                   </button>
                 </div>
@@ -1586,7 +1638,7 @@ export const ChineseAutoDeployer: React.FC = () => {
           })}
         </div>
 
-        {showScriptPackId && (
+        {showScriptPackId && canDownload && (
           <div className="p-3.5 rounded-xl bg-slate-950 border border-cyan-500/30 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-cyan-300">

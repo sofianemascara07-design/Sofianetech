@@ -833,6 +833,53 @@ function isTranslatorVaultBlocked(req: AuthenticatedRequest): boolean {
   return session.tier === 'open_source' || session.tier === 'demo';
 }
 
+const termuxAgentDownloadTickets = new Map<
+  string,
+  { expiresAtMs: number; usesLeft: number; clientName: string }
+>();
+
+const pruneTermuxAgentTickets = () => {
+  const now = Date.now();
+  for (const [k, v] of termuxAgentDownloadTickets.entries()) {
+    if (v.expiresAtMs <= now || v.usesLeft <= 0) {
+      termuxAgentDownloadTickets.delete(k);
+    }
+  }
+};
+
+app.post('/api/translate/termux-agent-ticket', openAccessOrAuth, (req: AuthenticatedRequest, res) => {
+  if (isTranslatorVaultBlocked(req)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Module Traduction fermé dans le Coffre Payant. Activez un Pass VIP / Abonné.',
+    });
+  }
+  const perm = saasDatabase.verifyDownloadPermission({
+    session: req.authSession,
+    logActionDetails: 'Ticket téléchargement Agent Termux (.sh)',
+  });
+  if (!perm.allowed) {
+    return res.status(perm.statusCode).json({
+      success: false,
+      downloadLocked: true,
+      error: perm.message,
+    });
+  }
+  pruneTermuxAgentTickets();
+  const ticket = crypto.randomBytes(16).toString('hex');
+  termuxAgentDownloadTickets.set(ticket, {
+    expiresAtMs: Date.now() + 10 * 60_000,
+    usesLeft: 3,
+    clientName: perm.clientName,
+  });
+  return res.json({
+    success: true,
+    ticket,
+    downloadPath: `/api/translate/termux-agent.sh?ticket=${encodeURIComponent(ticket)}`,
+    expiresInMinutes: 10,
+  });
+});
+
 app.get('/api/translate/termux-agent.sh', openAccessOrAuth, (req: AuthenticatedRequest, res) => {
   if (isTranslatorVaultBlocked(req)) {
     return res
@@ -840,18 +887,92 @@ app.get('/api/translate/termux-agent.sh', openAccessOrAuth, (req: AuthenticatedR
       .type('text/plain; charset=utf-8')
       .send('#!/data/data/com.termux/files/usr/bin/bash\necho "Module Traduction ferme dans le Coffre Payant AutoPro. Activez votre cle Abonne."\nexit 1\n');
   }
-  const scriptPath = path.join(__dirname, 'public', 'cockpit-coolray', 'autopro-termux-translate-agent.sh');
-  if (!fs.existsSync(scriptPath)) {
+
+  pruneTermuxAgentTickets();
+  const ticketId = typeof req.query.ticket === 'string' ? req.query.ticket.trim() : '';
+  const ticket = ticketId ? termuxAgentDownloadTickets.get(ticketId) : undefined;
+  let ticketAllowed = false;
+  if (ticket && ticket.expiresAtMs > Date.now() && ticket.usesLeft > 0) {
+    ticket.usesLeft -= 1;
+    ticketAllowed = true;
+  }
+
+  if (!ticketAllowed) {
+    const perm = saasDatabase.verifyDownloadPermission({
+      session: req.authSession,
+      logActionDetails: 'Téléchargement Agent Termux (autopro-termux-translate-agent.sh)',
+    });
+    if (!perm.allowed) {
+      return res
+        .status(403)
+        .type('text/plain; charset=utf-8')
+        .send('#!/data/data/com.termux/files/usr/bin/bash\necho "Telechargement bloque : autorisation Admin ou Cle Pass AutoPro requise (Sofiane 05 57 76 78 04)."\nexit 1\n');
+    }
+  }
+
+  const protectedDir = path.resolve(__dirname, 'protected_downloads', 'cockpit-coolray');
+  const scriptPath = path.resolve(protectedDir, 'autopro-termux-translate-agent.sh');
+  if (!scriptPath.startsWith(protectedDir + path.sep) || !fs.existsSync(scriptPath)) {
     return res.status(404).type('text/plain; charset=utf-8').send('Script introuvable.');
   }
   res.setHeader('Content-Disposition', 'attachment; filename="autopro-termux-translate-agent.sh"');
   res.setHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
   return res.sendFile(scriptPath);
+});
+
+const PROTECTED_COOLRAY_FILES: Record<string, { mime: string }> = {
+  'Glossaire_Coolray_cockpit.xlsx': {
+    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  },
+  'Glossaire_Coolray_cockpit.csv': {
+    mime: 'text/csv; charset=utf-8',
+  },
+  'Cockpit-Coolray-PWA.zip': {
+    mime: 'application/zip',
+  },
+};
+
+app.post('/api/downloads/coolray/:file', openAccessOrAuth, (req: AuthenticatedRequest, res) => {
+  if (isTranslatorVaultBlocked(req)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Module Traduction fermé dans le Coffre Payant.',
+    });
+  }
+  const requested = path.basename(String(req.params.file || '').trim());
+  const spec = PROTECTED_COOLRAY_FILES[requested];
+  if (!spec) {
+    return res.status(404).json({ success: false, error: 'Fichier introuvable.' });
+  }
+
+  const perm = saasDatabase.verifyDownloadPermission({
+    session: req.authSession,
+    logActionDetails: `Téléchargement Coolray : ${requested}`,
+  });
+  if (!perm.allowed) {
+    return res.status(perm.statusCode).json({
+      success: false,
+      downloadLocked: true,
+      error: perm.message,
+    });
+  }
+
+  const protectedDir = path.resolve(__dirname, 'protected_downloads', 'cockpit-coolray');
+  const targetPath = path.resolve(protectedDir, requested);
+  if (!targetPath.startsWith(protectedDir + path.sep) || !fs.existsSync(targetPath)) {
+    return res.status(404).json({ success: false, error: 'Fichier absent sur le serveur.' });
+  }
+
+  res.setHeader('Content-Type', spec.mime);
+  res.setHeader('Content-Disposition', `attachment; filename="${requested}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.sendFile(targetPath);
 });
 
 const termuxXmlHandoffStore = new Map<
   string,
-  { xmlContent: string; fileName: string; packageName: string; expiresAt: number }
+  { xmlContent: string; fileName: string; packageName: string; expiresAt: number; usesLeft: number }
 >();
 
 app.post('/api/translate/termux-handoff', openAccessOrAuth, (req: AuthenticatedRequest, res) => {
@@ -861,13 +982,23 @@ app.post('/api/translate/termux-handoff', openAccessOrAuth, (req: AuthenticatedR
       vaultLocked: true,
     });
   }
+  const perm = saasDatabase.verifyDownloadPermission({
+    session: req.authSession,
+    logActionDetails: 'Transfert XML strings vers Termux',
+  });
+  if (!perm.allowed) {
+    return res.status(perm.statusCode).json({
+      error: perm.message,
+      downloadLocked: true,
+    });
+  }
   const { xmlContent, fileName, packageName } = req.body || {};
   if (typeof xmlContent !== 'string' || !xmlContent.trim() || xmlContent.length > 2 * 1024 * 1024) {
     return res.status(400).json({ error: 'Contenu strings.xml vide ou trop volumineux (max 2 Mo).' });
   }
   const now = Date.now();
   for (const [k, v] of termuxXmlHandoffStore.entries()) {
-    if (v.expiresAt <= now) termuxXmlHandoffStore.delete(k);
+    if (v.expiresAt <= now || v.usesLeft <= 0) termuxXmlHandoffStore.delete(k);
   }
   if (termuxXmlHandoffStore.size >= 100) {
     const oldestKey = termuxXmlHandoffStore.keys().next().value;
@@ -880,6 +1011,7 @@ app.post('/api/translate/termux-handoff', openAccessOrAuth, (req: AuthenticatedR
     fileName: safeName,
     packageName: typeof packageName === 'string' ? packageName.slice(0, 120) : 'headunit',
     expiresAt: now + 30 * 60 * 1000,
+    usesLeft: 3,
   });
   return res.json({
     success: true,
@@ -891,11 +1023,13 @@ app.post('/api/translate/termux-handoff', openAccessOrAuth, (req: AuthenticatedR
 app.get('/api/translate/termux-handoff/:code', (req, res) => {
   const code = String(req.params.code || '').trim().toUpperCase();
   const entry = termuxXmlHandoffStore.get(code);
-  if (!entry || entry.expiresAt <= Date.now()) {
+  if (!entry || entry.expiresAt <= Date.now() || entry.usesLeft <= 0) {
     termuxXmlHandoffStore.delete(code);
     return res.status(404).type('text/plain; charset=utf-8').send('Code expire ou introuvable.');
   }
+  entry.usesLeft -= 1;
   res.setHeader('Content-Disposition', `attachment; filename="${entry.fileName}"`);
+  res.setHeader('Cache-Control', 'no-store');
   return res.type('application/xml; charset=utf-8').send(entry.xmlContent);
 });
 
@@ -2941,6 +3075,7 @@ app.get('/api/license/status', (_req, res) => {
     demoLinksEnabled: sec.demoLinksEnabled,
     defaultDemoMinutes: sec.defaultDemoMinutes,
     translatorVaultLocked: Boolean(sec.translatorVaultLocked),
+    downloadsRequirePermission: sec.downloadsRequirePermission !== false,
     adminSetupRequired: !saasDatabase.isAdminConfigured(),
   });
 });
@@ -3025,7 +3160,13 @@ app.post('/api/admin/security/revoke-demos', requireAdmin, (_req, res) => {
 });
 
 app.patch('/api/admin/security', requireAdmin, (req: AuthenticatedRequest, res) => {
-  const { demoLinksEnabled, defaultDemoMinutes, translatorVaultLocked, newAdminPasscode } = req.body || {};
+  const {
+    demoLinksEnabled,
+    defaultDemoMinutes,
+    translatorVaultLocked,
+    downloadsRequirePermission,
+    newAdminPasscode,
+  } = req.body || {};
   let rotatedToken: string | undefined;
   if (newAdminPasscode && typeof newAdminPasscode === 'string') {
     const ok = saasDatabase.updateAdminPasscode(newAdminPasscode);
@@ -3043,6 +3184,7 @@ app.patch('/api/admin/security', requireAdmin, (req: AuthenticatedRequest, res) 
     ...(typeof demoLinksEnabled === 'boolean' ? { demoLinksEnabled } : {}),
     ...(typeof defaultDemoMinutes === 'number' ? { defaultDemoMinutes } : {}),
     ...(typeof translatorVaultLocked === 'boolean' ? { translatorVaultLocked } : {}),
+    ...(typeof downloadsRequirePermission === 'boolean' ? { downloadsRequirePermission } : {}),
   });
   return res.json({
     success: true,
@@ -5154,9 +5296,16 @@ const prunePackTickets = () => {
   }
 };
 
-app.get('/api/vault/packs', openAccessOrAuth, (_req, res) => {
+app.get('/api/vault/packs', openAccessOrAuth, (req: AuthenticatedRequest, res) => {
+  const canDownload = saasDatabase.hasSessionDownloadPermission(req.authSession);
   const packs = LAUNCHER_PACK_DEFINITIONS.map((pack) => {
-    const items = getLauncherPackSpecs(pack).map(buildPackManifestItem);
+    const items = getLauncherPackSpecs(pack)
+      .map(buildPackManifestItem)
+      .map((item) =>
+        canDownload
+          ? { ...item, locked: false }
+          : { ...item, officialReleasesUrl: '', locked: true }
+      );
     return {
       id: pack.id,
       packNumber: pack.packNumber,
@@ -5169,19 +5318,28 @@ app.get('/api/vault/packs', openAccessOrAuth, (_req, res) => {
       compatibility: pack.compatibility,
       totalApps: items.filter((it) => !it.excludeFromZip).length,
       totalItems: items.length,
+      locked: !canDownload,
       items,
     };
   });
 
   return res.json({
     success: true,
+    downloadsLocked: !canDownload,
     packs,
   });
 });
 
-app.get('/api/vault/pack4-manifest', openAccessOrAuth, (_req, res) => {
+app.get('/api/vault/pack4-manifest', openAccessOrAuth, (req: AuthenticatedRequest, res) => {
+  const canDownload = saasDatabase.hasSessionDownloadPermission(req.authSession);
   const pack4 = LAUNCHER_PACK_DEFINITIONS[0];
-  const items = getLauncherPackSpecs(pack4).map(buildPackManifestItem);
+  const items = getLauncherPackSpecs(pack4)
+    .map(buildPackManifestItem)
+    .map((item) =>
+      canDownload
+        ? { ...item, locked: false }
+        : { ...item, officialReleasesUrl: '', locked: true }
+    );
 
   return res.json({
     success: true,
@@ -5190,6 +5348,7 @@ app.get('/api/vault/pack4-manifest', openAccessOrAuth, (_req, res) => {
     compatibility: pack4.compatibility,
     totalApps: items.filter((it) => !it.excludeFromZip).length,
     totalItems: items.length,
+    locked: !canDownload,
     items,
   });
 });

@@ -1,4 +1,5 @@
 import { apiFetch, apiUrl } from './apiBridge';
+import { assertAppDownloadPermission } from './downloadPermission';
 
 export type RemoteConnectionHealthStatus = 'optimal' | 'degraded' | 'reconnecting' | 'offline';
 
@@ -257,6 +258,9 @@ class RemoteStabilityManager {
 export const remoteStabilityManager = new RemoteStabilityManager();
 
 export function downloadWindowsRemoteStabilizerBat(): string {
+  if (!assertAppDownloadPermission('AutoPro_Stabilisateur_Distance_Client.bat')) {
+    return '';
+  }
   const lines = [
     '@echo off',
     'title AutoPro DZ - Stabilisateur Travail a Distance & Anti-Coupure USB/ADB',

@@ -10,13 +10,22 @@ import {
   FileCode,
   ShieldCheck,
   Send,
+  Lock,
 } from 'lucide-react';
 import coolrayGlossaryRaw from '../data/coolrayGlossary.json';
 import masterChineseDictRaw from '../data/masterChineseDict.json';
-import { apiFetch } from '../utils/apiBridge';
+import { apiFetch, apiUrl } from '../utils/apiBridge';
+import { LicenseSession } from '../types/automotive';
+import {
+  assertAppDownloadPermission,
+  hasAppDownloadPermission,
+} from '../utils/downloadPermission';
 
 interface TermuxAdbTranslatorAgentProps {
   targetLang: string;
+  licenseSession?: LicenseSession;
+  downloadsRequirePermission?: boolean;
+  onOpenLicenseModal?: () => void;
 }
 
 interface ParsedXmlString {
@@ -28,10 +37,18 @@ interface ParsedXmlString {
 
 const TERMUX_AGENT_SCRIPT_URL = 'https://autopro-suitebacken.onrender.com/api/translate/termux-agent.sh';
 
-export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> = ({ targetLang }) => {
+export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> = ({
+  targetLang,
+  licenseSession,
+  downloadsRequirePermission = true,
+  onOpenLicenseModal,
+}) => {
+  const canDownload = hasAppDownloadPermission(licenseSession, downloadsRequirePermission);
   const [tabletIp, setTabletIp] = useState('192.168.43.100:5555');
   const [packageName, setPackageName] = useState('com.ecarx.launcher');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [signedTermuxCmd, setSignedTermuxCmd] = useState<string | null>(null);
+  const [isDownloadingAgent, setIsDownloadingAgent] = useState(false);
 
   const [xmlInput, setXmlInput] = useState('');
   const [parsedRows, setParsedRows] = useState<ParsedXmlString[]>([]);
@@ -74,13 +91,75 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
     return trimmed.includes(':') ? trimmed : `${trimmed}:5555`;
   }, [tabletIp]);
 
-  const termuxOneLiner = `curl -fsSL "${TERMUX_AGENT_SCRIPT_URL}" -o agent.sh && bash agent.sh "${cleanTargetIp}"`;
+  const termuxOneLiner =
+    signedTermuxCmd ||
+    `curl -fsSL "${TERMUX_AGENT_SCRIPT_URL}" -o agent.sh && bash agent.sh "${cleanTargetIp}"`;
   const adbReinjectCmd = `adb connect ${cleanTargetIp} && adb -s ${cleanTargetIp} install -r -d translated_signed.apk`;
 
   const copyText = (id: string, text: string) => {
     void navigator.clipboard.writeText(text).catch(() => {});
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 1800);
+  };
+
+  const handleDownloadTermuxAgent = async () => {
+    if (!canDownload || !assertAppDownloadPermission('autopro-termux-translate-agent.sh')) {
+      setXmlStatus(
+        "Téléchargement de l'agent Termux (.sh) bloqué : autorisation Admin ou Clé Pass active requise."
+      );
+      onOpenLicenseModal?.();
+      return;
+    }
+
+    setIsDownloadingAgent(true);
+    try {
+      const res = await apiFetch('/api/translate/termux-agent.sh');
+      if (!res.ok) {
+        setXmlStatus('Accès refusé pour télécharger autopro-termux-translate-agent.sh.');
+        onOpenLicenseModal?.();
+        return;
+      }
+      const scriptText = await res.text();
+      const blob = new Blob([scriptText], { type: 'text/x-shellscript;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'autopro-termux-translate-agent.sh';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch {
+      setXmlStatus("Impossible de télécharger l'agent Termux pour le moment.");
+    } finally {
+      setIsDownloadingAgent(false);
+    }
+  };
+
+  const handleCopyAuthorizedTermuxCommand = async () => {
+    if (!canDownload || !assertAppDownloadPermission('Commande Agent Termux')) {
+      setXmlStatus('Commande Termux bloquée : autorisation Admin ou Clé Pass active requise.');
+      onOpenLicenseModal?.();
+      return;
+    }
+    try {
+      const res = await apiFetch('/api/translate/termux-agent-ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.downloadPath) {
+        const fullUrl = apiUrl(data.downloadPath);
+        const cmd = `curl -fsSL "${fullUrl}" -o agent.sh && bash agent.sh "${cleanTargetIp}"`;
+        setSignedTermuxCmd(cmd);
+        copyText('termux', cmd);
+        return;
+      }
+    } catch {
+      // fallback below
+    }
+    copyText('termux', termuxOneLiner);
   };
 
   const handleTranslateXml = (sourceText?: string) => {
@@ -196,6 +275,11 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
 
   const handleDownloadTranslatedXml = () => {
     if (parsedRows.length === 0) return;
+    if (!canDownload || !assertAppDownloadPermission('strings_translated.xml')) {
+      setXmlStatus('Téléchargement strings.xml bloqué : autorisation Admin ou Clé Pass active requise.');
+      onOpenLicenseModal?.();
+      return;
+    }
     const out = buildTranslatedXmlString();
     const blob = new Blob([out], { type: 'application/xml' });
     const url = URL.createObjectURL(blob);
@@ -208,6 +292,11 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
 
   const handleSendToTermux = async () => {
     if (parsedRows.length === 0) return;
+    if (!canDownload || !assertAppDownloadPermission('Transfert strings.xml Termux')) {
+      setXmlStatus('Envoi Termux bloqué : autorisation Admin ou Clé Pass active requise.');
+      onOpenLicenseModal?.();
+      return;
+    }
     setIsSendingToTermux(true);
     setTermuxHandoffCmd(null);
 
@@ -292,14 +381,19 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
           </p>
         </div>
 
-        <a
-          href={TERMUX_AGENT_SCRIPT_URL}
-          download="autopro-termux-translate-agent.sh"
-          className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shrink-0 transition-colors"
+        <button
+          type="button"
+          disabled={isDownloadingAgent}
+          onClick={() => void handleDownloadTermuxAgent()}
+          className={`px-3.5 py-2 rounded-xl font-extrabold text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
+            canDownload
+              ? 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'
+              : 'bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300'
+          }`}
         >
-          <Download className="w-4 h-4" />
-          <span>Télécharger Agent Termux (.sh)</span>
-        </a>
+          {canDownload ? <Download className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+          <span>{canDownload ? 'Télécharger Agent Termux (.sh)' : 'Agent Termux (.sh) Verrouillé'}</span>
+        </button>
       </div>
 
       {/* Config IP ADB Wi-Fi + Commande Termux */}
@@ -331,14 +425,29 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
 
       <div className="space-y-2 text-xs font-mono">
         <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-          <code className="text-emerald-300 truncate">{termuxOneLiner}</code>
+          {canDownload ? (
+            <code className="text-emerald-300 truncate">{termuxOneLiner}</code>
+          ) : (
+            <span className="text-amber-300 font-sans text-xs flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>Téléchargement script Termux protégé — autorisation Admin / Clé Pass requise</span>
+            </span>
+          )}
           <button
             type="button"
-            onClick={() => copyText('termux', termuxOneLiner)}
+            onClick={() => void handleCopyAuthorizedTermuxCommand()}
             className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1 shrink-0 cursor-pointer font-sans font-bold"
           >
-            {copiedId === 'termux' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copiedId === 'termux' ? 'Copié' : 'Copier Termux'}</span>
+            {!canDownload ? (
+              <Lock className="w-3.5 h-3.5 text-amber-400" />
+            ) : copiedId === 'termux' ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {!canDownload ? 'Débloquer' : copiedId === 'termux' ? 'Copié' : 'Copier Termux'}
+            </span>
           </button>
         </div>
 
@@ -418,18 +527,26 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
                 type="button"
                 disabled={isSendingToTermux}
                 onClick={() => void handleSendToTermux()}
-                className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                  canDownload
+                    ? 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'
+                    : 'bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300'
+                }`}
               >
-                <Send className="w-3.5 h-3.5" />
+                {canDownload ? <Send className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                 <span>{isSendingToTermux ? 'Envoi Termux...' : 'Envoyer vers Termux (1 clic)'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleDownloadTranslatedXml}
-                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${
+                  canDownload
+                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                    : 'bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300'
+                }`}
               >
-                <Download className="w-3.5 h-3.5" />
+                {canDownload ? <Download className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                 <span>Télécharger strings.xml traduit</span>
               </button>
             </>

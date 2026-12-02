@@ -314,6 +314,39 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
     }
   };
 
+  const handleToggleDownloadsPermission = async () => {
+    setSavingSecurity(true);
+    try {
+      const currentlyRequired = security.downloadsRequirePermission !== false;
+      const nextRequired = !currentlyRequired;
+      const res = await apiFetch('/api/admin/security', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          downloadsRequirePermission: nextRequired,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSecurity(data.securitySettings);
+        showMsg(
+          'success',
+          nextRequired
+            ? 'Téléchargements VERROUILLÉS : personne ne peut télécharger sans votre permission Admin ou Clé Abonné active.'
+            : 'Téléchargements ouverts (permission globale désactivée).'
+        );
+      } else {
+        showMsg('error', data.error || 'Erreur lors de la mise à jour du verrou téléchargements.');
+      }
+    } catch {
+      showMsg('error', 'Erreur serveur.');
+    } finally {
+      setSavingSecurity(false);
+    }
+  };
+
   const handleUpdateSecurityRules = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newAdminPasscode.trim() && newAdminPasscode.trim().length < 6) {
@@ -607,6 +640,7 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
               type="button"
               onClick={() => {
                 const file = downloadCommercialPacksPdf();
+                if (!file) return;
                 showMsg('success', `PDF téléchargé : ${file}`);
               }}
               className="px-3.5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
@@ -619,6 +653,7 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
               type="button"
               onClick={() => {
                 const file = downloadCommercialPacksExcel();
+                if (!file) return;
                 showMsg('success', `Fichier Excel téléchargé : ${file}`);
               }}
               className="px-3.5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
@@ -873,6 +908,40 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
             </div>
           </div>
 
+          <div className="p-3.5 rounded-xl bg-slate-950 border border-rose-500/40 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <span className="font-bold text-white block">
+                  Protection Globale Téléchargements (Permission Admin)
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  {security.downloadsRequirePermission !== false
+                    ? 'VERROUILLÉ : personne ne peut télécharger (APK, ZIP, Excel, CSV, .bat, .sh, .bin, PDF) sans votre permission / Clé Abonné active.'
+                    : 'Téléchargements libres (non recommandé).'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleDownloadsPermission}
+                disabled={savingSecurity}
+                className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                  security.downloadsRequirePermission !== false
+                    ? 'bg-rose-600 text-white hover:bg-rose-500'
+                    : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                }`}
+              >
+                {security.downloadsRequirePermission !== false ? (
+                  <Lock className="w-3.5 h-3.5" />
+                ) : (
+                  <Unlock className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {security.downloadsRequirePermission !== false ? 'Bloqué Sans Accord' : 'Ouvert'}
+                </span>
+              </button>
+            </div>
+          </div>
+
           <div className="p-3.5 rounded-xl bg-slate-950 border border-amber-500/35 space-y-2.5 text-xs">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -880,7 +949,7 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
                 <span className="text-[11px] text-slate-400">
                   {security.translatorVaultLocked
                     ? 'Fermé dans le Coffre Payant (réservé aux Abonnés Payants & Admin).'
-                    : 'Actuellement OUVERT gratuitement. Fermez-le ici dès que vous passez en offre payante.'}
+                    : 'Actuellement OUVERT pour consultation & caméra photo (téléchargements protégés séparément).'}
                 </span>
               </div>
               <button

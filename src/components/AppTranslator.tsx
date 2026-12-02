@@ -10,6 +10,10 @@ import {
 } from '../utils/cockpitTranslationPdf';
 import { CoolrayCockpitDictionary } from './CoolrayCockpitDictionary';
 import { TermuxAdbTranslatorAgent } from './TermuxAdbTranslatorAgent';
+import {
+  assertAppDownloadPermission,
+  hasAppDownloadPermission,
+} from '../utils/downloadPermission';
 
 interface AppTranslatorProps {
   connectionMode: ConnectionMode;
@@ -18,6 +22,7 @@ interface AppTranslatorProps {
   onOpenCockpit?: () => void;
   licenseSession?: LicenseSession;
   translatorVaultLocked?: boolean;
+  downloadsRequirePermission?: boolean;
   onOpenLicenseModal?: () => void;
 }
 
@@ -127,6 +132,7 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
   onOpenCockpit,
   licenseSession,
   translatorVaultLocked = false,
+  downloadsRequirePermission = true,
   onOpenLicenseModal,
 }) => {
   const isAdmin = Boolean(licenseSession?.isAdmin);
@@ -137,6 +143,7 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
       licenseSession.tier !== 'demo'
   );
   const isLockedInPaidVault = Boolean(translatorVaultLocked) && !isAdmin && !isPaidSubscriber;
+  const canDownload = hasAppDownloadPermission(licenseSession, downloadsRequirePermission);
 
   const [selectedPresetId, setSelectedPresetId] = useState<string>(HEADUNIT_TRANSLATION_PRESETS[0].id);
   const [stringsList, setStringsList] = useState<TranslationItem[]>(HEADUNIT_TRANSLATION_PRESETS[0].items);
@@ -222,6 +229,13 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
 
   // Export as Android strings.xml
   const handleExportStringsXml = () => {
+    if (!canDownload || !assertAppDownloadPermission('strings.xml')) {
+      setPushWarning(
+        "Export strings.xml bloqué : la traduction cockpit reste ouverte, mais tout téléchargement nécessite la permission de l'administrateur."
+      );
+      onOpenLicenseModal?.();
+      return;
+    }
     let xml = `<?xml version="1.0" encoding="utf-8"?>\n<!-- AutoPro Automotive Translation Resource (${appName}) -->\n<resources>\n`;
     stringsList.forEach((s) => {
       xml += `    <string name="${s.key}">${s.translated.replace(/"/g, '\\"')}</string>\n`;
@@ -243,6 +257,13 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
   const currentPreset = HEADUNIT_TRANSLATION_PRESETS.find((p) => p.id === selectedPresetId);
 
   const handleDownloadPackPlanPdf = () => {
+    if (!canDownload || !assertAppDownloadPermission('Planning Pack PDF')) {
+      setPushWarning(
+        "Téléchargement PDF bloqué : autorisation Admin ou Clé Pass active requise (Sofiane · 05 57 76 78 04)."
+      );
+      onOpenLicenseModal?.();
+      return;
+    }
     const { doc, fileName } = buildCockpitTranslationPlanPdf({
       platformName: currentPreset?.label || appName,
       ihuRef: appName,
@@ -254,6 +275,13 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
   };
 
   const handleSharePackPlanWhatsApp = async () => {
+    if (!canDownload || !assertAppDownloadPermission('Partage Planning PDF WhatsApp')) {
+      setPushWarning(
+        "Téléchargement / Export PDF bloqué : autorisation Admin ou Clé Pass active requise."
+      );
+      onOpenLicenseModal?.();
+      return;
+    }
     const result = await shareCockpitTranslationPlanPdf({
       platformName: currentPreset?.label || appName,
       ihuRef: appName,
@@ -335,9 +363,13 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
             <button
               type="button"
               onClick={handleExportStringsXml}
-              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer border border-slate-700"
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer border ${
+                canDownload
+                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                  : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border-amber-500/40'
+              }`}
             >
-              <FileCode className="w-4 h-4 text-cyan-400" />
+              {canDownload ? <FileCode className="w-4 h-4 text-cyan-400" /> : <Lock className="w-4 h-4 text-amber-400" />}
               <span>Exporter strings.xml</span>
             </button>
 
@@ -358,18 +390,26 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
             <button
               type="button"
               onClick={handleDownloadPackPlanPdf}
-              className="px-3 py-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-900/60 border border-emerald-500/50 text-xs font-bold text-emerald-300 flex items-center gap-1.5 cursor-pointer transition-colors"
+              className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                canDownload
+                  ? 'bg-emerald-950/70 hover:bg-emerald-900/60 border-emerald-500/50 text-emerald-300'
+                  : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-300'
+              }`}
             >
-              <FileText className="w-3.5 h-3.5 shrink-0" />
+              {canDownload ? <FileText className="w-3.5 h-3.5 shrink-0" /> : <Lock className="w-3.5 h-3.5 shrink-0" />}
               <span>Planning Pack PDF</span>
             </button>
 
             <button
               type="button"
               onClick={() => void handleSharePackPlanWhatsApp()}
-              className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/60 text-xs font-bold text-emerald-200 flex items-center gap-1.5 cursor-pointer transition-colors"
+              className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                canDownload
+                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/60 text-emerald-200'
+                  : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-300'
+              }`}
             >
-              <Share2 className="w-3.5 h-3.5 shrink-0" />
+              {canDownload ? <Share2 className="w-3.5 h-3.5 shrink-0" /> : <Lock className="w-3.5 h-3.5 shrink-0" />}
               <span>Envoyer WhatsApp</span>
             </button>
           </div>
@@ -436,10 +476,19 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
       )}
 
       {/* Traducteur Cockpit Coolray Chinois/FR/EN/AR (PWA Vérifiée & Intégrée) */}
-      <CoolrayCockpitDictionary />
+      <CoolrayCockpitDictionary
+        licenseSession={licenseSession}
+        downloadsRequirePermission={downloadsRequirePermission}
+        onOpenLicenseModal={onOpenLicenseModal}
+      />
 
       {/* Agent Termux + ADB Web Wi-Fi (Extraction -> Traduction -> Réinjection) */}
-      <TermuxAdbTranslatorAgent targetLang={targetLang} />
+      <TermuxAdbTranslatorAgent
+        targetLang={targetLang}
+        licenseSession={licenseSession}
+        downloadsRequirePermission={downloadsRequirePermission}
+        onOpenLicenseModal={onOpenLicenseModal}
+      />
 
       {/* Vehicle Head-Unit Preset + Target Language & App Config Strip */}
       <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 space-y-4">

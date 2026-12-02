@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ADAS_MODELS_DATABASE } from '../data/chinaWorkshopSeed';
 import { AdasModelSpec } from '../types/automotive';
+import { assertAppDownloadPermission, getDownloadLockedMessage } from '../utils/downloadPermission';
 
 /**
  * Dessine les primitives vectorielles 1:1 de la cible sur un contexte jsPDF décalé de (originX, originY) en mm.
@@ -189,6 +190,11 @@ export const AdasTargetPdfModule: React.FC = () => {
   // Format 1:1 Grand Format (Traceur / Imprimerie locale)
   const handleDownloadFullScalePdf = () => {
     const spec = selectedSpec;
+    const fileName = `AutoPro_ADAS_1_1_${spec.brand}_${spec.targetWidthMm}x${spec.targetHeightMm}mm.pdf`;
+    if (!assertAppDownloadPermission(fileName)) {
+      setExportStatus(getDownloadLockedMessage(fileName));
+      return;
+    }
     const margin = 15;
     const pageW = spec.targetWidthMm + margin * 2;
     const pageH = spec.targetHeightMm + margin * 2;
@@ -200,7 +206,6 @@ export const AdasTargetPdfModule: React.FC = () => {
     });
 
     drawAdasVectorTarget(doc, spec, margin, margin);
-    const fileName = `AutoPro_ADAS_1_1_${spec.brand}_${spec.targetWidthMm}x${spec.targetHeightMm}mm.pdf`;
     doc.save(fileName);
     setExportStatus(
       `PDF vectoriel 1:1 Grand Format généré (${pageW} x ${pageH} mm) — À imprimer sans mise à l'échelle (100% / Taille réelle).`
@@ -210,6 +215,10 @@ export const AdasTargetPdfModule: React.FC = () => {
   // Format 1:1 Multi-Pages A4 Tuilé (Pour imprimante bureau A4 standard en atelier DZ)
   const handleDownloadTiledA4Pdf = () => {
     const spec = selectedSpec;
+    if (!assertAppDownloadPermission(`AutoPro_ADAS_A4_${spec.brand}.pdf`)) {
+      setExportStatus(getDownloadLockedMessage(`AutoPro_ADAS_A4_${spec.brand}.pdf`));
+      return;
+    }
     const a4W = 210;
     const a4H = 297;
     const tileW = 190; // 10mm marge tout autour

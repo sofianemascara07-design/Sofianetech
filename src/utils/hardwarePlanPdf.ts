@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { assertAppDownloadPermission, getDownloadLockedMessage } from './downloadPermission';
 
 export interface HardwarePlanShareResult {
   fileName: string;
@@ -391,6 +392,14 @@ export function buildHardwarePlanPdf() {
 }
 
 export async function shareHardwarePlanPdf(): Promise<HardwarePlanShareResult> {
+  if (!assertAppDownloadPermission('Plan_Materiel_Exige_Atelier_DZ_FR_Darija.pdf')) {
+    return {
+      fileName: '',
+      waUrl: '',
+      sharedNatively: false,
+      notice: getDownloadLockedMessage('Plan Matériel PDF'),
+    };
+  }
   const { doc, fileName } = buildHardwarePlanPdf();
 
   const shareText =

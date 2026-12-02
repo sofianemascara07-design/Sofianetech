@@ -556,6 +556,7 @@ export const ConnectionManager: React.FC<ConnectionManagerProps> = ({
               type="button"
               onClick={() => {
                 const file = downloadWindowsRemoteStabilizerBat();
+                if (!file) return;
                 setRemoteFeedback(`Script téléchargé : ${file} — Lancez-le sur le PC du client pour bloquer la mise en veille USB et stabiliser ADB/VCI.`);
               }}
               className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"

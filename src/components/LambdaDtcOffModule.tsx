@@ -20,6 +20,7 @@ import {
   applyLambdaAndDtcOff,
   createWorkshopSampleEcuBinary,
 } from '../utils/ecuBinaryProcessor';
+import { assertAppDownloadPermission } from '../utils/downloadPermission';
 
 export const LambdaDtcOffModule: React.FC = () => {
   const [originalBytes, setOriginalBytes] = useState<Uint8Array | null>(null);
@@ -83,6 +84,7 @@ export const LambdaDtcOffModule: React.FC = () => {
 
   const handleDownloadModifiedBin = () => {
     if (!processResult?.modifiedBytes || !checksumWarningAck) return;
+    if (!assertAppDownloadPermission(processResult.outputFileName)) return;
     const copyForBlob = new Uint8Array(processResult.modifiedBytes.byteLength);
     copyForBlob.set(processResult.modifiedBytes);
     const blob = new Blob([copyForBlob.buffer], { type: 'application/octet-stream' });
@@ -96,6 +98,7 @@ export const LambdaDtcOffModule: React.FC = () => {
 
   const handleDownloadOriginalBackup = () => {
     if (!originalBytes || !detection) return;
+    if (!assertAppDownloadPermission(`BACKUP_INTACT_${detection.fileName}`)) return;
     const copyForBlob = new Uint8Array(originalBytes.byteLength);
     copyForBlob.set(originalBytes);
     const blob = new Blob([copyForBlob.buffer], { type: 'application/octet-stream' });

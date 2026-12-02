@@ -87,6 +87,7 @@ export const PcmFlashCreditsModule: React.FC<PcmFlashCreditsModuleProps> = ({
 
   const handleDownloadBat = () => {
     const fn = downloadPairedInstallAgentBat(getOrCreateAgentPairToken(), getOrCreateAgentHmacSecret());
+    if (!fn) return;
     setBanner(`Installateur PC "${fn}" téléchargé.`);
   };
 

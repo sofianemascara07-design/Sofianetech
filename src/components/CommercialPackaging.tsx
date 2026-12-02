@@ -45,6 +45,7 @@ import { getBackendBaseUrl, setBackendBaseUrl } from '../utils/apiBridge';
 import { downloadCommercialPacksPdf, downloadCommercialPacksExcel } from '../utils/commercialCatalogExport';
 import { SdrProspectsTracker } from './SdrProspectsTracker';
 import promoPosterUrl from '../assets/images/autopro_tablet_ad_1795790860550.jpg';
+import { assertAppDownloadPermission } from '../utils/downloadPermission';
 
 interface CommercialPackagingProps {
   appUrl: string;
@@ -224,6 +225,8 @@ Testez la démo en direct sur votre micro ou votre smartphone en cliquant sur le
 
   // Download Windows Workshop Setup Script (.bat)
   const handleDownloadWindowsInstaller = () => {
+    const fn = `AutoPro_Installateur_Micro_PC_${workshopName.replace(/\s+/g, '_')}.bat`;
+    if (!assertAppDownloadPermission(fn)) return;
     const batContent = `@echo off
 title AutoPro Diagnostic & Flash Hub - Installateur Micro Professionnel
 color 0B
@@ -261,6 +264,8 @@ pause
 
   // Download Commercial Certificate / License TXT
   const handleDownloadLicenseCert = () => {
+    const fn = `Licence_Pro_${workshopName.replace(/\s+/g, '_')}.txt`;
+    if (!assertAppDownloadPermission(fn)) return;
     const certContent = `=====================================================================
        CERTIFICAT DE LICENCE COMMERCIALE PROFESSIONNELLE
        AUTOPRO FLASH & DIAGNOSTIC HUB - ÉDITION ATELIER DZ
@@ -486,6 +491,11 @@ Support Technique & Activation WhatsApp : 05 57 76 78 04 (+213 557 76 78 04) | s
           <a
             href={promoPosterUrl}
             download="AutoPro_Affiche_Tablette_Android.jpg"
+            onClick={(e) => {
+              if (!assertAppDownloadPermission('AutoPro_Affiche_Tablette_Android.jpg')) {
+                e.preventDefault();
+              }
+            }}
             className="min-h-[40px] px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 shadow-md transition-colors"
           >
             <Download className="w-4 h-4" />

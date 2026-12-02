@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { assertAppDownloadPermission, getDownloadLockedMessage } from './downloadPermission';
 
 export interface CockpitTranslationPlanOptions {
   platformName?: string;
@@ -197,6 +198,14 @@ export function buildCockpitTranslationPlanPdf(
 export async function shareCockpitTranslationPlanPdf(
   options: CockpitTranslationPlanOptions = {}
 ): Promise<CockpitTranslationShareResult> {
+  if (!assertAppDownloadPermission('Planning_Pack_Cockpit_Coolray_Traduction_DZ.pdf')) {
+    return {
+      fileName: '',
+      waUrl: '',
+      sharedNatively: false,
+      notice: getDownloadLockedMessage('Planning PDF Pack Cockpit'),
+    };
+  }
   const { doc, fileName } = buildCockpitTranslationPlanPdf(options);
   const platformLabel =
     options.platformName || 'Geely Coolray & Tablettes CN';

@@ -157,6 +157,7 @@ export const LocalPcAgentPanel: React.FC<LocalPcAgentPanelProps> = ({
 
   const handleDownloadPythonInstallBat = () => {
     const filename = downloadPairedInstallAgentBat(pairToken, hmacSecret);
+    if (!filename) return;
     setFeedback({
       type: 'ok',
       text: `Installateur "${filename}" téléchargé (UAC Admin + Pare-feu netsh port 38450 + FastAPI J2534 pré-appairés).`,
@@ -165,6 +166,7 @@ export const LocalPcAgentPanel: React.FC<LocalPcAgentPanelProps> = ({
 
   const handleDownloadAgentPy = async () => {
     const filename = await downloadAgentServerPy();
+    if (!filename) return;
     setFeedback({
       type: 'ok',
       text: `Serveur Python FastAPI J2534 "${filename}" téléchargé. Placez-le dans le même dossier que install_agent.bat.`,
@@ -173,6 +175,7 @@ export const LocalPcAgentPanel: React.FC<LocalPcAgentPanelProps> = ({
 
   const handleDownloadStandaloneMjs = () => {
     const filename = downloadStandaloneAgentMjs(pairToken, writePolicy);
+    if (!filename) return;
     setFeedback({
       type: 'ok',
       text: `Passerelle Node.js "${filename}" téléchargée (mode compatibilité légère).`,

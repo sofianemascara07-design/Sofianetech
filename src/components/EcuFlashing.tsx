@@ -23,6 +23,7 @@ import {
 import { apiFetch } from '../utils/apiBridge';
 import { obdHardwareBridge } from '../utils/obdHardwareBridge';
 import { LambdaDtcOffModule } from './LambdaDtcOffModule';
+import { assertAppDownloadPermission } from '../utils/downloadPermission';
 
 interface EcuFlashingProps {
   selectedVehicle: Vehicle;
@@ -782,6 +783,10 @@ export const EcuFlashing: React.FC<EcuFlashingProps> = ({
 
   // Backup original dump
   const handleBackupDump = () => {
+    const fileName = `ECU_ORIGINAL_${selectedVehicle.brand}_${selectedVehicle.ecuType.replace(/[\s/]+/g, '_')}.bin`;
+    if (!assertAppDownloadPermission(fileName)) {
+      return;
+    }
     setBackupDownloaded(true);
     const dumpContent = `AutoPro ECU Backup
 Calculateur: ${selectedVehicle.ecuType}

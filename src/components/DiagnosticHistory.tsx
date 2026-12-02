@@ -42,6 +42,7 @@ import { DiagnosticScanSession, DatabaseStats, Vehicle, ScanDtcItem, ClientActiv
 import { VEHICLE_PRESETS } from '../data/mockVehicles';
 import { apiFetch } from '../utils/apiBridge';
 import { formatCacheTimestampFr, loadHistoryCache, saveHistoryCache } from '../utils/diagnosticCache';
+import { assertAppDownloadPermission, getDownloadLockedMessage } from '../utils/downloadPermission';
 
 interface DiagnosticHistoryProps {
   selectedVehicle?: Vehicle;
@@ -311,7 +312,7 @@ export const DiagnosticHistory: React.FC<DiagnosticHistoryProps> = ({
   };
 
   const handleExportJson = () => {
-    if (!isAdmin) return;
+    if (!isAdmin || !assertAppDownloadPermission('autopro-diagnostic-history.json')) return;
     const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(scans, null, 2));
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute('href', dataStr);
@@ -323,7 +324,7 @@ export const DiagnosticHistory: React.FC<DiagnosticHistoryProps> = ({
   };
 
   const handleDownloadFullBackup = async () => {
-    if (!isAdmin) return;
+    if (!isAdmin || !assertAppDownloadPermission('autopro-sauvegarde-integrale.json')) return;
     setIsBackingUp(true);
     try {
       const res = await apiFetch('/api/db/backup');
@@ -345,6 +346,10 @@ export const DiagnosticHistory: React.FC<DiagnosticHistoryProps> = ({
   };
 
   const handleGeneratePdfReport = (scan: DiagnosticScanSession) => {
+    if (!assertAppDownloadPermission(`Rapport_AutoPro_${scan.id}.pdf`)) {
+      showToast(getDownloadLockedMessage(`Rapport_AutoPro_${scan.id}.pdf`));
+      return;
+    }
     try {
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const pageWidth = doc.internal.pageSize.getWidth();

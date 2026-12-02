@@ -38,6 +38,10 @@ import {
   loadActiveWallpaperSync,
   saveActiveWallpaperSync,
 } from './utils/wallpaperManager';
+import {
+  DOWNLOAD_BLOCKED_EVENT,
+  syncAppDownloadPermissionState,
+} from './utils/downloadPermission';
 
 const OPEN_SOURCE_ALLOWED_MODULES: NavTab[] = [
   'diagnostic',
@@ -105,6 +109,7 @@ export default function App() {
   const [dtcCodes] = useState(INITIAL_DTC_CODES);
   const [demoRemainingText, setDemoRemainingText] = useState<string | null>(null);
   const [translatorVaultLocked, setTranslatorVaultLocked] = useState<boolean>(false);
+  const [downloadsRequirePermission, setDownloadsRequirePermission] = useState<boolean>(true);
 
   const refreshPublicSecurityStatus = useCallback(async () => {
     try {
@@ -114,6 +119,9 @@ export default function App() {
       if (typeof data?.translatorVaultLocked === 'boolean') {
         setTranslatorVaultLocked(data.translatorVaultLocked);
       }
+      if (typeof data?.downloadsRequirePermission === 'boolean') {
+        setDownloadsRequirePermission(data.downloadsRequirePermission);
+      }
     } catch {
       // Non-fatal offline check
     }
@@ -122,6 +130,30 @@ export default function App() {
   useEffect(() => {
     void refreshPublicSecurityStatus();
   }, [refreshPublicSecurityStatus, activeTab, licenseSession.tier]);
+
+  useEffect(() => {
+    syncAppDownloadPermissionState({
+      licenseSession,
+      downloadsRequirePermission,
+      onBlocked: (reason) => {
+        setBlockReason(reason);
+        setAuthGateModalTab('subscriber');
+      },
+    });
+  }, [licenseSession, downloadsRequirePermission]);
+
+  useEffect(() => {
+    const onBlockedEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ message?: string }>).detail;
+      setBlockReason(
+        detail?.message ||
+          "Téléchargement bloqué : autorisation de l'administrateur (Sofiane · 05 57 76 78 04) requise."
+      );
+      setAuthGateModalTab('subscriber');
+    };
+    window.addEventListener(DOWNLOAD_BLOCKED_EVENT, onBlockedEvent);
+    return () => window.removeEventListener(DOWNLOAD_BLOCKED_EVENT, onBlockedEvent);
+  }, []);
 
   useEffect(() => {
     if (activeWallpaper.kind === 'custom' && !activeWallpaper.src) {
@@ -445,12 +477,16 @@ export default function App() {
             isConnected={isConnected}
             onOpenConnectModal={() => setIsConnectModalOpen(true)}
             onOpenVault={() => setActiveTab('vault')}
+            licenseSession={licenseSession}
+            downloadsRequirePermission={downloadsRequirePermission}
+            onOpenLicenseModal={() => setAuthGateModalTab('subscriber')}
           />
         )}
 
         {activeTab === 'vault' && canRenderTab('vault') && (
           <VaultDownloadsPanel
             licenseSession={licenseSession}
+            downloadsRequirePermission={downloadsRequirePermission}
             onOpenLicenseModal={() => setAuthGateModalTab('subscriber')}
           />
         )}
@@ -462,6 +498,7 @@ export default function App() {
             onOpenConnectModal={() => setIsConnectModalOpen(true)}
             licenseSession={licenseSession}
             translatorVaultLocked={translatorVaultLocked}
+            downloadsRequirePermission={downloadsRequirePermission}
             onOpenLicenseModal={() => setAuthGateModalTab('subscriber')}
           />
         )}
@@ -486,7 +523,11 @@ export default function App() {
         )}
 
         {activeTab === 'aa_cp_deployer' && canRenderTab('aa_cp_deployer') && (
-          <ChineseAutoDeployer />
+          <ChineseAutoDeployer
+            licenseSession={licenseSession}
+            downloadsRequirePermission={downloadsRequirePermission}
+            onOpenLicenseModal={() => setAuthGateModalTab('subscriber')}
+          />
         )}
 
         {activeTab === 'comfort' && canRenderTab('comfort') && (

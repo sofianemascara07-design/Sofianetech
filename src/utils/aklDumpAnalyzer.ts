@@ -1,5 +1,6 @@
 import { AklDumpAnalysisResult, EepromGeometryProfile } from '../types/automotive';
 import { apiFetch } from './apiBridge';
+import { assertAppDownloadPermission } from './downloadPermission';
 
 export async function runAklDumpWorker(params: {
   action: 'ANALYZE' | 'PREPARE_EXPORT';
@@ -119,6 +120,9 @@ export async function verifyAklDumpOnServer(payload: {
 }
 
 export function triggerBinaryDownload(bytes: Uint8Array, filename: string): void {
+  if (!assertAppDownloadPermission(filename)) {
+    return;
+  }
   const safeCopy = new Uint8Array(bytes.byteLength);
   safeCopy.set(bytes);
   const blob = new Blob([safeCopy.buffer], { type: 'application/octet-stream' });

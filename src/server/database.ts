@@ -177,6 +177,7 @@ const DEFAULT_SECURITY_SETTINGS: StoredSecuritySettings = {
   demoLinksEnabled: false,
   defaultDemoMinutes: 10,
   translatorVaultLocked: false,
+  downloadsRequirePermission: true,
   revokedAllDemosBefore: new Date().toISOString(),
   blockedDemoKeys: ['AP-DZ26-MST-9882-7EAB-5A63', 'DEMO-FREE', 'AUTOPRO-DEMO'],
   adminPasscodeUpdatedAt: new Date().toISOString(),
@@ -493,6 +494,10 @@ export class AutoProDatabase {
     return {
       ...DEFAULT_SECURITY_SETTINGS,
       ...(obj as Partial<StoredSecuritySettings>),
+      downloadsRequirePermission:
+        typeof obj.downloadsRequirePermission === 'boolean'
+          ? obj.downloadsRequirePermission
+          : true,
     };
   }
 
@@ -1381,7 +1386,7 @@ export class AutoProDatabase {
         allowed: false,
         statusCode: 403,
         message:
-          'L’application est Open-Source gratuite, mais le téléchargement du Pack 4 nécessite un Pass Téléchargement à prix symbolique. Contactez Sofiane au 05 57 76 78 04.',
+          'Téléchargement bloqué : la consultation et la traduction cockpit restent ouvertes, mais aucun téléchargement n’est autorisé sans permission Admin / Clé Pass active (Sofiane · 05 57 76 78 04).',
         clientName: params.session.clientName || 'Visiteur',
       };
     }
@@ -1459,6 +1464,46 @@ export class AutoProDatabase {
       message: 'Abonnement payant vérifié.',
       clientName: sub.clientName,
     };
+  }
+
+  public hasSessionDownloadPermission(session?: AuthTokenPayload): boolean {
+    if (this.securitySettings.downloadsRequirePermission === false) {
+      return true;
+    }
+    if (!session) return false;
+    return this.verifyPaidPackSession({ session }).allowed;
+  }
+
+  public verifyDownloadPermission(params: {
+    session?: AuthTokenPayload;
+    logActionDetails?: string;
+  }): {
+    allowed: boolean;
+    statusCode: number;
+    message: string;
+    clientName: string;
+  } {
+    if (this.securitySettings.downloadsRequirePermission === false) {
+      return {
+        allowed: true,
+        statusCode: 200,
+        message: 'Téléchargements autorisés par l’administrateur.',
+        clientName: params.session?.clientName || 'Visiteur',
+      };
+    }
+    if (!params.session) {
+      return {
+        allowed: false,
+        statusCode: 401,
+        message:
+          'Téléchargement bloqué : authentification Admin ou Clé Abonné requise (Sofiane · 05 57 76 78 04).',
+        clientName: 'Visiteur',
+      };
+    }
+    return this.verifyPaidPackSession({
+      session: params.session,
+      logActionDetails: params.logActionDetails,
+    });
   }
 
   public findActiveVaultFileForRepo(repo: string): { fileName: string; filePath: string } | null {
@@ -1939,6 +1984,9 @@ export class AutoProDatabase {
     }
     if (typeof patch.translatorVaultLocked === 'boolean') {
       this.securitySettings.translatorVaultLocked = patch.translatorVaultLocked;
+    }
+    if (typeof patch.downloadsRequirePermission === 'boolean') {
+      this.securitySettings.downloadsRequirePermission = patch.downloadsRequirePermission;
     }
     if (Array.isArray(patch.blockedDemoKeys)) {
       this.securitySettings.blockedDemoKeys = patch.blockedDemoKeys;

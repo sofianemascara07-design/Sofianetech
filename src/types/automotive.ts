@@ -236,6 +236,7 @@ export interface SecuritySettings {
   demoLinksEnabled: boolean;
   defaultDemoMinutes: number;
   translatorVaultLocked?: boolean;
+  downloadsRequirePermission?: boolean;
   revokedAllDemosBefore?: string | null;
   blockedDemoKeys: string[];
   adminPasscodeUpdatedAt?: string;

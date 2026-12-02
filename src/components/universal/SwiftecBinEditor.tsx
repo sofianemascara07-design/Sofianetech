@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../utils/apiBridge';
 import { computeBinaryIntegrity } from '../../utils/localPcAgent';
+import { assertAppDownloadPermission, getDownloadLockedMessage } from '../../utils/downloadPermission';
 
 interface SwiftecBinEditorProps {
   ecuHint: string;
@@ -141,6 +142,10 @@ export const SwiftecBinEditor: React.FC<SwiftecBinEditorProps> = ({
 
   const handleDownloadPatched = () => {
     if (!patchedResult) return;
+    if (!assertAppDownloadPermission(patchedResult.filename)) {
+      setErrorMsg(getDownloadLockedMessage(patchedResult.filename));
+      return;
+    }
     const raw = atob(patchedResult.patchedBase64);
     const out = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);

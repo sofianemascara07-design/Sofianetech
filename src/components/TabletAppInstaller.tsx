@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { TabletApp, ConnectionMode } from '../types/automotive';
+import { TabletApp, ConnectionMode, LicenseSession } from '../types/automotive';
 import { TABLET_APPS_CATALOG } from '../data/mockVehicles';
 import {
   Download,
@@ -47,12 +47,20 @@ import {
   probeLocalPcAgent,
   submitWriteRequestToLocalAgent,
 } from '../utils/localPcAgent';
+import {
+  assertAppDownloadPermission,
+  getDownloadLockedMessage,
+  hasAppDownloadPermission,
+} from '../utils/downloadPermission';
 
 interface TabletAppInstallerProps {
   connectionMode: ConnectionMode;
   isConnected: boolean;
   onOpenConnectModal: () => void;
   onOpenVault?: () => void;
+  licenseSession?: LicenseSession;
+  downloadsRequirePermission?: boolean;
+  onOpenLicenseModal?: () => void;
 }
 
 const SMART_PREMIUM_PACK_IDS = [
@@ -73,7 +81,11 @@ export const TabletAppInstaller: React.FC<TabletAppInstallerProps> = ({
   isConnected,
   onOpenConnectModal,
   onOpenVault,
+  licenseSession,
+  downloadsRequirePermission = true,
+  onOpenLicenseModal,
 }) => {
+  const canDownload = hasAppDownloadPermission(licenseSession, downloadsRequirePermission);
   const [apps, setApps] = useState<TabletApp[]>(TABLET_APPS_CATALOG);
   // File d'attente simultanée : plusieurs apps peuvent télécharger/installer en parallèle
   const [downloadQueue, setDownloadQueue] = useState<
@@ -195,6 +207,11 @@ export const TabletAppInstaller: React.FC<TabletAppInstallerProps> = ({
 
   // Handle concurrent single/multi app install OR update via active link (non-blocking)
   const startConcurrentInstallOrUpdate = async (app: TabletApp) => {
+    if (!canDownload || !assertAppDownloadPermission(app.name)) {
+      setInstallLogs((prev) => [...prev, `🔒 ${getDownloadLockedMessage(app.name)}`]);
+      onOpenLicenseModal?.();
+      return;
+    }
     if (downloadQueue[app.id]) return;
 
     const isUpdate = Boolean(app.installed && app.hasUpdate);
@@ -278,6 +295,10 @@ export const TabletAppInstaller: React.FC<TabletAppInstallerProps> = ({
   };
 
   const handleDownloadBatch = () => {
+    if (!canDownload || !assertAppDownloadPermission('Lot Applications Tablette')) {
+      onOpenLicenseModal?.();
+      return;
+    }
     const targets =
       selectedBatchIds.length > 0
         ? apps.filter((a) => selectedBatchIds.includes(a.id))
@@ -295,6 +316,14 @@ export const TabletAppInstaller: React.FC<TabletAppInstallerProps> = ({
 
   // Bouton d'installation indirecte sur autoradio (Pont ADB Wi-Fi / Agent PC USB / Relais Navigateur)
   const handleIndirectInstall = async (targetApp: TabletApp = indirectTargetApp) => {
+    if (!canDownload || !assertAppDownloadPermission(targetApp.name)) {
+      setIndirectFeedback({
+        ok: false,
+        message: getDownloadLockedMessage(targetApp.name),
+      });
+      onOpenLicenseModal?.();
+      return;
+    }
     setIndirectBusy(true);
     setIndirectFeedback(null);
     const operation = targetApp.installed && targetApp.hasUpdate ? 'update' : 'install';
@@ -385,6 +414,10 @@ export const TabletAppInstaller: React.FC<TabletAppInstallerProps> = ({
   };
 
   const handleDownloadIndirectScript = (commands: string[], appName: string) => {
+    if (!canDownload || !assertAppDownloadPermission(`Script ${appName}`)) {
+      onOpenLicenseModal?.();
+      return;
+    }
     const cleanName = appName.replace(/[^a-zA-Z0-9_-]/g, '_');
     const bat = `@echo off
 title AutoPro - Installation Indirecte ${cleanName}
@@ -410,6 +443,10 @@ pause
 
   // 1-Click Smart Premium Pack Installer
   const handleInstallSmartPremiumPack = async () => {
+    if (!canDownload || !assertAppDownloadPermission('Pack Smart Premium APK')) {
+      onOpenLicenseModal?.();
+      return;
+    }
     if (!isConnected) {
       setConnectionWarning(true);
       return;
@@ -520,6 +557,10 @@ adb install -r WhatsApp_Car.apk`;
   };
 
   const handleDownloadSmartBat = () => {
+    if (!canDownload || !assertAppDownloadPermission('AutoPro_Smart_Premium_Booster.bat')) {
+      onOpenLicenseModal?.();
+      return;
+    }
     const batContent = `@echo off
 title AutoPro Smart Premium Booster (Multi-Ecran + HDMI + Play Store + TV DZ)
 color 0B
@@ -577,10 +618,20 @@ pause
             type="button"
             disabled={isPackInstalling}
             onClick={handleInstallSmartPremiumPack}
-            className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 disabled:opacity-50 text-slate-950 text-xs font-extrabold rounded-lg transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/20"
+            className={`px-4 py-2 disabled:opacity-50 text-xs font-extrabold rounded-lg transition-all flex items-center gap-2 cursor-pointer shadow-lg ${
+              canDownload
+                ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 shadow-emerald-500/20'
+                : 'bg-amber-950/80 hover:bg-amber-900/80 border border-amber-500/50 text-amber-200'
+            }`}
           >
-            <Zap className="w-4 h-4" />
-            <span>{isPackInstalling ? `Déploiement Pack (${installProgress}%)...` : 'Installer Pack Smart Premium (1 Clic)'}</span>
+            {canDownload ? <Zap className="w-4 h-4" /> : <Lock className="w-4 h-4 text-amber-400" />}
+            <span>
+              {!canDownload
+                ? 'Débloquer Pack (Pass Admin)'
+                : isPackInstalling
+                ? `Déploiement Pack (${installProgress}%)...`
+                : 'Installer Pack Smart Premium (1 Clic)'}
+            </span>
           </button>
 
           <label className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold rounded-lg transition-all flex items-center gap-2 cursor-pointer">
@@ -664,11 +715,17 @@ pause
             <button
               type="button"
               onClick={handleDownloadBatch}
-              className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow"
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow ${
+                canDownload
+                  ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                  : 'bg-amber-950/80 hover:bg-amber-900/80 border border-amber-500/50 text-amber-200'
+              }`}
             >
-              <Layers className="w-3.5 h-3.5" />
+              {canDownload ? <Layers className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5 text-amber-400" />}
               <span>
-                {selectedBatchIds.length > 0
+                {!canDownload
+                  ? 'Téléchargements Verrouillés (Pass)'
+                  : selectedBatchIds.length > 0
                   ? `Télécharger Sélection (${selectedBatchIds.length})`
                   : 'Tout Mettre à Jour en Parallèle'}
               </span>
@@ -1262,10 +1319,14 @@ pause
               <button
                 type="button"
                 onClick={handleDownloadSmartBat}
-                className="flex-1 py-2 px-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                className={`flex-1 py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                  canDownload
+                    ? 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'
+                    : 'bg-amber-950/80 hover:bg-amber-900/80 border border-amber-500/50 text-amber-200'
+                }`}
               >
-                <Terminal className="w-3.5 h-3.5" />
-                <span>Télécharger Booster (.bat)</span>
+                {canDownload ? <Terminal className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5 text-amber-400" />}
+                <span>{canDownload ? 'Télécharger Booster (.bat)' : 'Booster Verrouillé (Pass)'}</span>
               </button>
             </div>
           </div>

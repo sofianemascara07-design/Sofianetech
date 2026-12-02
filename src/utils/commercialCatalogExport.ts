@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { assertAppDownloadPermission } from './downloadPermission';
 
 interface PackRow {
   feature: string;
@@ -135,6 +136,9 @@ const WORKFLOW_STEPS = [
 ];
 
 export function downloadCommercialPacksPdf(): string {
+  if (!assertAppDownloadPermission('AutoPro_DZ_Grille_3_Packs_et_Schema.pdf')) {
+    return '';
+  }
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth(); // 297mm
   const pageHeight = doc.internal.pageSize.getHeight(); // 210mm
@@ -412,6 +416,9 @@ export function downloadCommercialPacksPdf(): string {
 }
 
 export function downloadCommercialPacksExcel(): string {
+  if (!assertAppDownloadPermission('AutoPro_DZ_Grille_3_Packs_et_Schema.xls')) {
+    return '';
+  }
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 

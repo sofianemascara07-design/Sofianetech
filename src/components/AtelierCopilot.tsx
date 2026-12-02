@@ -19,6 +19,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { assertAppDownloadPermission, getDownloadLockedMessage } from '../utils/downloadPermission';
 
 // ==============================================================================
 // TYPES & CONSTANTES (FRANÇAIS + DARIJA ALGÉRIENNE)
@@ -680,6 +681,15 @@ export const AtelierCopilot: React.FC<AtelierCopilotProps> = ({ isAdmin = false 
 
   const handleDownloadLockedEcu = async () => {
     if (!lockedJobUid || !workshopSession) return;
+    const outName = `${vinInput.trim().toUpperCase()}_${ecuModel}_${calProfile}_LOCKED.bin`;
+    if (!assertAppDownloadPermission(outName)) {
+      pushLog(
+        'CRITICAL',
+        getDownloadLockedMessage(outName),
+        'التحميل محظور: يلزم إذن المسؤول (Admin) أو مفتاح اشتراك نشط.'
+      );
+      return;
+    }
     const res = await fetch(`${backendUrl}/api/ecu/jobs/${lockedJobUid}/download`, {
       headers: { Authorization: `Bearer ${workshopSession.jwt}` },
     });

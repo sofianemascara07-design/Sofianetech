@@ -5,6 +5,7 @@ import {
 } from '../types/automotive';
 import { apiFetch } from './apiBridge';
 import agentServerPySource from '../agent/agent_server.py?raw';
+import { assertAppDownloadPermission } from './downloadPermission';
 
 export const LOCAL_PC_AGENT_URL = 'http://127.0.0.1:38450';
 let memoryPairToken = '';
@@ -463,6 +464,9 @@ export function downloadSelfExtractingWindowsInstallerBat(
   pairToken: string,
   writePolicy: LocalAgentWritePolicy = 'ASK_EACH_WRITE'
 ): string {
+  if (!assertAppDownloadPermission('INSTALL-AUTOPRO-AGENT.bat')) {
+    return '';
+  }
   const agentSource = generatePcAgentMjsSource(pairToken, writePolicy);
   const base64Payload = toUtf8Base64(agentSource);
 
@@ -518,6 +522,9 @@ export function downloadStandaloneAgentMjs(
   pairToken: string,
   writePolicy: LocalAgentWritePolicy = 'ASK_EACH_WRITE'
 ): string {
+  if (!assertAppDownloadPermission('autopro-pc-agent.mjs')) {
+    return '';
+  }
   const source = generatePcAgentMjsSource(pairToken, writePolicy);
   return triggerTextDownload('autopro-pc-agent.mjs', source, 'application/javascript;charset=utf-8');
 }
@@ -790,6 +797,9 @@ export async function computeHmacSha256Hex(
 }
 
 export async function downloadAgentServerPy(): Promise<string> {
+  if (!assertAppDownloadPermission('agent_server.py')) {
+    return '';
+  }
   return triggerTextDownload('agent_server.py', agentServerPySource, 'text/x-python;charset=utf-8');
 }
 
@@ -798,6 +808,9 @@ export function downloadPairedInstallAgentBat(
   hmacSecret: string,
   cloudApiUrl = typeof window !== 'undefined' ? window.location.origin : ''
 ): string {
+  if (!assertAppDownloadPermission('install_agent.bat')) {
+    return '';
+  }
   const safeUrl = cloudApiUrl.replace(/["'&|<>^]/g, '');
   const pyB64 = uint8ToBase64(new TextEncoder().encode(agentServerPySource));
   const b64Lines: string[] = [];

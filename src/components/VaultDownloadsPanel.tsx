@@ -34,9 +34,15 @@ import {
 import { apiFetch, apiUrl } from '../utils/apiBridge';
 import { getAuthToken } from '../utils/authSession';
 import { VaultSecurityLookup } from './VaultSecurityLookup';
+import {
+  assertAppDownloadPermission,
+  getDownloadLockedMessage,
+  hasAppDownloadPermission,
+} from '../utils/downloadPermission';
 
 interface VaultDownloadsPanelProps {
   licenseSession: LicenseSession;
+  downloadsRequirePermission?: boolean;
   onOpenLicenseModal?: () => void;
 }
 
@@ -307,12 +313,14 @@ function formatFileSize(bytes: number): string {
 
 export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   licenseSession,
+  downloadsRequirePermission = true,
   onOpenLicenseModal,
 }) => {
   const isAdmin = Boolean(licenseSession.isAdmin);
   const isDemo = licenseSession.tier === 'demo';
   const isOpenSource = licenseSession.tier === 'open_source';
-  const requiresPaidPass = (isDemo || isOpenSource) && !isAdmin;
+  const canDownload = hasAppDownloadPermission(licenseSession, downloadsRequirePermission);
+  const requiresPaidPass = !canDownload;
 
   const [items, setItems] = useState<SubscriberVaultPackage[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -654,10 +662,8 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     setErrorMsg(null);
     setStatusMsg(null);
 
-    if (requiresPaidPass) {
-      setErrorMsg(
-        'Téléchargement bloqué : l’application est Open-Source gratuite, mais le téléchargement des APK et applications tierces nécessite un Pass à prix symbolique. Contactez Sofiane au 05 57 76 78 04.'
-      );
+    if (requiresPaidPass || !assertAppDownloadPermission(item.fileName)) {
+      setErrorMsg(getDownloadLockedMessage(item.fileName));
       onOpenLicenseModal?.();
       return;
     }
@@ -817,10 +823,8 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   const handleDownloadPack4OneClick = async () => {
     setErrorMsg(null);
     setStatusMsg(null);
-    if (requiresPaidPass) {
-      setErrorMsg(
-        `Téléchargement ${selectedPack.shortTitle} bloqué : activez un Pass à prix symbolique pour télécharger les ${selectedPack.totalApps} APK en 1 clic.`
-      );
+    if (requiresPaidPass || !assertAppDownloadPermission(selectedPack.shortTitle)) {
+      setErrorMsg(getDownloadLockedMessage(selectedPack.shortTitle));
       onOpenLicenseModal?.();
       return;
     }
@@ -927,10 +931,8 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   const handleDownloadPack4SingleApp = async (app: PackAppItemManifest) => {
     setErrorMsg(null);
     setStatusMsg(null);
-    if (requiresPaidPass) {
-      setErrorMsg(
-        `Téléchargement de "${app.label}" bloqué : activez un Pass à prix symbolique pour débloquer ce pack.`
-      );
+    if (requiresPaidPass || !assertAppDownloadPermission(app.label)) {
+      setErrorMsg(getDownloadLockedMessage(app.label));
       onOpenLicenseModal?.();
       return;
     }
@@ -943,9 +945,9 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
         body: JSON.stringify({ packId: selectedPack.id, repo: app.repo }),
       });
 
-      if (ticketRes.status === 403) {
+      if (ticketRes.status === 403 || ticketRes.status === 401) {
         const errData = await ticketRes.json().catch(() => ({}));
-        setErrorMsg(errData?.message || errData?.error || 'Pass Téléchargement requis.');
+        setErrorMsg(errData?.message || errData?.error || getDownloadLockedMessage(app.label));
         onOpenLicenseModal?.();
         return;
       }
@@ -962,6 +964,11 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       }
 
       if (ticketRes.status === 404) {
+        if (!canDownload || !app.officialReleasesUrl) {
+          setErrorMsg(getDownloadLockedMessage(app.label));
+          onOpenLicenseModal?.();
+          return;
+        }
         triggerNativeBrowserDownload(app.officialReleasesUrl, undefined, true);
         setStatusMsg(`Ouverture du téléchargement officiel vérifié pour ${app.label}.`);
         return;
@@ -1051,12 +1058,12 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-amber-300 font-extrabold text-sm">
               <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0" />
-              <span>Pass Téléchargement Apps Tiers (Prix Symbolique)</span>
+              <span>Téléchargements Protégés · Permission Admin Requise</span>
             </div>
             <p className="text-xs text-slate-200 leading-relaxed max-w-2xl">
-              Tous les modules de diagnostic et d&apos;atelier sont gratuits et ouverts. Pour télécharger directement
-              les applications tierces (<strong>APK Android &amp; packs</strong>) hébergées ici, activez un{' '}
-              <strong>Pass Téléchargement à prix symbolique</strong>.
+              La traduction cockpit &amp; le diagnostic restent <strong>100 % ouverts</strong>, mais{' '}
+              <strong>tout téléchargement (APK, packs, scripts, binaires)</strong> est bloqué sans{' '}
+              <strong>autorisation Admin ou Clé Pass active</strong>.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">

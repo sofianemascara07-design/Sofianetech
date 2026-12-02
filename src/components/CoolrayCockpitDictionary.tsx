@@ -14,10 +14,22 @@ import {
   Sparkles,
   RefreshCw,
   Image as ImageIcon,
+  Lock,
 } from 'lucide-react';
 import coolrayGlossaryRaw from '../data/coolrayGlossary.json';
 import masterChineseDictRaw from '../data/masterChineseDict.json';
 import { apiFetch } from '../utils/apiBridge';
+import { LicenseSession } from '../types/automotive';
+import {
+  assertAppDownloadPermission,
+  hasAppDownloadPermission,
+} from '../utils/downloadPermission';
+
+interface CoolrayCockpitDictionaryProps {
+  licenseSession?: LicenseSession;
+  downloadsRequirePermission?: boolean;
+  onOpenLicenseModal?: () => void;
+}
 
 type CockpitEntryType = 'voyant' | 'message' | 'menu' | 'clim' | 'dico';
 type CockpitLangKey = 'francais' | 'english' | 'arabe';
@@ -119,7 +131,15 @@ async function compressImageFileToJpeg(file: Blob, maxSide = 1280, quality = 0.8
   }
 }
 
-export const CoolrayCockpitDictionary: React.FC = () => {
+export const CoolrayCockpitDictionary: React.FC<CoolrayCockpitDictionaryProps> = ({
+  licenseSession,
+  downloadsRequirePermission = true,
+  onOpenLicenseModal,
+}) => {
+  const canDownload = hasAppDownloadPermission(licenseSession, downloadsRequirePermission);
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [busyDownloadFile, setBusyDownloadFile] = useState<string | null>(null);
+
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | CockpitEntryType>('all');
   const [primaryLang, setPrimaryLang] = useState<CockpitLangKey>('francais');
@@ -155,6 +175,47 @@ export const CoolrayCockpitDictionary: React.FC = () => {
       }
     };
   }, []);
+
+  const handleProtectedDownload = async (fileName: string) => {
+    setDownloadNotice(null);
+    if (!canDownload || !assertAppDownloadPermission(fileName)) {
+      setDownloadNotice(
+        `Téléchargement de « ${fileName} » bloqué : la traduction cockpit reste ouverte, mais aucun fichier ne peut être téléchargé sans la permission de l'administrateur.`
+      );
+      onOpenLicenseModal?.();
+      return;
+    }
+
+    setBusyDownloadFile(fileName);
+    try {
+      const res = await apiFetch(`/api/downloads/coolray/${encodeURIComponent(fileName)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setDownloadNotice(errData?.error || 'Téléchargement refusé par le serveur.');
+        if (res.status === 401 || res.status === 403) {
+          onOpenLicenseModal?.();
+        }
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch {
+      setDownloadNotice('Erreur réseau lors du téléchargement protégé.');
+    } finally {
+      setBusyDownloadFile(null);
+    }
+  };
 
   const analyzeDataUrl = async (dataUrl: string) => {
     setPhotoPreviewUrl(dataUrl);
@@ -357,34 +418,67 @@ export const CoolrayCockpitDictionary: React.FC = () => {
             <span>Ouvrir App PWA Mobile</span>
           </a>
 
-          <a
-            href="/cockpit-coolray/Glossaire_Coolray_cockpit.xlsx"
-            download="Glossaire_Coolray_cockpit.xlsx"
-            className="px-3 py-2 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 font-bold text-xs flex items-center gap-1.5 transition-colors"
+          <button
+            type="button"
+            disabled={busyDownloadFile === 'Glossaire_Coolray_cockpit.xlsx'}
+            onClick={() => void handleProtectedDownload('Glossaire_Coolray_cockpit.xlsx')}
+            className={`px-3 py-2 rounded-xl border font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
+              canDownload
+                ? 'bg-emerald-950/60 hover:bg-emerald-900/60 border-emerald-500/40 text-emerald-300'
+                : 'bg-slate-900 border-amber-500/40 text-amber-300 hover:bg-slate-800'
+            }`}
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+            {canDownload ? <FileSpreadsheet className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
             <span>Excel</span>
-          </a>
+          </button>
 
-          <a
-            href="/cockpit-coolray/Glossaire_Coolray_cockpit.csv"
-            download="Glossaire_Coolray_cockpit.csv"
-            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5 transition-colors"
+          <button
+            type="button"
+            disabled={busyDownloadFile === 'Glossaire_Coolray_cockpit.csv'}
+            onClick={() => void handleProtectedDownload('Glossaire_Coolray_cockpit.csv')}
+            className={`px-3 py-2 rounded-xl border font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
+              canDownload
+                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                : 'bg-slate-900 border-amber-500/40 text-amber-300 hover:bg-slate-800'
+            }`}
           >
-            <Download className="w-3.5 h-3.5 text-cyan-400" />
+            {canDownload ? <Download className="w-3.5 h-3.5 text-cyan-400" /> : <Lock className="w-3.5 h-3.5" />}
             <span>CSV</span>
-          </a>
+          </button>
 
-          <a
-            href="/cockpit-coolray/Cockpit-Coolray-PWA.zip"
-            download="Cockpit-Coolray-PWA.zip"
-            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5 transition-colors"
+          <button
+            type="button"
+            disabled={busyDownloadFile === 'Cockpit-Coolray-PWA.zip'}
+            onClick={() => void handleProtectedDownload('Cockpit-Coolray-PWA.zip')}
+            className={`px-3 py-2 rounded-xl border font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
+              canDownload
+                ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                : 'bg-slate-900 border-amber-500/40 text-amber-300 hover:bg-slate-800'
+            }`}
           >
-            <Download className="w-3.5 h-3.5 text-amber-400" />
+            {canDownload ? <Download className="w-3.5 h-3.5 text-amber-400" /> : <Lock className="w-3.5 h-3.5" />}
             <span>.ZIP</span>
-          </a>
+          </button>
         </div>
       </div>
+
+      {downloadNotice && (
+        <div className="p-3 rounded-xl bg-amber-950/45 border border-amber-500/45 text-xs text-amber-200 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>{downloadNotice}</span>
+          </div>
+          {onOpenLicenseModal && (
+            <button
+              type="button"
+              onClick={onOpenLicenseModal}
+              className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] shrink-0 cursor-pointer"
+            >
+              Clé Pass / Admin
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Fenêtre Caméra & Transfert de Photo Cockpit */}
       <div
