@@ -53,6 +53,7 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({
   const [defaultDemoMinutes, setDefaultDemoMinutes] = useState<number>(10);
   const [serverStatus, setServerStatus] = useState<'waking' | 'online' | 'offline'>('waking');
   const [showAdminPass, setShowAdminPass] = useState(false);
+  const [showLicenseKey, setShowLicenseKey] = useState(false);
 
   const runServerStatusCheck = React.useCallback(async (attempt = 1, cancelledRef?: { current: boolean }) => {
     try {
@@ -452,17 +453,27 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Clé d&apos;Activation / Licence Fournie :
+                    Clé d&apos;Activation / Licence ou Mot de passe Admin :
                   </label>
-                  <input
-                    type="password"
-                    placeholder="EX : AP-DZ26-MST-XXXX-XXXX-XXXX"
-                    value={licenseKey}
-                    onChange={(e) => setLicenseKey(e.target.value.toUpperCase())}
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-cyan-400 font-mono font-bold tracking-wider placeholder-slate-600 focus:outline-none focus:border-cyan-500 transition-colors uppercase"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showLicenseKey ? 'text' : 'password'}
+                      placeholder="Clé Abonné (AP-DZ26-...) ou Mot de passe Admin"
+                      value={licenseKey}
+                      onChange={(e) => setLicenseKey(e.target.value)}
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-cyan-400 font-mono font-bold tracking-wider placeholder-slate-600 focus:outline-none focus:border-cyan-500 transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLicenseKey((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-300 cursor-pointer"
+                      aria-label="Afficher ou masquer la clé"
+                    >
+                      {showLicenseKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
               </>
             ) : (

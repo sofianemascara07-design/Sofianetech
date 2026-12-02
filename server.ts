@@ -2872,7 +2872,17 @@ app.post('/api/license/verify', async (req, res) => {
       ? key.trim()
       : '';
 
-  if (mode === 'admin') {
+  let isDirectAdminMatch = false;
+  if (mode !== 'admin' && candidateAdminSecret) {
+    if (!saasDatabase.isAdminConfigured()) {
+      await saasDatabase.refreshSecurityFromCloudKv();
+    }
+    if (saasDatabase.isAdminConfigured() && saasDatabase.verifyAdminPasscode(candidateAdminSecret)) {
+      isDirectAdminMatch = true;
+    }
+  }
+
+  if (mode === 'admin' || isDirectAdminMatch) {
     if (!saasDatabase.isAdminConfigured()) {
       await saasDatabase.refreshSecurityFromCloudKv();
     }
@@ -2883,10 +2893,10 @@ app.post('/api/license/verify', async (req, res) => {
         message: 'Première installation requise : définissez d’abord votre mot de passe Administrateur.',
       });
     }
-    if (!saasDatabase.verifyAdminPasscode(candidateAdminSecret)) {
+    if (!isDirectAdminMatch && !saasDatabase.verifyAdminPasscode(candidateAdminSecret)) {
       await saasDatabase.refreshSecurityFromCloudKv();
     }
-    if (!saasDatabase.verifyAdminPasscode(candidateAdminSecret)) {
+    if (!isDirectAdminMatch && !saasDatabase.verifyAdminPasscode(candidateAdminSecret)) {
       return res.status(403).json({
         valid: false,
         message: 'Mot de passe Administrateur incorrect.',
