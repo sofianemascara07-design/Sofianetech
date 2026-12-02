@@ -74,6 +74,9 @@ export const Header: React.FC<HeaderProps> = ({
   const canAccess = (tab: NavTab) => {
     if (isAdmin) return true;
     if (tab === 'admin' || tab === 'packaging') return false;
+    if (licenseSession?.tier === 'open_source') {
+      return tab === 'translator';
+    }
     if (tab === 'vault') return true;
     const mods = licenseSession?.allowedModules;
     if (!mods || mods.length === 0) {
@@ -203,10 +206,10 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
                 <span className="hidden md:inline font-mono text-[11px] max-w-[185px] truncate">
                   {isAdmin
-                    ? 'Administration'
+                    ? 'Admin'
                     : licenseSession.tier === 'open_source'
-                    ? 'Pass / Admin'
-                    : licenseSession.clientName || 'Pass APK Actif'}
+                    ? 'Abonné / Admin'
+                    : licenseSession.clientName || 'Abonné Actif'}
                 </span>
               </button>
             )}

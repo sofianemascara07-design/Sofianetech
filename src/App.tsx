@@ -43,48 +43,31 @@ import {
   syncAppDownloadPermissionState,
 } from './utils/downloadPermission';
 
-const OPEN_SOURCE_ALLOWED_MODULES: NavTab[] = [
-  'diagnostic',
-  'history',
-  'cameras',
-  'workshop_cn',
-  'transmission',
-  'universal_master',
-  'copilot',
-  'flash',
-  'comfort',
-  'keyless',
-  'aa_cp_deployer',
-  'smartech',
-  'connection',
-  'apps',
-  'vault',
-  'translator',
-];
+const COCKPIT_ONLY_MODULES: NavTab[] = ['translator'];
 
-function createOpenSourceSession(): LicenseSession {
+function createCockpitOnlySession(): LicenseSession {
   const savedHwid =
     typeof window !== 'undefined'
-      ? localStorage.getItem('autopro_machine_hwid') || 'OPEN-SOURCE-LOCAL'
-      : 'OPEN-SOURCE-LOCAL';
+      ? localStorage.getItem('autopro_machine_hwid') || 'OPEN-COCKPIT-LOCAL'
+      : 'OPEN-COCKPIT-LOCAL';
   return {
-    maskedKey: 'OPEN-SOURCE',
-    clientName: 'Accès Open-Source Libre',
+    maskedKey: 'COCKPIT-LECTURE',
+    clientName: 'Traducteur Cockpit (Lecture)',
     hwid: savedHwid,
     tier: 'open_source',
-    tierLabel: 'Open-Source Libre · Outils Gratuits',
+    tierLabel: 'Traduction Cockpit Ouverte · Sans Téléchargement',
     activatedAt: new Date().toISOString(),
-    expiresAt: 'Illimité (Open-Source)',
+    expiresAt: 'Lecture seule (Sans téléchargement)',
     demoExpiresAt: null,
     isValid: true,
     isAdmin: false,
-    allowedModules: OPEN_SOURCE_ALLOWED_MODULES,
+    allowedModules: COCKPIT_ONLY_MODULES,
   };
 }
 
 export default function App() {
   const [blockReason, setBlockReason] = useState<string | null>(null);
-  const [licenseSession, setLicenseSession] = useState<LicenseSession>(() => createOpenSourceSession());
+  const [licenseSession, setLicenseSession] = useState<LicenseSession | null>(null);
   const [authGateModalTab, setAuthGateModalTab] = useState<'subscriber' | 'admin' | null>(null);
 
   const [isLicenseModalOpen, setIsLicenseModalOpen] = useState<boolean>(false);
@@ -129,7 +112,7 @@ export default function App() {
 
   useEffect(() => {
     void refreshPublicSecurityStatus();
-  }, [refreshPublicSecurityStatus, activeTab, licenseSession.tier]);
+  }, [refreshPublicSecurityStatus, activeTab, licenseSession?.tier]);
 
   useEffect(() => {
     syncAppDownloadPermissionState({
@@ -189,10 +172,10 @@ export default function App() {
     clearAuthToken();
     purgeLegacySensitiveStorage();
     setDemoRemainingText(null);
-    setLicenseSession(createOpenSourceSession());
+    setAuthGateModalTab(null);
+    setLicenseSession(null);
     if (reason) {
       setBlockReason(reason);
-      setAuthGateModalTab('subscriber');
     }
   }, []);
 
@@ -342,6 +325,13 @@ export default function App() {
     }
   }, [licenseSession?.subscriberId, licenseSession?.activatedAt]);
 
+  const handleOpenCockpitOnly = () => {
+    setBlockReason(null);
+    setAuthGateModalTab(null);
+    setLicenseSession(createCockpitOnlySession());
+    setActiveTab('translator');
+  };
+
   const handleDeactivateLicense = () => {
     lockSession();
   };
@@ -352,13 +342,30 @@ export default function App() {
     setAuthGateModalTab(null);
     if (session.isAdmin) {
       setActiveTab('admin');
+    } else if (session.allowedModules && session.allowedModules.length > 0) {
+      setActiveTab((session.allowedModules[0] as NavTab) || 'diagnostic');
+    } else {
+      setActiveTab('diagnostic');
     }
   };
+
+  if (!licenseSession) {
+    return (
+      <LicenseGate
+        onLicenseActivated={handleLicenseActivated}
+        blockReason={blockReason}
+        onOpenCockpitOnly={handleOpenCockpitOnly}
+      />
+    );
+  }
 
   const isAdmin = Boolean(licenseSession.isAdmin);
   const canRenderTab = (tab: NavTab) => {
     if (isAdmin) return true;
     if (tab === 'admin' || tab === 'packaging') return false;
+    if (licenseSession.tier === 'open_source') {
+      return tab === 'translator';
+    }
     if (tab === 'vault') return true;
     const allowed = licenseSession.allowedModules;
     if (!allowed) return true;
