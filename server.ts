@@ -849,6 +849,56 @@ app.get('/api/translate/termux-agent.sh', openAccessOrAuth, (req: AuthenticatedR
   return res.sendFile(scriptPath);
 });
 
+const termuxXmlHandoffStore = new Map<
+  string,
+  { xmlContent: string; fileName: string; packageName: string; expiresAt: number }
+>();
+
+app.post('/api/translate/termux-handoff', openAccessOrAuth, (req: AuthenticatedRequest, res) => {
+  if (isTranslatorVaultBlocked(req)) {
+    return res.status(403).json({
+      error: 'Module Traduction fermé dans le Coffre Payant. Activez un Pass VIP / Abonné.',
+      vaultLocked: true,
+    });
+  }
+  const { xmlContent, fileName, packageName } = req.body || {};
+  if (typeof xmlContent !== 'string' || !xmlContent.trim() || xmlContent.length > 2 * 1024 * 1024) {
+    return res.status(400).json({ error: 'Contenu strings.xml vide ou trop volumineux (max 2 Mo).' });
+  }
+  const now = Date.now();
+  for (const [k, v] of termuxXmlHandoffStore.entries()) {
+    if (v.expiresAt <= now) termuxXmlHandoffStore.delete(k);
+  }
+  if (termuxXmlHandoffStore.size >= 100) {
+    const oldestKey = termuxXmlHandoffStore.keys().next().value;
+    if (oldestKey) termuxXmlHandoffStore.delete(oldestKey);
+  }
+  const code = crypto.randomBytes(3).toString('hex').toUpperCase();
+  const safeName = typeof fileName === 'string' && fileName.trim() ? path.basename(fileName.trim()) : 'strings.xml';
+  termuxXmlHandoffStore.set(code, {
+    xmlContent,
+    fileName: safeName,
+    packageName: typeof packageName === 'string' ? packageName.slice(0, 120) : 'headunit',
+    expiresAt: now + 30 * 60 * 1000,
+  });
+  return res.json({
+    success: true,
+    code,
+    expiresInMinutes: 30,
+  });
+});
+
+app.get('/api/translate/termux-handoff/:code', (req, res) => {
+  const code = String(req.params.code || '').trim().toUpperCase();
+  const entry = termuxXmlHandoffStore.get(code);
+  if (!entry || entry.expiresAt <= Date.now()) {
+    termuxXmlHandoffStore.delete(code);
+    return res.status(404).type('text/plain; charset=utf-8').send('Code expire ou introuvable.');
+  }
+  res.setHeader('Content-Disposition', `attachment; filename="${entry.fileName}"`);
+  return res.type('application/xml; charset=utf-8').send(entry.xmlContent);
+});
+
 // API: AI App & Automotive UI Translator (with 1:1 key & placeholder integrity verification)
 app.post('/api/translate/ai', openAccessOrAuth, async (req: AuthenticatedRequest, res) => {
   try {

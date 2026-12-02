@@ -34,7 +34,7 @@ echo "[1/4] Nettoyage de l'ancien build (dist)..."
 rm -rf dist
 
 echo "[2/4] Installation des dependances..."
-npm install --include=dev
+npm install --include=dev || npm install --include=dev --legacy-peer-deps
 
 echo "[3/4] Compilation Vite + React (Admin, Verrouillage Démos, Caméras & ADAS)..."
 npm run build

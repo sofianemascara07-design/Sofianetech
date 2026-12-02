@@ -9,6 +9,7 @@ import {
   Sparkles,
   FileCode,
   ShieldCheck,
+  Send,
 } from 'lucide-react';
 import coolrayGlossaryRaw from '../data/coolrayGlossary.json';
 import masterChineseDictRaw from '../data/masterChineseDict.json';
@@ -36,6 +37,8 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
   const [parsedRows, setParsedRows] = useState<ParsedXmlString[]>([]);
   const [xmlStatus, setXmlStatus] = useState<string | null>(null);
   const [isAiRunning, setIsAiRunning] = useState(false);
+  const [isSendingToTermux, setIsSendingToTermux] = useState(false);
+  const [termuxHandoffCmd, setTermuxHandoffCmd] = useState<string | null>(null);
 
   const dictionaryMaps = useMemo(() => {
     const coolrayMap = new Map<string, string>();
@@ -132,11 +135,11 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
 
   const handleCompleteRemainingWithAi = async () => {
     const pending = parsedRows
-      .filter((r) => r.matchedBy === 'unchanged' && /[\u4e00-\u9fff]/.test(r.original))
+      .filter((r) => r.matchedBy === 'unchanged' && r.original.trim().length > 0)
       .slice(0, 40);
 
     if (pending.length === 0) {
-      setXmlStatus('Toutes les chaînes chinoises de ce lot sont déjà traduites !');
+      setXmlStatus('Toutes les chaînes de ce fichier sont déjà traduites !');
       return;
     }
 
@@ -168,7 +171,7 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
           return row;
         })
       );
-      setXmlStatus(`IA complétée : +${aiUpdated} chaînes supplémentaires traduites (${data?.notes || 'Vérifié'}).`);
+      setXmlStatus(`IA complétée : +${aiUpdated} chaînes traduites vers ${targetLang} (${data?.notes || 'Vérifié'}).`);
     } catch (err: any) {
       setXmlStatus(err?.message || 'Traduction IA complémentaire indisponible.');
     } finally {
@@ -176,8 +179,7 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
     }
   };
 
-  const handleDownloadTranslatedXml = () => {
-    if (parsedRows.length === 0) return;
+  const buildTranslatedXmlString = () => {
     const escXml = (s: string) =>
       s
         .replace(/&/g, '&amp;')
@@ -189,8 +191,12 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
     const body = parsedRows
       .map((r) => `    <string name="${r.name.replace(/"/g, '')}">${escXml(r.translated)}</string>`)
       .join('\n');
-    const out = `<?xml version="1.0" encoding="utf-8"?>\n<!-- AutoPro DZ Termux + ADB Wi-Fi (${packageName}) -->\n<resources>\n${body}\n</resources>\n`;
+    return `<?xml version="1.0" encoding="utf-8"?>\n<!-- AutoPro DZ Termux + ADB Wi-Fi (${packageName}) -->\n<resources>\n${body}\n</resources>\n`;
+  };
 
+  const handleDownloadTranslatedXml = () => {
+    if (parsedRows.length === 0) return;
+    const out = buildTranslatedXmlString();
     const blob = new Blob([out], { type: 'application/xml' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -198,6 +204,66 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
     a.download = `strings_translated_${targetLang.slice(0, 2).toLowerCase()}.xml`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleSendToTermux = async () => {
+    if (parsedRows.length === 0) return;
+    setIsSendingToTermux(true);
+    setTermuxHandoffCmd(null);
+
+    const xmlContent = buildTranslatedXmlString();
+    const fileName = `strings_translated_${targetLang.slice(0, 2).toLowerCase()}.xml`;
+
+    // 1. Tentative envoi direct instantané vers Termux local (bash agent.sh --listen sur port 8765)
+    let localDelivered = false;
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 1600);
+      const localRes = await fetch('http://127.0.0.1:8765/receive-strings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ xmlContent, fileName, packageName }),
+        signal: ctrl.signal,
+      });
+      clearTimeout(t);
+      if (localRes.ok) {
+        localDelivered = true;
+      }
+    } catch {
+      // Le récepteur local --listen n'est pas encore démarré : on passe par le relais cloud 1-clic
+    }
+
+    // 2. Relais cloud AutoPro (valable 30 min) pour récupération directe en 1 ligne depuis Termux
+    try {
+      const res = await apiFetch('/api/translate/termux-handoff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ xmlContent, fileName, packageName }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.code) {
+        const cmd = `curl -fsSL "https://autopro-suitebacken.onrender.com/api/translate/termux-handoff/${data.code}" -o ~/autopro_translate_work/${fileName}`;
+        setTermuxHandoffCmd(cmd);
+        void navigator.clipboard.writeText(cmd).catch(() => {});
+        setXmlStatus(
+          localDelivered
+            ? `Envoyé directement dans Termux (~/autopro_translate_work/received/${fileName}) ! Code relais ${data.code} également prêt.`
+            : `Prêt pour Termux ! Commande copiée (Code ${data.code}) : collez dans Termux pour recevoir ${fileName} automatiquement.`
+        );
+      } else if (localDelivered) {
+        setXmlStatus(`Envoyé directement dans Termux (~/autopro_translate_work/received/${fileName}) !`);
+      } else {
+        setXmlStatus(data?.error || 'Impossible de préparer le transfert Termux.');
+      }
+    } catch {
+      if (localDelivered) {
+        setXmlStatus(`Envoyé directement dans Termux (~/autopro_translate_work/received/${fileName}) !`);
+      } else {
+        setXmlStatus('Démarrez "bash agent.sh --listen" dans Termux ou utilisez Télécharger puis cp ~/storage/downloads/strings_translated_*.xml ~/autopro_translate_work/.');
+      }
+    } finally {
+      setIsSendingToTermux(false);
+    }
   };
 
   const handleXmlFileUpload = async (file: File | undefined) => {
@@ -330,7 +396,7 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
             Traduire strings.xml (Dictionnaires Offline)
           </button>
 
-          {parsedRows.some((r) => r.matchedBy === 'unchanged' && /[\u4e00-\u9fff]/.test(r.original)) && (
+          {parsedRows.some((r) => r.matchedBy === 'unchanged' && r.original.trim().length > 0) && (
             <button
               type="button"
               disabled={isAiRunning}
@@ -338,23 +404,53 @@ export const TermuxAdbTranslatorAgent: React.FC<TermuxAdbTranslatorAgentProps> =
               className="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/50 text-cyan-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Sparkles className={`w-3.5 h-3.5 ${isAiRunning ? 'animate-spin' : ''}`} />
-              <span>{isAiRunning ? 'Traduction IA...' : 'Compléter restants avec IA'}</span>
+              <span>
+                {isAiRunning
+                  ? 'Traduction IA...'
+                  : `Traduire avec IA (${parsedRows.filter((r) => r.matchedBy === 'unchanged').length} restants)`}
+              </span>
             </button>
           )}
 
           {parsedRows.length > 0 && (
-            <button
-              type="button"
-              onClick={handleDownloadTranslatedXml}
-              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Télécharger strings.xml traduit</span>
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={isSendingToTermux}
+                onClick={() => void handleSendToTermux()}
+                className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isSendingToTermux ? 'Envoi Termux...' : 'Envoyer vers Termux (1 clic)'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadTranslatedXml}
+                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Télécharger strings.xml traduit</span>
+              </button>
+            </>
           )}
         </div>
 
         {xmlStatus && <div className="text-xs text-cyan-300 font-semibold">{xmlStatus}</div>}
+
+        {termuxHandoffCmd && (
+          <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-900 border border-cyan-500/40 text-xs font-mono">
+            <code className="text-emerald-300 truncate">{termuxHandoffCmd}</code>
+            <button
+              type="button"
+              onClick={() => copyText('handoff', termuxHandoffCmd)}
+              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1 shrink-0 cursor-pointer font-sans font-bold"
+            >
+              {copiedId === 'handoff' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedId === 'handoff' ? 'Copié' : 'Copier'}</span>
+            </button>
+          </div>
+        )}
 
         {parsedRows.length > 0 && (
           <div className="max-h-48 overflow-y-auto divide-y divide-slate-800/80 border border-slate-800 rounded-xl bg-slate-900/70">

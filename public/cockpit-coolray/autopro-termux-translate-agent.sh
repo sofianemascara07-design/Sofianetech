@@ -11,8 +11,71 @@ API_BASE="${AUTOPRO_API_URL:-https://autopro-suitebacken.onrender.com}"
 WORK_DIR="${HOME}/autopro_translate_work"
 DICT_DIR="${WORK_DIR}/dicts"
 TARGET_IP="${1:-}"
+RECV_DIR="${WORK_DIR}/received"
 
-mkdir -p "${WORK_DIR}" "${DICT_DIR}"
+mkdir -p "${WORK_DIR}" "${DICT_DIR}" "${RECV_DIR}"
+
+if [ "${1:-}" = "--listen" ]; then
+  echo "=================================================================="
+  echo "  AUTOPRO DZ - RECEPTEUR TERMUX EN ECOUTE (127.0.0.1:8765)"
+  echo "  Cliquez sur 'Envoyer vers Termux' dans Chrome sur ce telephone."
+  echo "  Dossier de reception : ${RECV_DIR}"
+  echo "=================================================================="
+  python3 - "${RECV_DIR}" << 'RECVEOF'
+import sys, os, json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+recv_dir = sys.argv[1]
+
+class Handler(BaseHTTPRequestHandler):
+    def _cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length).decode("utf-8", errors="replace")
+        file_name = "strings.xml"
+        xml_content = raw
+        try:
+            data = json.loads(raw)
+            xml_content = data.get("xmlContent") or ""
+            file_name = os.path.basename(data.get("fileName") or "strings.xml")
+        except Exception:
+            pass
+        out_path = os.path.join(recv_dir, file_name)
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(xml_content)
+        print(f"[RECU] {file_name} -> {out_path} ({len(xml_content)} octets)", flush=True)
+        self.send_response(200)
+        self._cors()
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps({"ok": True, "savedPath": out_path}).encode("utf-8"))
+
+    def log_message(self, format, *args):
+        return
+
+HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+RECVEOF
+  exit 0
+fi
+
+if [ "${1:-}" = "--pull" ] && [ -n "${2:-}" ]; then
+  CODE="$(echo "${2}" | tr '[:lower:]' '[:upper:]')"
+  OUT_XML="${RECV_DIR}/strings_${CODE}.xml"
+  curl -fsSL "${API_BASE}/api/translate/termux-handoff/${CODE}" -o "${OUT_XML}"
+  cp "${OUT_XML}" "${RECV_DIR}/strings.xml"
+  echo "[OK] strings.xml recupere dans ${RECV_DIR}/strings.xml"
+  exit 0
+fi
 
 echo "=================================================================="
 echo "  AUTOPRO DZ - AGENT TERMUX TRADUCTION & ADB WI-FI"
