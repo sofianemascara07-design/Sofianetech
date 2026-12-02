@@ -366,47 +366,47 @@ export const LicenseGate: React.FC<LicenseGateProps> = ({
           </div>
         )}
 
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 sm:p-7 shadow-2xl backdrop-blur-xl space-y-5">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800 flex-wrap">
-            <div className="flex items-center gap-2">
-              {authTab === 'admin' ? (
-                <KeyRound className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Key className="w-4 h-4 text-cyan-400" />
-              )}
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
-                {authTab === 'admin'
-                  ? adminSetupRequired
-                    ? 'Configuration Initiale Administrateur'
-                    : 'Accès Administrateur'
-                  : 'Activation de la Licence Client'}
-              </span>
-            </div>
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-7 shadow-2xl backdrop-blur-xl space-y-5">
+          <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800 text-xs">
+            <button
+              type="button"
+              onClick={() => handleSwitchTab('subscriber')}
+              className={`py-2 px-3 rounded-lg font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5 ${
+                authTab === 'subscriber'
+                  ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Key className="w-3.5 h-3.5 shrink-0" />
+              <span>Abonné</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchTab('admin')}
+              className={`py-2 px-3 rounded-lg font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5 ${
+                authTab === 'admin'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <KeyRound className="w-3.5 h-3.5 shrink-0" />
+              <span>Admin</span>
+            </button>
+          </div>
 
-            <div className="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800 text-[11px]">
-              <button
-                type="button"
-                onClick={() => handleSwitchTab('subscriber')}
-                className={`px-3 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
-                  authTab === 'subscriber'
-                    ? 'bg-cyan-500 text-slate-950'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Abonné
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchTab('admin')}
-                className={`px-3 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
-                  authTab === 'admin'
-                    ? 'bg-amber-500 text-slate-950'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Admin
-              </button>
-            </div>
+          <div className="flex items-center gap-2 pb-2 border-b border-slate-800">
+            {authTab === 'admin' ? (
+              <KeyRound className="w-4 h-4 text-amber-400 shrink-0" />
+            ) : (
+              <Key className="w-4 h-4 text-cyan-400 shrink-0" />
+            )}
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
+              {authTab === 'admin'
+                ? adminSetupRequired
+                  ? 'Configuration Initiale Administrateur'
+                  : 'Accès Administrateur'
+                : 'Activation de la Licence Client'}
+            </span>
           </div>
 
           {authTab === 'subscriber' && (
