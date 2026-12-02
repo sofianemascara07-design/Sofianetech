@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { TranslationItem, ConnectionMode, LicenseSession } from '../types/automotive';
 import { SAMPLE_STRINGS_TO_TRANSLATE } from '../data/mockVehicles';
-import { Languages, Sparkles, CheckCircle2, Send, Tablet, FileCode, AlertTriangle, Car, FileText, Share2, Gauge, Lock, KeyRound } from 'lucide-react';
+import { Languages, Sparkles, CheckCircle2, Send, Tablet, FileCode, AlertTriangle, Car, FileText, Share2, Gauge, Lock, KeyRound, Camera, Terminal } from 'lucide-react';
 import { apiFetch } from '../utils/apiBridge';
 import { AiVerificationBadge, AiVerificationInfo } from './AiVerificationBadge';
 import {
@@ -145,6 +145,7 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
   const isLockedInPaidVault = Boolean(translatorVaultLocked) && !isAdmin && !isPaidSubscriber;
   const canDownload = hasAppDownloadPermission(licenseSession, downloadsRequirePermission);
 
+  const [translatorSubTab, setTranslatorSubTab] = useState<'ai_classic' | 'coolray_photo' | 'termux_adb'>('ai_classic');
   const [selectedPresetId, setSelectedPresetId] = useState<string>(HEADUNIT_TRANSLATION_PRESETS[0].id);
   const [stringsList, setStringsList] = useState<TranslationItem[]>(HEADUNIT_TRANSLATION_PRESETS[0].items);
   const [targetLang, setTargetLang] = useState<string>('Français (France)');
@@ -345,249 +346,298 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col gap-4">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
-              <Languages className="w-5 h-5 text-cyan-400" />
-              <span>Traducteur IA pour Tablettes Chinoises &amp; Écrans Automobiles</span>
-            </h1>
-            <p className="text-xs text-slate-400 mt-1">
-              Traduisez les tablettes chinoises (Geely Coolray IHU624G/715P/535G, Cityray Flyme Auto 2.5.0, VW Golf 8 2026 CN, Audi A3/A3L CN, Kia Sportage &amp; Seltos 2026 CN, Jetour, Changan) en Français ou Arabe RTL.
-            </p>
+    <div className="space-y-5 min-w-0 w-full">
+      {/* Compact Sub-View Switcher (Classic AI Translator front & center by default) */}
+      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-slate-900/70 border border-slate-800">
+        <button
+          type="button"
+          onClick={() => setTranslatorSubTab('ai_classic')}
+          className={`flex-1 sm:flex-none px-3.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            translatorSubTab === 'ai_classic'
+              ? 'bg-cyan-500 text-slate-950 shadow-sm'
+              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+          }`}
+        >
+          <Languages className="w-3.5 h-3.5 shrink-0" />
+          <span>Traducteur IA &amp; Aperçu</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTranslatorSubTab('coolray_photo')}
+          className={`flex-1 sm:flex-none px-3.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            translatorSubTab === 'coolray_photo'
+              ? 'bg-cyan-500 text-slate-950 shadow-sm'
+              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+          }`}
+        >
+          <Camera className="w-3.5 h-3.5 shrink-0" />
+          <span>Cockpit Coolray &amp; Photo</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTranslatorSubTab('termux_adb')}
+          className={`flex-1 sm:flex-none px-3.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            translatorSubTab === 'termux_adb'
+              ? 'bg-cyan-500 text-slate-950 shadow-sm'
+              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+          }`}
+        >
+          <Terminal className="w-3.5 h-3.5 shrink-0" />
+          <span>Agent Termux ADB</span>
+        </button>
+      </div>
+
+      {translatorSubTab === 'coolray_photo' && (
+        <CoolrayCockpitDictionary
+          licenseSession={licenseSession}
+          downloadsRequirePermission={downloadsRequirePermission}
+          onOpenLicenseModal={onOpenLicenseModal}
+        />
+      )}
+
+      {translatorSubTab === 'termux_adb' && (
+        <TermuxAdbTranslatorAgent
+          targetLang={targetLang}
+          licenseSession={licenseSession}
+          downloadsRequirePermission={downloadsRequirePermission}
+          onOpenLicenseModal={onOpenLicenseModal}
+        />
+      )}
+
+      {translatorSubTab === 'ai_classic' && (
+        <>
+          {/* Clean Classic Top Banner */}
+          <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col gap-3.5 min-w-0">
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 min-w-0">
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                  <Languages className="w-5 h-5 text-cyan-400 shrink-0" />
+                  <span>Traducteur IA pour Applications &amp; Écrans Automobiles</span>
+                </h1>
+                <p className="text-xs text-slate-400 mt-1">
+                  Traduisez instantanément les interfaces, compteurs, alertes et menus des tablettes de voiture (Coolray, Flyme Auto, Golf 8 CN, Kia CN, Jetour, Changan) en Français ou Arabe RTL.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                <button
+                  type="button"
+                  onClick={handleExportStringsXml}
+                  className={`flex-1 sm:flex-none px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer border ${
+                    canDownload
+                      ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                      : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border-amber-500/40'
+                  }`}
+                >
+                  {canDownload ? <FileCode className="w-4 h-4 text-cyan-400 shrink-0" /> : <Lock className="w-4 h-4 text-amber-400 shrink-0" />}
+                  <span className="notranslate" translate="no">Exporter strings.xml</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handlePushToCarScreen}
+                  className="flex-1 sm:flex-none px-4 py-2 bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Send className="w-4 h-4 shrink-0" />
+                  <span>Injecter dans la Tablette</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Secondary quick actions */}
+            <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadPackPlanPdf}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    canDownload
+                      ? 'bg-emerald-950/70 hover:bg-emerald-900/60 border-emerald-500/50 text-emerald-300'
+                      : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-300'
+                  }`}
+                >
+                  {canDownload ? <FileText className="w-3.5 h-3.5 shrink-0" /> : <Lock className="w-3.5 h-3.5 shrink-0" />}
+                  <span>Planning Pack PDF</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleSharePackPlanWhatsApp()}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    canDownload
+                      ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/60 text-emerald-200'
+                      : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-300'
+                  }`}
+                >
+                  {canDownload ? <Share2 className="w-3.5 h-3.5 shrink-0" /> : <Lock className="w-3.5 h-3.5 shrink-0" />}
+                  <span>Envoyer WhatsApp</span>
+                </button>
+              </div>
+
+              {onOpenCockpit && (
+                <button
+                  type="button"
+                  onClick={onOpenCockpit}
+                  className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/50 text-xs font-bold text-rose-300 flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Gauge className="w-3.5 h-3.5 shrink-0" />
+                  <span>Ouvrir Pack Cockpit Coolray</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleExportStringsXml}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer border ${
-                canDownload
-                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-                  : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border-amber-500/40'
-              }`}
-            >
-              {canDownload ? <FileCode className="w-4 h-4 text-cyan-400" /> : <Lock className="w-4 h-4 text-amber-400" />}
-              <span>Exporter strings.xml</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handlePushToCarScreen}
-              className="px-4 py-2 bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
-            >
-              <Send className="w-4 h-4" />
-              <span>Injecter dans la Tablette</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Planning PDF + Envoi WhatsApp + Accès Cockpit Coolray */}
-        <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleDownloadPackPlanPdf}
-              className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                canDownload
-                  ? 'bg-emerald-950/70 hover:bg-emerald-900/60 border-emerald-500/50 text-emerald-300'
-                  : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-300'
-              }`}
-            >
-              {canDownload ? <FileText className="w-3.5 h-3.5 shrink-0" /> : <Lock className="w-3.5 h-3.5 shrink-0" />}
-              <span>Planning Pack PDF</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void handleSharePackPlanWhatsApp()}
-              className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                canDownload
-                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/60 text-emerald-200'
-                  : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-300'
-              }`}
-            >
-              {canDownload ? <Share2 className="w-3.5 h-3.5 shrink-0" /> : <Lock className="w-3.5 h-3.5 shrink-0" />}
-              <span>Envoyer WhatsApp</span>
-            </button>
-          </div>
-
-          {onOpenCockpit && (
-            <button
-              type="button"
-              onClick={onOpenCockpit}
-              className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/50 text-xs font-bold text-rose-300 flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <Gauge className="w-3.5 h-3.5 shrink-0" />
-              <span>Ouvrir Pack Cockpit Coolray</span>
-            </button>
+          {pushWarning && (
+            <div className="p-3 bg-amber-950/40 border border-amber-700/60 rounded-lg text-amber-200 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>{pushWarning}</span>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenConnectModal}
+                className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-[11px] cursor-pointer"
+              >
+                Connecter la tablette
+              </button>
+            </div>
           )}
-        </div>
-      </div>
 
-      {pushWarning && (
-        <div className="p-3 bg-amber-950/40 border border-amber-700/60 rounded-lg text-amber-200 text-xs flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>{pushWarning}</span>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenConnectModal}
-            className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-[11px] cursor-pointer"
-          >
-            Connecter la tablette
-          </button>
-        </div>
-      )}
+          {pushStatus && (
+            <div className="p-3 bg-emerald-950/40 border border-emerald-700/60 rounded-lg text-emerald-300 text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{pushStatus}</span>
+            </div>
+          )}
 
-      {pushStatus && (
-        <div className="p-3 bg-emerald-950/40 border border-emerald-700/60 rounded-lg text-emerald-300 text-xs flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{pushStatus}</span>
-        </div>
-      )}
+          {whatsappShareUrl && (
+            <div className="p-3 bg-emerald-950/30 border border-emerald-500/50 rounded-lg text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                PDF <strong>Planning Pack Cockpit + Traduction</strong> prêt à être envoyé :
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={whatsappShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition-colors"
+                >
+                  Ouvrir WhatsApp avec le Planning
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setWhatsappShareUrl(null)}
+                  className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px] cursor-pointer"
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
+          )}
 
-      {whatsappShareUrl && (
-        <div className="p-3 bg-emerald-950/30 border border-emerald-500/50 rounded-lg text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2">
-          <span>
-            PDF <strong>Planning Pack Cockpit + Traduction</strong> prêt à être envoyé :
-          </span>
-          <div className="flex items-center gap-2 shrink-0">
-            <a
-              href={whatsappShareUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition-colors"
-            >
-              Ouvrir WhatsApp avec le Planning
-            </a>
-            <button
-              type="button"
-              onClick={() => setWhatsappShareUrl(null)}
-              className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px] cursor-pointer"
-            >
-              Fermer
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Traducteur Cockpit Coolray Chinois/FR/EN/AR (PWA Vérifiée & Intégrée) */}
-      <CoolrayCockpitDictionary
-        licenseSession={licenseSession}
-        downloadsRequirePermission={downloadsRequirePermission}
-        onOpenLicenseModal={onOpenLicenseModal}
-      />
-
-      {/* Agent Termux + ADB Web Wi-Fi (Extraction -> Traduction -> Réinjection) */}
-      <TermuxAdbTranslatorAgent
-        targetLang={targetLang}
-        licenseSession={licenseSession}
-        downloadsRequirePermission={downloadsRequirePermission}
-        onOpenLicenseModal={onOpenLicenseModal}
-      />
-
-      {/* Vehicle Head-Unit Preset + Target Language & App Config Strip */}
-      <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 space-y-4">
-        <div>
-          <label className="block text-slate-300 text-xs mb-1.5 font-semibold flex items-center gap-1.5">
-            <Car className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Pack Interface Tablette Véhicule (Dictionnaire Constructeur CN/EN) :</span>
-          </label>
-          <select
-            value={selectedPresetId}
-            onChange={(e) => handleSelectPreset(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-cyan-300 focus:outline-none focus:border-cyan-500 font-semibold"
-          >
-            {HEADUNIT_TRANSLATION_PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
-          <div>
-            <label className="block text-slate-400 text-xs mb-1 font-medium">Langue Cible Souhaitée :</label>
-            <select
-              value={targetLang}
-              onChange={(e) => setTargetLang(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 font-semibold"
-            >
-              {availableLanguages.map((l) => (
-                <option key={l.code} value={l.label}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-slate-400 text-xs mb-1 font-medium">Nom de l'Application / OS Embarqué :</label>
-            <input
-              type="text"
-              value={appName}
-              onChange={(e) => setAppName(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
-            />
-          </div>
-
-          <div className="sm:self-end">
-            <button
-              onClick={handleTranslateAll}
-              disabled={isTranslating}
-              className="w-full py-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
-            >
-              <Sparkles className={`w-4 h-4 ${isTranslating ? 'animate-spin' : ''}`} />
-              <span>{isTranslating ? 'Traduction IA en cours...' : `Traduire en ${targetLang}`}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {aiNotes && (
-        <div className="p-3 bg-cyan-950/30 border border-cyan-800/40 rounded-lg text-xs text-cyan-200 space-y-2">
-          <div className="flex items-start gap-2">
-            <Sparkles className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+          {/* Vehicle Head-Unit Preset + Target Language & App Config Strip */}
+          <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 space-y-4 min-w-0">
             <div>
-              <span className="font-semibold block text-cyan-300">Note de l'Expert Localisation IA :</span>
-              {aiNotes}
+              <label className="block text-slate-300 text-xs mb-1.5 font-semibold flex items-center gap-1.5">
+                <Car className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span>Pack Interface Tablette Véhicule :</span>
+              </label>
+              <select
+                value={selectedPresetId}
+                onChange={(e) => handleSelectPreset(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-cyan-300 focus:outline-none focus:border-cyan-500 font-semibold"
+              >
+                {HEADUNIT_TRANSLATION_PRESETS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+              <div>
+                <label className="block text-slate-400 text-xs mb-1 font-medium">Langue Cible Souhaitée :</label>
+                <select
+                  value={targetLang}
+                  onChange={(e) => setTargetLang(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 font-semibold"
+                >
+                  {availableLanguages.map((l) => (
+                    <option key={l.code} value={l.label}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-400 text-xs mb-1 font-medium">Nom de l'Application Embarquée :</label>
+                <input
+                  type="text"
+                  value={appName}
+                  onChange={(e) => setAppName(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              <div className="sm:self-end">
+                <button
+                  onClick={handleTranslateAll}
+                  disabled={isTranslating}
+                  className="w-full py-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                >
+                  <Sparkles className={`w-4 h-4 ${isTranslating ? 'animate-spin' : ''}`} />
+                  <span>{isTranslating ? 'Traduction IA en cours...' : `Traduire en ${targetLang}`}</span>
+                </button>
+              </div>
             </div>
           </div>
-          <AiVerificationBadge verification={aiVerification} />
-        </div>
-      )}
 
-      {/* Main Grid: Left Dictionary Editor / Right Simulated Tablet Screen */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Translation Dictionary (7 Cols) */}
-        <div className="lg:col-span-7 space-y-3">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/50 overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Dictionnaire des Textes &amp; Clés de l'Application ({stringsList.length} entrées)
-              </h3>
-              <span className="text-[11px] text-slate-500">Édition en direct activée</span>
+          {aiNotes && (
+            <div className="p-3 bg-cyan-950/30 border border-cyan-800/40 rounded-lg text-xs text-cyan-200 space-y-2">
+              <div className="flex items-start gap-2">
+                <Sparkles className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold block text-cyan-300">Note de l'Expert Localisation IA :</span>
+                  {aiNotes}
+                </div>
+              </div>
+              <AiVerificationBadge verification={aiVerification} />
             </div>
+          )}
 
-            <div className="divide-y divide-slate-800/80 max-h-[500px] overflow-y-auto">
-              {stringsList.map((item, idx) => (
-                <div key={item.key} className="p-4 space-y-2 hover:bg-slate-800/20 transition-colors">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-mono text-cyan-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                      {item.key}
-                    </span>
-                    <span className="text-slate-500">{item.context}</span>
-                  </div>
+          {/* Main Grid: Left Dictionary Editor / Right Simulated Tablet Screen */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 min-w-0">
+            {/* Left Column: Translation Dictionary (7 Cols) */}
+            <div className="lg:col-span-7 space-y-3 min-w-0">
+              <div className="rounded-xl border border-slate-800 bg-slate-900/50 overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Dictionnaire des Textes &amp; Clés de l'Application ({stringsList.length} entrées)
+                  </h3>
+                  <span className="text-[11px] text-slate-500">Édition en direct activée</span>
+                </div>
 
-                  <div className="text-xs text-slate-400">
-                    <span className="text-[10px] uppercase font-semibold text-slate-500 block">Origine :</span>
-                    <span>{item.original}</span>
-                  </div>
+                <div className="divide-y divide-slate-800/80 max-h-[500px] overflow-y-auto">
+                  {stringsList.map((item, idx) => (
+                    <div key={item.key} className="p-4 space-y-2 hover:bg-slate-800/20 transition-colors">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                        <span
+                          translate="no"
+                          className="notranslate font-mono text-cyan-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 break-all"
+                        >
+                          {item.key}
+                        </span>
+                        <span className="text-slate-500">{item.context}</span>
+                      </div>
+
+                      <div className="text-xs text-slate-400">
+                        <span className="text-[10px] uppercase font-semibold text-slate-500 block">Origine :</span>
+                        <span>{item.original}</span>
+                      </div>
 
                   <div>
                     <span className="text-[10px] uppercase font-semibold text-cyan-400 block mb-1">
@@ -613,13 +663,13 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
         </div>
 
         {/* Right Column: Live In-Car Screen Preview with Translated UI (5 Cols) */}
-        <div className="lg:col-span-5 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="lg:col-span-5 space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-              <Tablet className="w-4 h-4 text-cyan-400" />
+              <Tablet className="w-4 h-4 text-cyan-400 shrink-0" />
               <span>Rendu Visuel sur l'Écran Tactile de Bord</span>
             </h3>
-            <span className="text-[10px] font-mono text-cyan-400 bg-slate-900 px-2 py-0.5 rounded">
+            <span className="text-[10px] font-mono text-cyan-400 bg-slate-900 px-2 py-0.5 rounded shrink-0">
               {isRtl ? 'Mode RTL Actif' : 'Mode LTR'}
             </span>
           </div>
@@ -631,25 +681,25 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
               className="aspect-[16/11] bg-slate-900 rounded-xl overflow-hidden border border-slate-800 p-4 flex flex-col justify-between space-y-3"
             >
               {/* Screen Top Header */}
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+              <div className="flex items-center justify-between border-b border-slate-800/80 pb-2 gap-2">
                 <span className="text-xs font-bold text-white truncate max-w-[200px]">
                   {stringsList.find((s) => s.key === 'app_title')?.translated || appName}
                 </span>
-                <span className="text-[10px] font-mono text-emerald-400">
+                <span className="text-[10px] font-mono text-emerald-400 shrink-0">
                   {isConnected ? '13.8V · CAN OK' : '12.6V'}
                 </span>
               </div>
 
               {/* Gauges & Widgets in Translated Language */}
               <div className="grid grid-cols-2 gap-2 my-auto">
-                <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800 space-y-1">
+                <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800 space-y-1 min-w-0">
                   <span className="text-[10px] text-slate-400 block truncate">
                     {stringsList.find((s) => s.key === 'gauge_turbo_boost')?.translated}
                   </span>
                   <div className="text-sm font-mono font-bold text-cyan-400">1.45 bar</div>
                 </div>
 
-                <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800 space-y-1">
+                <div className="p-2.5 bg-slate-950 rounded-lg border border-slate-800 space-y-1 min-w-0">
                   <span className="text-[10px] text-slate-400 block truncate">
                     {stringsList.find((s) => s.key === 'gauge_coolant_temp')?.translated}
                   </span>
@@ -680,6 +730,8 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

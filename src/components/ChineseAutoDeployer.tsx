@@ -709,6 +709,9 @@ PY`;
 }
 
 function downloadAdbWifiPackBat(pack: WorkshopProfitPack, targetIp: string) {
+  if (!assertAppDownloadPermission(`Script ADB Wi-Fi (${pack.title})`)) {
+    return;
+  }
   const cleanIp = isValidAdbIpTarget(targetIp) ? targetIp.trim() : '192.168.43.100:5555';
   const ipWithPort = cleanIp.includes(':') ? cleanIp : `${cleanIp}:5555`;
   const folderName = pack.repos[0]?.folder || pack.id;

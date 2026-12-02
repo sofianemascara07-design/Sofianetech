@@ -11,7 +11,8 @@ body {
   font-family: var(--font-sans);
   background-color: #0b0f19;
   color: #f1f5f9;
-  overflow-x: hidden;
+  overflow-x: clip;
+  width: 100%;
   max-width: 100%;
 }
 
@@ -39,11 +40,14 @@ body {
   color: #ffffff !important;
 }
 
-.atelier-mode header,
+.atelier-mode header {
+  background-color: #000000 !important;
+  border-bottom: 2px solid #facc15 !important;
+}
+
 .atelier-mode footer {
   background-color: #000000 !important;
-  border-color: #facc15 !important;
-  border-width: 2px !important;
+  border-top: 2px solid #facc15 !important;
 }
 
 .atelier-mode .bg-slate-950,

@@ -109,26 +109,27 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800 px-4 sm:px-6 py-3">
-      <div className="max-w-7xl mx-auto space-y-2.5">
+    <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-slate-950/95 backdrop-blur-md border-b border-slate-800 px-3 sm:px-6 py-2.5 sm:py-3">
+      <div className="max-w-7xl mx-auto min-w-0 w-full space-y-2">
         {/* Row 1: Wordmark + Primary Action Controls */}
-        <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center font-bold text-slate-950 text-sm shadow-sm">
+        <div className="flex items-center justify-between gap-2 min-w-0 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center font-bold text-slate-950 text-sm shadow-sm shrink-0">
               AP
             </div>
             <button
               onClick={() => onSelectTab(isAdmin ? 'admin' : 'diagnostic')}
-              className="text-base sm:text-lg font-bold tracking-tight text-white hover:text-cyan-400 transition-colors whitespace-nowrap shrink-0 text-left cursor-pointer"
+              translate="no"
+              className="notranslate text-sm sm:text-lg font-bold tracking-tight text-white hover:text-cyan-400 transition-colors truncate min-w-0 text-left cursor-pointer"
             >
               AutoPro Diagnostic &amp; Flash
             </button>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 max-w-full flex-wrap justify-end">
             {demoRemainingText && (
-              <div className="px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg bg-rose-950/80 border border-rose-500/60 text-rose-300 flex items-center gap-1.5 animate-pulse">
-                <Clock className="w-3.5 h-3.5 text-rose-400" />
+              <div className="px-2 py-1 text-[11px] font-mono font-bold rounded-lg bg-rose-950/80 border border-rose-500/60 text-rose-300 flex items-center gap-1 animate-pulse">
+                <Clock className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                 <span>Démo : {demoRemainingText}</span>
               </div>
             )}
@@ -136,15 +137,15 @@ export const Header: React.FC<HeaderProps> = ({
             {onToggleAtelierMode && (
               <button
                 onClick={onToggleAtelierMode}
-                className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm ${
+                className={`px-2 sm:px-2.5 py-1.5 text-xs font-bold rounded-lg border flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm ${
                   atelierMode
                     ? 'bg-yellow-400 text-black border-yellow-300 hover:bg-yellow-300'
                     : 'bg-slate-900 border-amber-500/40 hover:border-amber-400 text-amber-300'
                 }`}
                 title="Activer/Désactiver le Mode Atelier fort contraste (plein soleil & garage sombre)"
               >
-                <Sun className={`w-3.5 h-3.5 ${atelierMode ? 'text-black' : 'text-amber-400'}`} />
-                <span className="text-[11px]">
+                <Sun className={`w-3.5 h-3.5 shrink-0 ${atelierMode ? 'text-black' : 'text-amber-400'}`} />
+                <span className="hidden md:inline text-[11px]">
                   {atelierMode ? 'Atelier ON' : 'Mode Atelier'}
                 </span>
               </button>
@@ -154,22 +155,22 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={onOpenWallpaperDrawer}
-                className="min-h-[36px] px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 border border-slate-700 hover:border-cyan-400 text-slate-200 hover:text-cyan-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm"
+                className="px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 border border-slate-700 hover:border-cyan-400 text-slate-200 hover:text-cyan-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm"
                 title="Changer le fond d'écran tablette Android (WebP / Galerie)"
               >
-                <Wallpaper className="w-3.5 h-3.5 text-cyan-400" />
-                <span className="hidden sm:inline text-[11px]">Fond d&apos;écran</span>
+                <Wallpaper className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span className="hidden lg:inline text-[11px]">Fond d&apos;écran</span>
               </button>
             )}
 
             {onOpenVoiceModal && (
               <button
                 onClick={onOpenVoiceModal}
-                className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-gradient-to-r from-cyan-950 to-blue-950 border border-cyan-500/50 hover:border-cyan-400 text-cyan-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm"
+                className="px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-gradient-to-r from-cyan-950 to-blue-950 border border-cyan-500/50 hover:border-cyan-400 text-cyan-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm"
                 title={`Ouvrir la Commande Vocale IA (${matrixName})`}
               >
-                <Mic className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
-                <span className="hidden sm:inline font-mono text-[11px] font-bold">
+                <Mic className="w-3.5 h-3.5 text-cyan-400 animate-pulse shrink-0" />
+                <span className="hidden md:inline font-mono text-[11px] font-bold">
                   {matrixName}
                 </span>
               </button>
@@ -178,7 +179,7 @@ export const Header: React.FC<HeaderProps> = ({
             {licenseSession && (
               <button
                 onClick={onOpenLicenseModal}
-                className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 border flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm ${
+                className={`px-2 sm:px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 border flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm ${
                   isAdmin
                     ? 'border-amber-500/60 hover:border-amber-400 text-amber-300'
                     : licenseSession.tier === 'open_source'
@@ -204,7 +205,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {isAdmin
                     ? 'Administration'
                     : licenseSession.tier === 'open_source'
-                    ? 'Open-Source · Pass / Admin'
+                    ? 'Pass / Admin'
                     : licenseSession.clientName || 'Pass APK Actif'}
                 </span>
               </button>
@@ -212,7 +213,7 @@ export const Header: React.FC<HeaderProps> = ({
 
             <button
               onClick={onOpenConnectModal}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer ${
+              className={`px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold rounded-lg transition-colors min-w-0 max-w-full flex items-center gap-1.5 sm:gap-2 cursor-pointer ${
                 isConnected && (hardwareTransport === 'ble' || hardwareTransport === 'serial')
                   ? 'bg-emerald-950 text-emerald-300 border border-emerald-600/70 hover:bg-emerald-900/60'
                   : isConnected && hardwareTransport === 'demo'
@@ -221,7 +222,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <span
-                className={`w-2 h-2 rounded-full ${
+                className={`w-2 h-2 rounded-full shrink-0 ${
                   isConnected && (hardwareTransport === 'ble' || hardwareTransport === 'serial')
                     ? 'bg-emerald-400 animate-pulse'
                     : isConnected && hardwareTransport === 'demo'
@@ -229,17 +230,15 @@ export const Header: React.FC<HeaderProps> = ({
                     : 'bg-slate-900'
                 }`}
               />
-              <span>
-                {isConnected
-                  ? getModeLabel(connectionMode)
-                  : 'Connecter Voiture (OBD2)'}
+              <span className="truncate max-w-[140px] sm:max-w-none">
+                {isConnected ? getModeLabel(connectionMode) : 'Connecter OBD2'}
               </span>
             </button>
           </div>
         </div>
 
-        {/* Row 2: Unified Responsive Navigation */}
-        <nav className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 border-t border-slate-800/80 text-xs sm:text-[13px] font-medium text-slate-300">
+        {/* Row 2: Unified Responsive Navigation (compact 1-row scroll on mobile, multi-row wrap on sm+) */}
+        <nav className="flex flex-nowrap sm:flex-wrap items-center gap-x-4 gap-y-2 pt-2 border-t border-slate-800/80 text-xs sm:text-[13px] font-medium text-slate-300 overflow-x-auto sm:overflow-visible max-w-full min-w-0 pb-0.5 sm:pb-0">
           {isAdmin && (
             <button
               onClick={() => onSelectTab('admin')}

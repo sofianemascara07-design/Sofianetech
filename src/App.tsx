@@ -392,10 +392,10 @@ export default function App() {
   };
 
   return (
-    <div className={`relative min-h-screen w-full max-w-full overflow-x-hidden text-slate-100 flex flex-col selection:bg-cyan-500 selection:text-slate-950 ${atelierMode ? 'atelier-mode bg-[#070b14]' : 'bg-transparent'}`}>
+    <div className={`relative min-h-screen w-full max-w-full overflow-x-clip text-slate-100 flex flex-col selection:bg-cyan-500 selection:text-slate-950 ${atelierMode ? 'atelier-mode bg-[#070b14]' : 'bg-transparent'}`}>
       <WallpaperBackdrop wallpaper={activeWallpaper} atelierMode={atelierMode} />
 
-      <div className="relative z-10 flex flex-col min-h-screen min-w-0 w-full">
+      <div className="relative z-10 flex flex-col min-h-screen min-w-0 w-full max-w-full">
       <Header
         activeTab={activeTab}
         onSelectTab={setActiveTab}
