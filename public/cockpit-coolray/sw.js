@@ -1,5 +1,5 @@
-const C = 'cockpit-v3';
-const F = ['./', './index.html', './manifest.json'];
+const C = 'cockpit-v4';
+const F = ['./', './index.html', './manifest.json', './dictionnaire_menus.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

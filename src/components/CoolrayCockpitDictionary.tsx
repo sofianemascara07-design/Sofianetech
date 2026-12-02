@@ -16,9 +16,10 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import coolrayGlossaryRaw from '../data/coolrayGlossary.json';
+import masterChineseDictRaw from '../data/masterChineseDict.json';
 import { apiFetch } from '../utils/apiBridge';
 
-type CockpitEntryType = 'voyant' | 'message' | 'menu' | 'clim';
+type CockpitEntryType = 'voyant' | 'message' | 'menu' | 'clim' | 'dico';
 type CockpitLangKey = 'francais' | 'english' | 'arabe';
 
 interface CoolrayEntry {
@@ -31,6 +32,11 @@ interface CoolrayEntry {
   arabe: string;
   statut: string;
   notes: string;
+}
+
+interface MasterDictEntry {
+  zh: string;
+  fr: string;
 }
 
 interface PhotoDetectedItem {
@@ -52,13 +58,26 @@ interface PhotoAnalysisResult {
 }
 
 const COOLRAY_COCKPIT_DATA = coolrayGlossaryRaw as CoolrayEntry[];
+const MASTER_DICTIONARY_DATA: CoolrayEntry[] = (masterChineseDictRaw as MasterDictEntry[]).map((item) => ({
+  type: 'dico',
+  categorie: 'Menu Master',
+  chinois: item.zh,
+  pinyin: '',
+  francais: item.fr,
+  english: '',
+  arabe: '',
+  statut: 'Master',
+  notes: '',
+}));
+const ALL_COCKPIT_AND_MASTER_DATA: CoolrayEntry[] = [...COOLRAY_COCKPIT_DATA, ...MASTER_DICTIONARY_DATA];
 
 const TYPE_FILTERS: Array<{ key: 'all' | CockpitEntryType; label: string }> = [
-  { key: 'all', label: 'Tout' },
+  { key: 'all', label: `Tout Coolray (${COOLRAY_COCKPIT_DATA.length})` },
   { key: 'voyant', label: 'Voyants' },
   { key: 'message', label: 'Messages' },
   { key: 'menu', label: 'Écran central' },
   { key: 'clim', label: 'Climatisation' },
+  { key: 'dico', label: `Menus Master (${MASTER_DICTIONARY_DATA.length})` },
 ];
 
 const LANG_OPTIONS: Array<{ key: CockpitLangKey; label: string }> = [
@@ -104,6 +123,7 @@ export const CoolrayCockpitDictionary: React.FC = () => {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | CockpitEntryType>('all');
   const [primaryLang, setPrimaryLang] = useState<CockpitLangKey>('francais');
+  const [visibleLimit, setVisibleLimit] = useState(80);
 
   // Caméra & Transfert Photo states
   const [isDragOver, setIsDragOver] = useState(false);
@@ -143,20 +163,38 @@ export const CoolrayCockpitDictionary: React.FC = () => {
     setIsAnalyzingPhoto(true);
 
     try {
-      const res = await apiFetch('/api/translate/cockpit-photo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: dataUrl,
-          mimeType: 'image/jpeg',
-          vehicleHint: 'Geely Coolray / Cockpit & Écran Chinois',
-        }),
-        timeoutMs: 30000,
-      });
+      let res: Response | null = null;
+      let data: any = {};
+      for (let attempt = 0; attempt < 3; attempt++) {
+        res = await apiFetch('/api/translate/cockpit-photo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageBase64: dataUrl,
+            mimeType: 'image/jpeg',
+            vehicleHint: 'Geely Coolray / Cockpit & Écran Chinois',
+          }),
+          timeoutMs: 42000,
+        });
+        data = await res.json().catch(() => ({}));
+        if (
+          res.ok ||
+          ![429, 502, 503, 504].includes(res.status) ||
+          /non configurée|indisponible/i.test(data?.error || '')
+        ) {
+          break;
+        }
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        }
+      }
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.error || `Erreur serveur (${res.status})`);
+      if (!res || !res.ok) {
+        const rawErr = String(data?.error || '');
+        if (/^\s*[{\[]/.test(rawErr) || /UNAVAILABLE|high demand/i.test(rawErr)) {
+          throw new Error('Service de lecture photo très sollicité. Réessayez dans quelques secondes.');
+        }
+        throw new Error(rawErr || `Erreur serveur (${res?.status || 503})`);
       }
 
       setPhotoResult({
@@ -238,8 +276,15 @@ export const CoolrayCockpitDictionary: React.FC = () => {
 
   const filteredEntries = useMemo(() => {
     const q = normalizeText(query.trim());
-    return COOLRAY_COCKPIT_DATA.filter((entry) => {
-      if (typeFilter !== 'all' && entry.type !== typeFilter) return false;
+    return ALL_COCKPIT_AND_MASTER_DATA.filter((entry) => {
+      if (typeFilter === 'dico') {
+        if (entry.type !== 'dico') return false;
+      } else if (typeFilter === 'all') {
+        if (entry.type === 'dico' && q.length < 2) return false;
+      } else if (entry.type !== typeFilter) {
+        return false;
+      }
+
       if (!q) return true;
       const haystack = normalizeText(
         [
@@ -256,12 +301,18 @@ export const CoolrayCockpitDictionary: React.FC = () => {
     });
   }, [query, typeFilter]);
 
+  const displayedEntries = useMemo(
+    () => filteredEntries.slice(0, visibleLimit),
+    [filteredEntries, visibleLimit]
+  );
+
   const getBorderClass = (entry: CoolrayEntry) => {
     if (entry.type === 'voyant') {
       if (entry.categorie === 'Rouge') return 'border-l-rose-500';
       if (entry.categorie === 'Orange') return 'border-l-amber-400';
       if (entry.categorie === 'Vert') return 'border-l-emerald-400';
     }
+    if (entry.type === 'dico') return 'border-l-cyan-400';
     if (entry.type === 'menu') return 'border-l-cyan-500';
     if (entry.type === 'clim') return 'border-l-sky-400';
     return 'border-l-slate-600';
@@ -287,11 +338,11 @@ export const CoolrayCockpitDictionary: React.FC = () => {
             </h2>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">
               <ShieldCheck className="w-3 h-3" />
-              PWA Vérifiée · {COOLRAY_COCKPIT_DATA.length} Entrées
+              PWA Vérifiée · {COOLRAY_COCKPIT_DATA.length} Coolray + {MASTER_DICTIONARY_DATA.length} Master
             </span>
           </div>
           <p className="text-xs text-slate-400">
-            Prenez une photo du compteur/écran chinois avec votre smartphone ou transférez une image ci-dessous, ou recherchez dans les {COOLRAY_COCKPIT_DATA.length} entrées hors-ligne.
+            Prenez une photo du compteur/écran chinois ou recherchez hors-ligne dans les {COOLRAY_COCKPIT_DATA.length} fiches Coolray et les {MASTER_DICTIONARY_DATA.length} menus Master APK/système.
           </p>
         </div>
 
@@ -488,9 +539,20 @@ export const CoolrayCockpitDictionary: React.FC = () => {
                 )}
 
                 {photoError && (
-                  <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                    <span>{photoError}</span>
+                  <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                      <span>{photoError}</span>
+                    </div>
+                    {photoPreviewUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void analyzeDataUrl(photoPreviewUrl)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-cyan-300 hover:border-cyan-400 cursor-pointer"
+                      >
+                        Réessayer
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -584,8 +646,11 @@ export const CoolrayCockpitDictionary: React.FC = () => {
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ex : huile, airbag, 安全气囊, 360, ventilation, siège, lavage..."
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setVisibleLimit(80);
+            }}
+            placeholder="Ex : huile, airbag, 安全气囊, 360, ventilation, ADB, Flyme, TBox..."
             aria-label="Rechercher un voyant, menu ou climatisation Coolray"
             className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 outline-none text-sm text-white placeholder:text-slate-500"
           />
@@ -599,7 +664,10 @@ export const CoolrayCockpitDictionary: React.FC = () => {
                 <button
                   key={f.key}
                   type="button"
-                  onClick={() => setTypeFilter(f.key)}
+                  onClick={() => {
+                    setTypeFilter(f.key);
+                    setVisibleLimit(80);
+                  }}
                   className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                     active
                       ? 'bg-amber-500 border-amber-400 text-slate-950'
@@ -635,7 +703,10 @@ export const CoolrayCockpitDictionary: React.FC = () => {
       </div>
 
       <div className="text-[11px] font-semibold text-slate-400">
-        {filteredEntries.length} résultat{filteredEntries.length > 1 ? 's' : ''} sur {COOLRAY_COCKPIT_DATA.length}
+        {filteredEntries.length} résultat{filteredEntries.length > 1 ? 's' : ''}
+        {filteredEntries.length > displayedEntries.length ? ` (${displayedEntries.length} affichés)` : ''}
+        {' · '}
+        Base : {ALL_COCKPIT_AND_MASTER_DATA.length} entrées (Coolray + Master)
       </div>
 
       {/* Grille des cartes */}
@@ -644,63 +715,79 @@ export const CoolrayCockpitDictionary: React.FC = () => {
           Aucun résultat. Essayez un autre mot-clé, le pinyin ou prenez une photo ci-dessus.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[540px] overflow-y-auto pr-1">
-          {filteredEntries.map((entry, idx) => {
-            const otherLangs = LANG_OPTIONS.filter((l) => l.key !== primaryLang);
-            const mainText = entry[primaryLang];
-            const isMainRtl = primaryLang === 'arabe';
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[540px] overflow-y-auto pr-1">
+            {displayedEntries.map((entry, idx) => {
+              const isMaster = entry.type === 'dico';
+              const effectiveMainLang: CockpitLangKey = isMaster ? 'francais' : primaryLang;
+              const otherLangs = isMaster ? [] : LANG_OPTIONS.filter((l) => l.key !== effectiveMainLang);
+              const mainText = entry[effectiveMainLang];
+              const isMainRtl = effectiveMainLang === 'arabe';
 
-            return (
-              <article
-                key={`${entry.type}-${entry.chinois}-${idx}`}
-                className={`p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 border-l-4 ${getBorderClass(
-                  entry
-                )} space-y-2`}
-              >
-                <div>
-                  <div className="text-lg font-extrabold text-white" lang="zh">
-                    {entry.chinois}
-                  </div>
-                  <div className="text-xs text-slate-400 font-mono">{entry.pinyin}</div>
-                </div>
-
-                <div
-                  dir={isMainRtl ? 'rtl' : 'ltr'}
-                  lang={isMainRtl ? 'ar' : undefined}
-                  className={`text-sm font-bold text-amber-300 ${isMainRtl ? 'text-right text-base' : ''}`}
+              return (
+                <article
+                  key={`${entry.type}-${entry.chinois}-${idx}`}
+                  className={`p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 border-l-4 ${getBorderClass(
+                    entry
+                  )} space-y-2`}
                 >
-                  {mainText}
-                </div>
-
-                <div className="space-y-0.5 text-xs text-slate-400">
-                  {otherLangs.map((lang) => (
-                    <div
-                      key={lang.key}
-                      dir={lang.key === 'arabe' ? 'rtl' : 'ltr'}
-                      lang={lang.key === 'arabe' ? 'ar' : undefined}
-                      className={lang.key === 'arabe' ? 'text-right' : ''}
-                    >
-                      {entry[lang.key]}
+                  <div>
+                    <div className="text-lg font-extrabold text-white break-words" lang="zh">
+                      {entry.chinois}
                     </div>
-                  ))}
-                </div>
+                    {entry.pinyin && <div className="text-xs text-slate-400 font-mono">{entry.pinyin}</div>}
+                  </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px]">
-                  <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300 font-semibold">
-                    {entry.type === 'voyant'
-                      ? `Voyant ${entry.categorie.toLowerCase()}`
-                      : entry.categorie}
-                  </span>
-                  {entry.statut === 'À vérifier' && (
-                    <span className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/50 text-amber-300 font-bold">
-                      À vérifier
-                    </span>
+                  <div
+                    dir={isMainRtl ? 'rtl' : 'ltr'}
+                    lang={isMainRtl ? 'ar' : undefined}
+                    className={`text-sm font-bold text-amber-300 ${isMainRtl ? 'text-right text-base' : ''}`}
+                  >
+                    {mainText}
+                  </div>
+
+                  {otherLangs.length > 0 && (
+                    <div className="space-y-0.5 text-xs text-slate-400">
+                      {otherLangs.map((lang) => (
+                        <div
+                          key={lang.key}
+                          dir={lang.key === 'arabe' ? 'rtl' : 'ltr'}
+                          lang={lang.key === 'arabe' ? 'ar' : undefined}
+                          className={lang.key === 'arabe' ? 'text-right' : ''}
+                        >
+                          {entry[lang.key]}
+                        </div>
+                      ))}
+                    </div>
                   )}
-                  {entry.notes && <span className="text-slate-400">{entry.notes}</span>}
-                </div>
-              </article>
-            );
-          })}
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px]">
+                    <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300 font-semibold">
+                      {entry.type === 'voyant'
+                        ? `Voyant ${entry.categorie.toLowerCase()}`
+                        : entry.categorie}
+                    </span>
+                    {entry.statut === 'À vérifier' && (
+                      <span className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/50 text-amber-300 font-bold">
+                        À vérifier
+                      </span>
+                    )}
+                    {entry.notes && <span className="text-slate-400">{entry.notes}</span>}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {filteredEntries.length > displayedEntries.length && (
+            <button
+              type="button"
+              onClick={() => setVisibleLimit((prev) => prev + 100)}
+              className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-xs font-bold text-cyan-300 cursor-pointer transition-colors"
+            >
+              Afficher +100 résultats ({filteredEntries.length - displayedEntries.length} restants)
+            </button>
+          )}
         </div>
       )}
 

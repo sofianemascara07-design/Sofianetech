@@ -23,6 +23,8 @@ message,Sécurité,请系好安全带,qǐng jìhǎo ānquándài,Attachez votre 
 message,Sécurité,车门未关好,chēmén wèi guānhǎo,Porte mal fermée,Door not properly closed,الباب غير مغلق جيدًا,Base catalogue,
 message,Conduite,请将档位挂入P档,qǐng jiāng dǎngwèi guàrù P dǎng,Placez le levier sur P,Please shift to P,يرجى وضع ناقل الحركة على الوضع P,Base catalogue,
 message,Entretien,保养提示,bǎoyǎng tíshì,Rappel d'entretien,Maintenance reminder,تذكير بالصيانة,Base catalogue,
+message,Alerte,警告,jǐnggào,Avertissement,Warning,تحذير,Base catalogue,Titre vu sur une photo de client
+message,Alerte,变速箱故障，请及时联系服务站进行检查。,"biànsùxiāng gùzhàng, qǐng jíshí liánxì fúwùzhàn jìnxíng jiǎnchá","Défaut de la boîte de vitesses, contactez rapidement un centre de service pour inspection.",Transmission fault. Please contact a service station promptly for inspection.,عطل في علبة السرعات، يرجى التواصل مع مركز الخدمة فورًا للفحص.,À vérifier,Lu sur une petite photo de client : à confirmer avec une photo plus nette
 menu,Réglages,设置 / 系统设置,shèzhì / xìtǒng shèzhì,Paramètres système,System settings,إعدادات النظام,Base catalogue,
 menu,Réglages,语言设置,yǔyán shèzhì,Langue,Language settings,إعدادات اللغة,À vérifier,Souvent chinois seulement sur les unités chinoises
 menu,Réglages,时间与日期,shíjiān yǔ rìqī,Date et heure,Date and time,التاريخ والوقت,Base catalogue,
