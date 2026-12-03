@@ -4688,10 +4688,10 @@ const LAUNCHER_PACK_DEFINITIONS: LauncherPackDefinition[] = [
     },
     compatibility: {
       androidVersions: 'Android 5.0 à 16 (API 21+)',
-      hardwareTargets: 'Tous autoradios chinois, écrans 7"–12" & tablettes Android + ELM327 Bluetooth',
+      hardwareTargets: 'Autoradios & tablettes 6"–14" + OBD2 BT Classic / BLE / Wi-Fi TCP',
       ramMinimum: '1 Go RAM minimum',
       compatibilityMessage:
-        'Compatibilité Officielle AutoPro DZ (Android 5.0 à 16) : cockpit avec calculateur OBD2 ELM327 en direct (LDR, Huile, Charge, Carburant, RPM, Vitesse, Tension 12V, Scan DTC) et tous les capteurs système (GPS, Force G, Boussole, Baromètre, Luminosité).',
+        'Compatibilité Officielle AutoPro DZ v0.6 (Android 5.0 à 16) : OBD2 Pro multi-interfaces (Bluetooth Classic, BLE Vgate/iCar, Wi-Fi 192.168.0.10:35000), VIN constructeur, 16+ PIDs temps réel, Modes 03/07/04 français, capteurs système et 6 thèmes voitures adaptatifs par taille d’écran.',
     },
   },
   {

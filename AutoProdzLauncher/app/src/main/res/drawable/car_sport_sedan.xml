@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="440dp"
+    android:height="200dp"
+    android:viewportWidth="440"
+    android:viewportHeight="200">
+    <!-- Ombre sol -->
+    <path
+        android:fillColor="#99040810"
+        android:pathData="M34,158 C34,148 118,144 220,144 C322,144 406,148 406,158 C406,168 322,172 220,172 C118,172 34,168 34,158 Z" />
+    <!-- Carrosserie berline sport -->
+    <path
+        android:fillColor="#DCE4F0"
+        android:pathData="M42,136 C40,122 54,104 92,98 L148,58 C172,44 218,42 266,44 C312,46 346,66 376,92 L396,102 C406,108 408,124 402,138 L374,142 L66,142 Z" />
+    <!-- Reflet latéral métallique -->
+    <path
+        android:fillColor="#B0BEC5"
+        android:pathData="M98,118 L368,114 L388,128 L76,134 Z" />
+    <!-- Vitres teintées -->
+    <path
+        android:fillColor="#111827"
+        android:pathData="M148,64 C174,52 216,50 262,52 C298,54 328,68 352,88 L128,90 Z" />
+    <!-- Montant B -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M236,51 L248,51 L242,90 L230,90 Z" />
+    <!-- Calandre avant -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M42,118 L84,114 L82,136 L44,136 Z" />
+    <!-- Phare LED avant -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M56,104 L96,100 L92,108 L54,110 Z" />
+    <!-- Feu arrière LED -->
+    <path
+        android:fillColor="#FB7185"
+        android:pathData="M378,98 L402,104 L398,112 L374,106 Z" />
+    <!-- Passages de roue -->
+    <path
+        android:fillColor="#090D14"
+        android:pathData="M92,140 A32,32 0 1,1 156,140 Z" />
+    <path
+        android:fillColor="#090D14"
+        android:pathData="M294,140 A32,32 0 1,1 358,140 Z" />
+    <!-- Pneus -->
+    <path
+        android:fillColor="#141923"
+        android:pathData="M124,114 A26,26 0 1,0 124,166 A26,26 0 1,0 124,114 Z" />
+    <path
+        android:fillColor="#141923"
+        android:pathData="M326,114 A26,26 0 1,0 326,166 A26,26 0 1,0 326,114 Z" />
+    <!-- Jantes alliage -->
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M124,124 A16,16 0 1,0 124,156 A16,16 0 1,0 124,124 Z" />
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M326,124 A16,16 0 1,0 326,156 A16,16 0 1,0 326,124 Z" />
+    <!-- Moyeux -->
+    <path
+        android:fillColor="#334155"
+        android:pathData="M124,134 A6,6 0 1,0 124,146 A6,6 0 1,0 124,134 Z" />
+    <path
+        android:fillColor="#334155"
+        android:pathData="M326,134 A6,6 0 1,0 326,146 A6,6 0 1,0 326,134 Z" />
+</vector>

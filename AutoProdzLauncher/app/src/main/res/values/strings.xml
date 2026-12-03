@@ -4,10 +4,11 @@
     <string name="brand_badge">AUTOPRO DZ</string>
     <string name="wifi_label">Wi-Fi</string>
     <string name="bt_label">Bluetooth</string>
-    <string name="obd_label">Calculateur ECU</string>
-    <string name="obd_disconnected">Connecter OBD2</string>
+    <string name="obd_label">OBD2 Pro</string>
+    <string name="obd_disconnected">OBD2 Pro</string>
     <string name="obd_connecting">Connexion...</string>
-    <string name="obd_connected">ELM327 Actif</string>
+    <string name="obd_connected">OBD2 Actif</string>
+    <string name="theme_label">Thème &amp; Écran</string>
     <string name="status_offline">Hors ligne</string>
     <string name="status_disconnected">Non connecté</string>
     <string name="status_connected">Connecté</string>
@@ -26,9 +27,9 @@
     <string name="no_data">Aucune donnée</string>
     <string name="next_service">Défauts Calculateur</string>
     <string name="battery_title">Batterie 12V / Sys</string>
-    <string name="toggle_steering">Capteurs</string>
+    <string name="toggle_steering">OBD2 Pro</string>
     <string name="toggle_washer">Scan DTC</string>
-    <string name="toggle_defrost">GPS / G</string>
+    <string name="toggle_defrost">Thème / GPS</string>
     <string name="carplay_title">Apple CarPlay</string>
     <string name="android_auto_title">Android Auto</string>
     <string name="climate_ac">A/C</string>

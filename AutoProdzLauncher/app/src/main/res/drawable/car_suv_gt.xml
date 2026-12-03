@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="440dp"
+    android:height="200dp"
+    android:viewportWidth="440"
+    android:viewportHeight="200">
+    <!-- Ombre sol -->
+    <path
+        android:fillColor="#99040810"
+        android:pathData="M36,162 C36,152 120,148 220,148 C320,148 404,152 404,162 C404,172 320,176 220,176 C120,176 36,172 36,162 Z" />
+    <!-- Carrosserie Grand SUV GT -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M40,136 C38,116 50,94 86,88 L138,44 C166,34 252,32 326,38 C362,42 384,68 394,96 L402,110 C406,122 404,134 396,142 L56,142 Z" />
+    <!-- Bas de caisse SUV noir -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M50,132 L396,132 L392,144 L56,144 Z" />
+    <!-- Vitres panoramiques -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M140,52 C172,42 246,40 318,46 C348,50 366,68 376,88 L120,88 Z" />
+    <!-- Barres de toit -->
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M150,35 L312,35 L314,39 L148,39 Z" />
+    <!-- Ligne néon DRL avant -->
+    <path
+        android:fillColor="#C084FC"
+        android:pathData="M50,98 L94,96 L90,104 L48,105 Z" />
+    <!-- Bandeau LED arrière -->
+    <path
+        android:fillColor="#F43F5E"
+        android:pathData="M376,94 L400,98 L398,106 L372,102 Z" />
+    <!-- Roues SUV larges -->
+    <path
+        android:fillColor="#0B0F17"
+        android:pathData="M116,112 A29,29 0 1,0 116,170 A29,29 0 1,0 116,112 Z" />
+    <path
+        android:fillColor="#0B0F17"
+        android:pathData="M324,112 A29,29 0 1,0 324,170 A29,29 0 1,0 324,112 Z" />
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M116,123 A18,18 0 1,0 116,159 A18,18 0 1,0 116,123 Z" />
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M324,123 A18,18 0 1,0 324,159 A18,18 0 1,0 324,123 Z" />
+    <path
+        android:fillColor="#334155"
+        android:pathData="M116,134 A7,7 0 1,0 116,148 A7,7 0 1,0 116,134 Z" />
+    <path
+        android:fillColor="#334155"
+        android:pathData="M324,134 A7,7 0 1,0 324,148 A7,7 0 1,0 324,134 Z" />
+</vector>

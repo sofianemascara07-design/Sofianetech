@@ -6,6 +6,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.le.BluetoothLeScanner
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -27,14 +30,19 @@ import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageButton
@@ -59,9 +67,19 @@ class MainActivity : Activity(), SensorEventListener {
     )
 
     private val prefs by lazy { getSharedPreferences("autoprodz_launcher", MODE_PRIVATE) }
+    private val uiHandler = Handler(Looper.getMainLooper())
 
-    // Views — Cockpit Header
+    // Root & Layout Containers (thématisables + profils tablettes)
+    private lateinit var rootCockpit: FrameLayout
+    private lateinit var cockpitHome: LinearLayout
+    private lateinit var colLeft: LinearLayout
+    private lateinit var colCenter: LinearLayout
+    private lateinit var colRight: LinearLayout
+    private lateinit var dockBar: LinearLayout
     private lateinit var appDrawer: LinearLayout
+    private lateinit var tvDrawerTitle: TextView
+
+    // Cockpit Header
     private lateinit var clock: TextView
     private lateinit var dateView: TextView
     private lateinit var tvWifiStatus: TextView
@@ -71,17 +89,29 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var btnObd: LinearLayout
     private lateinit var ivObd: ImageView
     private lateinit var tvObdStatus: TextView
+    private lateinit var btnTheme: LinearLayout
+    private lateinit var ivTheme: ImageView
+    private lateinit var tvThemeBadge: TextView
     private lateinit var tvTripKm: TextView
     private lateinit var tvTotalKm: TextView
 
     // Left Column
+    private lateinit var cardSpeed: LinearLayout
     private lateinit var tvSpeedValue: TextView
     private lateinit var tvRpmValue: TextView
+    private lateinit var cardRange: LinearLayout
     private lateinit var tvRangeValue: TextView
     private lateinit var tvSysSensorsLine: TextView
     private lateinit var fuelFill: View
 
+    // Center Hero
+    private lateinit var tvEcuBrandVin: TextView
+    private lateinit var ivHeroCar: ImageView
+    private lateinit var gearViews: List<Pair<String, TextView>>
+
     // Right Column
+    private lateinit var cardHealth: LinearLayout
+    private lateinit var cardBattery: LinearLayout
     private lateinit var dotCoolant: View
     private lateinit var tvCoolantVal: TextView
     private lateinit var dotOil: View
@@ -92,14 +122,13 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var tvIntakeVal: TextView
     private lateinit var tvMaintValue: TextView
     private lateinit var tvBatteryValue: TextView
-
-    // Gear & Action Tiles
-    private lateinit var gearViews: List<Pair<String, TextView>>
     private lateinit var btnCapteurs: LinearLayout
+    private lateinit var ivTileObd: ImageView
     private lateinit var btnScanDtc: LinearLayout
-    private lateinit var btnGpsTile: LinearLayout
+    private lateinit var btnThemeGpsTile: LinearLayout
 
     // Climate Controls
+    private lateinit var dockClimate: LinearLayout
     private lateinit var dockClimateTemp: TextView
     private lateinit var fanBars: List<View>
     private lateinit var btnAc: TextView
@@ -107,6 +136,12 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var btnRecy: TextView
 
     // Dock App Slots
+    private lateinit var dockSlot1: FrameLayout
+    private lateinit var dockSlot2: FrameLayout
+    private lateinit var dockCarplay: LinearLayout
+    private lateinit var dockAndroidAuto: LinearLayout
+    private lateinit var dockRadio: FrameLayout
+    private lateinit var dockAllApps: FrameLayout
     private lateinit var dockIcon1: ImageView
     private lateinit var dockLetter1: TextView
     private lateinit var dockIcon2: ImageView
@@ -120,8 +155,12 @@ class MainActivity : Activity(), SensorEventListener {
 
     private var allApps: List<AppItem> = emptyList()
 
+    // Active Car Theme & Tablet Screen Profile
+    private var activeTheme: CockpitCarTheme = CockpitThemes.ALL_THEMES.first()
+    private var activeProfile: TabletSizeProfile = TabletSizeProfile.AUTO
+
     // Hardware & ECU state
-    private lateinit var obdClient: Obd2BluetoothClient
+    private lateinit var obdClient: Obd2ProClient
     private var latestObd = ObdTelemetry()
     private var sensorManager: SensorManager? = null
     private var locationManager: LocationManager? = null
@@ -140,6 +179,7 @@ class MainActivity : Activity(), SensorEventListener {
     private var deviceBatteryVolt: Float? = null
     private var deviceBatteryTempC: Float? = null
     private var pendingDtcPopup = false
+    private var pendingActionAfterBtPerm: (() -> Unit)? = null
 
     private val timeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -183,7 +223,7 @@ class MainActivity : Activity(), SensorEventListener {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        obdClient = Obd2BluetoothClient { telemetry ->
+        obdClient = Obd2ProClient(applicationContext) { telemetry ->
             runOnUiThread {
                 applyObdTelemetry(telemetry)
             }
@@ -206,7 +246,15 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun bindViews() {
+        rootCockpit = findViewById(R.id.root_cockpit)
+        cockpitHome = findViewById(R.id.cockpit_home)
+        colLeft = findViewById(R.id.col_left)
+        colCenter = findViewById(R.id.col_center)
+        colRight = findViewById(R.id.col_right)
+        dockBar = findViewById(R.id.dock_bar)
         appDrawer = findViewById(R.id.app_drawer)
+        tvDrawerTitle = findViewById(R.id.tv_drawer_title)
+
         clock = findViewById(R.id.clock)
         dateView = findViewById(R.id.date)
         tvWifiStatus = findViewById(R.id.tv_wifi_status)
@@ -216,15 +264,31 @@ class MainActivity : Activity(), SensorEventListener {
         btnObd = findViewById(R.id.btn_obd)
         ivObd = findViewById(R.id.iv_obd)
         tvObdStatus = findViewById(R.id.tv_obd_status)
+        btnTheme = findViewById(R.id.btn_theme)
+        ivTheme = findViewById(R.id.iv_theme)
+        tvThemeBadge = findViewById(R.id.tv_theme_badge)
         tvTripKm = findViewById(R.id.tv_trip_km)
         tvTotalKm = findViewById(R.id.tv_total_km)
 
+        cardSpeed = findViewById(R.id.card_speed)
         tvSpeedValue = findViewById(R.id.tv_speed_value)
         tvRpmValue = findViewById(R.id.tv_rpm_value)
+        cardRange = findViewById(R.id.card_range)
         tvRangeValue = findViewById(R.id.tv_range_value)
         tvSysSensorsLine = findViewById(R.id.tv_sys_sensors_line)
         fuelFill = findViewById(R.id.fuel_fill)
 
+        tvEcuBrandVin = findViewById(R.id.tv_ecu_brand_vin)
+        ivHeroCar = findViewById(R.id.iv_hero_car)
+        gearViews = listOf(
+            "P" to findViewById(R.id.gear_p),
+            "R" to findViewById(R.id.gear_r),
+            "N" to findViewById(R.id.gear_n),
+            "D" to findViewById(R.id.gear_d)
+        )
+
+        cardHealth = findViewById(R.id.card_health)
+        cardBattery = findViewById(R.id.card_battery)
         dotCoolant = findViewById(R.id.dot_coolant)
         tvCoolantVal = findViewById(R.id.tv_coolant_val)
         dotOil = findViewById(R.id.dot_oil)
@@ -236,17 +300,12 @@ class MainActivity : Activity(), SensorEventListener {
         tvMaintValue = findViewById(R.id.tv_maint_value)
         tvBatteryValue = findViewById(R.id.tv_battery_value)
 
-        gearViews = listOf(
-            "P" to findViewById(R.id.gear_p),
-            "R" to findViewById(R.id.gear_r),
-            "N" to findViewById(R.id.gear_n),
-            "D" to findViewById(R.id.gear_d)
-        )
-
         btnCapteurs = findViewById(R.id.btn_toggle_steering)
+        ivTileObd = findViewById(R.id.iv_tile_obd)
         btnScanDtc = findViewById(R.id.btn_toggle_washer)
-        btnGpsTile = findViewById(R.id.btn_toggle_defrost)
+        btnThemeGpsTile = findViewById(R.id.btn_toggle_defrost)
 
+        dockClimate = findViewById(R.id.dock_climate)
         dockClimateTemp = findViewById(R.id.dock_climate_temp)
         fanBars = listOf(
             findViewById(R.id.fan_bar_1),
@@ -260,6 +319,12 @@ class MainActivity : Activity(), SensorEventListener {
         btnAuto = findViewById(R.id.btn_auto)
         btnRecy = findViewById(R.id.btn_recy)
 
+        dockSlot1 = findViewById(R.id.dock_slot_1)
+        dockSlot2 = findViewById(R.id.dock_slot_2)
+        dockCarplay = findViewById(R.id.dock_carplay)
+        dockAndroidAuto = findViewById(R.id.dock_android_auto)
+        dockRadio = findViewById(R.id.dock_radio)
+        dockAllApps = findViewById(R.id.dock_all_apps)
         dockIcon1 = findViewById(R.id.dock_icon_1)
         dockLetter1 = findViewById(R.id.dock_letter_1)
         dockIcon2 = findViewById(R.id.dock_icon_2)
@@ -279,31 +344,33 @@ class MainActivity : Activity(), SensorEventListener {
             openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
         }
         btnObd.setOnClickListener { handleObdClick() }
-        findViewById<LinearLayout>(R.id.card_health).setOnClickListener {
+        btnTheme.setOnClickListener { showThemeAndTabletDialog() }
+        ivHeroCar.setOnClickListener { showThemeAndTabletDialog() }
+        tvEcuBrandVin.setOnClickListener { showThemeAndTabletDialog() }
+
+        cardHealth.setOnClickListener {
             if (latestObd.connected) showAllSensorsDialog() else handleObdClick()
         }
-        findViewById<LinearLayout>(R.id.card_battery).setOnClickListener {
+        cardBattery.setOnClickListener {
             if (latestObd.connected) showAllSensorsDialog() else handleObdClick()
         }
         findViewById<ImageButton>(R.id.btn_top_settings).setOnClickListener {
             openSystemSettings(Settings.ACTION_SETTINGS)
         }
 
-        findViewById<LinearLayout>(R.id.card_speed).setOnClickListener {
-            requestGpsIfNeeded()
-        }
-        findViewById<LinearLayout>(R.id.card_range).setOnClickListener {
-            showAllSensorsDialog()
-        }
+        cardSpeed.setOnClickListener { requestGpsIfNeeded() }
+        cardRange.setOnClickListener { showAllSensorsDialog() }
 
         gearViews.forEach { (gear, view) ->
             view.setOnClickListener { selectGear(gear) }
         }
 
-        btnCapteurs.setOnClickListener { showAllSensorsDialog() }
+        btnCapteurs.setOnClickListener {
+            if (latestObd.connected) showAllSensorsDialog() else showObdProConnectorDialog()
+        }
         btnScanDtc.setOnClickListener { triggerDtcScan() }
-        btnGpsTile.setOnClickListener { requestGpsIfNeeded() }
-        btnGpsTile.setOnLongClickListener {
+        btnThemeGpsTile.setOnClickListener { showThemeAndTabletDialog() }
+        btnThemeGpsTile.setOnLongClickListener {
             tripMeters = 0f
             updateTripCounters()
             Toast.makeText(this, "Compteur trajet remis à 0", Toast.LENGTH_SHORT).show()
@@ -328,7 +395,7 @@ class MainActivity : Activity(), SensorEventListener {
         btnAuto.setOnClickListener { toggleClimatePill("climate_auto", btnAuto) }
         btnRecy.setOnClickListener { toggleClimatePill("climate_recy", btnRecy) }
 
-        findViewById<FrameLayout>(R.id.dock_slot_1).apply {
+        dockSlot1.apply {
             setOnClickListener { launchDockSlot("dock_slot_1", SLOT1_KEYWORDS, "Bouton Rapide 1") }
             setOnLongClickListener {
                 showAppPicker("dock_slot_1", "Choisir l'app pour Bouton 1")
@@ -336,7 +403,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
 
-        findViewById<FrameLayout>(R.id.dock_slot_2).apply {
+        dockSlot2.apply {
             setOnClickListener { launchDockSlot("dock_slot_2", SLOT2_KEYWORDS, "Bouton Rapide 2") }
             setOnLongClickListener {
                 showAppPicker("dock_slot_2", "Choisir l'app pour Bouton 2")
@@ -344,7 +411,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
 
-        findViewById<LinearLayout>(R.id.dock_carplay).apply {
+        dockCarplay.apply {
             setOnClickListener { launchDockSlot("dock_carplay", CARPLAY_KEYWORDS, "Apple CarPlay / ZLink") }
             setOnLongClickListener {
                 showAppPicker("dock_carplay", "Associer Apple CarPlay / ZLink")
@@ -352,7 +419,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
 
-        findViewById<LinearLayout>(R.id.dock_android_auto).apply {
+        dockAndroidAuto.apply {
             setOnClickListener { launchDockSlot("dock_aa", AA_KEYWORDS, "Android Auto") }
             setOnLongClickListener {
                 showAppPicker("dock_aa", "Associer Android Auto")
@@ -360,7 +427,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
 
-        findViewById<FrameLayout>(R.id.dock_radio).apply {
+        dockRadio.apply {
             setOnClickListener { launchDockSlot("dock_radio", RADIO_KEYWORDS, "Radio / Médias") }
             setOnLongClickListener {
                 showAppPicker("dock_radio", "Associer Radio / Lecteur Média")
@@ -368,7 +435,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
 
-        findViewById<FrameLayout>(R.id.dock_all_apps).setOnClickListener { openDrawer() }
+        dockAllApps.setOnClickListener { openDrawer() }
         findViewById<Button>(R.id.btn_drawer_close).setOnClickListener { closeDrawer() }
         findViewById<Button>(R.id.btn_drawer_settings).setOnClickListener {
             openSystemSettings(Settings.ACTION_SETTINGS)
@@ -377,6 +444,13 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun restoreState() {
+        activeTheme = CockpitThemes.byId(prefs.getString("car_theme_id", "suv_ice"))
+        val savedProfileId = prefs.getString("tablet_profile", TabletSizeProfile.AUTO.id)
+        activeProfile = TabletSizeProfile.values().find { it.id == savedProfileId } ?: TabletSizeProfile.AUTO
+
+        applyCarTheme(activeTheme)
+        applyTabletProfile(activeProfile)
+
         selectGear(prefs.getString("gear", "P") ?: "P")
         dockClimateTemp.text = "${prefs.getInt("climate_temp", 22)}°"
         renderFanBars(prefs.getInt("climate_fan", 2))
@@ -464,6 +538,192 @@ class MainActivity : Activity(), SensorEventListener {
         appDrawer.visibility = View.GONE
     }
 
+    // --- THÈMES VOITURES & PROFILS ÉCRAN TABLETTE ---
+
+    private fun resolvedTabletProfile(profile: TabletSizeProfile): TabletSizeProfile {
+        if (profile != TabletSizeProfile.AUTO) return profile
+        val dm = resources.displayMetrics
+        val widthDp = dm.widthPixels / dm.density
+        val heightDp = dm.heightPixels / dm.density
+        return when {
+            widthDp < 780f || heightDp < 410f -> TabletSizeProfile.COMPACT
+            widthDp >= 1080f && heightDp >= 600f -> TabletSizeProfile.LARGE
+            else -> TabletSizeProfile.MEDIUM
+        }
+    }
+
+    private fun showThemeAndTabletDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Thème Voiture & Format Tablette")
+            .setItems(
+                arrayOf(
+                    "Choisir le modèle de voiture (${activeTheme.badge})",
+                    "Adapter la taille d'écran (${activeProfile.label})"
+                )
+            ) { _, which ->
+                when (which) {
+                    0 -> showCarThemePickerDialog()
+                    1 -> showTabletProfilePickerDialog()
+                }
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    private fun showCarThemePickerDialog() {
+        val labels = CockpitThemes.ALL_THEMES.map { t ->
+            val mark = if (t.id == activeTheme.id) "✓ " else ""
+            "$mark${t.title}\n   ${t.subtitle}"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Thème Voiture & Cockpit")
+            .setItems(labels) { _, idx ->
+                val chosen = CockpitThemes.ALL_THEMES[idx]
+                activeTheme = chosen
+                prefs.edit().putString("car_theme_id", chosen.id).apply()
+                applyCarTheme(chosen)
+                Toast.makeText(this, "Thème activé : ${chosen.badge}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Retour") { _, _ -> showThemeAndTabletDialog() }
+            .show()
+    }
+
+    private fun showTabletProfilePickerDialog() {
+        val profiles = TabletSizeProfile.values()
+        val labels = profiles.map { p ->
+            val mark = if (p == activeProfile) "✓ " else ""
+            "$mark${p.label}"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Taille Écran / Autoradio")
+            .setItems(labels) { _, idx ->
+                val chosen = profiles[idx]
+                activeProfile = chosen
+                prefs.edit().putString("tablet_profile", chosen.id).apply()
+                applyTabletProfile(chosen)
+                applyCarTheme(activeTheme)
+                Toast.makeText(this, "Profil écran : ${chosen.label}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Retour") { _, _ -> showThemeAndTabletDialog() }
+            .show()
+    }
+
+    private fun applyCarTheme(theme: CockpitCarTheme) {
+        val density = resources.displayMetrics.density
+        val accent = Color.parseColor(theme.accentHex)
+
+        rootCockpit.background = CockpitThemes.buildBackgroundDrawable(theme)
+        btnTheme.background = CockpitThemes.buildCardDrawable(theme, 20f, density)
+        ivTheme.setColorFilter(accent)
+
+        val sizeTag = when (resolvedTabletProfile(activeProfile)) {
+            TabletSizeProfile.COMPACT -> "7\""
+            TabletSizeProfile.MEDIUM -> "10\""
+            TabletSizeProfile.LARGE -> "12\"+"
+            TabletSizeProfile.AUTO -> "AUTO"
+        }
+        tvThemeBadge.text = "${theme.badge.take(11)} · $sizeTag"
+
+        // Voiture centrale selon modèle
+        when (theme.carStyle) {
+            "sport_sedan" -> ivHeroCar.setImageResource(R.drawable.car_sport_sedan)
+            "suv_gt" -> ivHeroCar.setImageResource(R.drawable.car_suv_gt)
+            else -> ivHeroCar.setImageResource(R.drawable.hero_car_suv)
+        }
+
+        // Cartes verre teintées au thème
+        listOf(
+            cardSpeed, cardRange, cardHealth, cardBattery,
+            btnCapteurs, btnScanDtc, btnThemeGpsTile,
+            dockSlot1, dockSlot2, dockCarplay, dockClimate, dockAndroidAuto, dockRadio, dockAllApps
+        ).forEach { v ->
+            v.background = CockpitThemes.buildCardDrawable(theme, 14f, density)
+        }
+
+        ivTileObd.setColorFilter(accent)
+        tvRpmValue.setTextColor(accent)
+        tvDrawerTitle.setTextColor(accent)
+        fuelFill.setBackgroundColor(accent)
+        renderFanBars(prefs.getInt("climate_fan", 2))
+
+        if (latestObd.connected) {
+            btnObd.background = CockpitThemes.buildCardDrawable(theme, 20f, density, active = true)
+            ivObd.setColorFilter(accent)
+            tvObdStatus.setTextColor(accent)
+        } else {
+            btnObd.background = CockpitThemes.buildCardDrawable(theme, 20f, density, active = false)
+        }
+
+        selectGear(prefs.getString("gear", "P") ?: "P")
+        renderClimatePill(btnAc, prefs.getBoolean("climate_ac", true))
+        renderClimatePill(btnAuto, prefs.getBoolean("climate_auto", false))
+        renderClimatePill(btnRecy, prefs.getBoolean("climate_recy", false))
+
+        refreshBrandVinLabel()
+    }
+
+    private fun applyTabletProfile(profile: TabletSizeProfile) {
+        val resolved = resolvedTabletProfile(profile)
+        val density = resources.displayMetrics.density
+        when (resolved) {
+            TabletSizeProfile.COMPACT -> {
+                val pad = (8 * density).roundToInt()
+                cockpitHome.setPadding(pad, (5 * density).roundToInt(), pad, (6 * density).roundToInt())
+                clock.textSize = 24f
+                tvSpeedValue.textSize = 26f
+                tvRangeValue.textSize = 13f
+                dockClimateTemp.textSize = 17f
+                dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
+                    height = (48 * density).roundToInt()
+                }
+                setColumnWeights(26f, 48f, 26f)
+            }
+            TabletSizeProfile.LARGE -> {
+                val pad = (18 * density).roundToInt()
+                cockpitHome.setPadding(pad, (12 * density).roundToInt(), pad, (12 * density).roundToInt())
+                clock.textSize = 36f
+                tvSpeedValue.textSize = 40f
+                tvRangeValue.textSize = 17f
+                dockClimateTemp.textSize = 23f
+                dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
+                    height = (66 * density).roundToInt()
+                }
+                setColumnWeights(23f, 54f, 23f)
+            }
+            else -> {
+                val pad = (14 * density).roundToInt()
+                cockpitHome.setPadding(pad, (8 * density).roundToInt(), pad, (10 * density).roundToInt())
+                clock.textSize = 30f
+                tvSpeedValue.textSize = 32f
+                tvRangeValue.textSize = 15f
+                dockClimateTemp.textSize = 20f
+                dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
+                    height = (56 * density).roundToInt()
+                }
+                setColumnWeights(24f, 52f, 24f)
+            }
+        }
+        cockpitHome.requestLayout()
+    }
+
+    private fun setColumnWeights(left: Float, center: Float, right: Float) {
+        (colLeft.layoutParams as LinearLayout.LayoutParams).weight = left
+        (colCenter.layoutParams as LinearLayout.LayoutParams).weight = center
+        (colRight.layoutParams as LinearLayout.LayoutParams).weight = right
+    }
+
+    private fun refreshBrandVinLabel() {
+        val vin = latestObd.vin
+        val brand = latestObd.vinBrand
+        tvEcuBrandVin.text = when {
+            vin.isNotBlank() && brand.isNotBlank() -> "$brand · VIN $vin"
+            vin.isNotBlank() -> "VIN $vin"
+            else -> activeTheme.badge
+        }
+    }
+
     // --- CAPTEURS SYSTÈME ANDROID ---
 
     private fun registerSystemSensors() {
@@ -529,56 +789,92 @@ class MainActivity : Activity(), SensorEventListener {
         tvSysSensorsLine.text = parts.joinToString("  ·  ")
     }
 
-    // --- CONNEXION & TÉLÉMÉTRIE CALCULATEUR OBD2 ---
+    // --- OBD2 PRO (BLUETOOTH CLASSIC / BLE GATT / WI-FI TCP) ---
 
-    private fun hasBluetoothConnectPermission(): Boolean {
-        return Build.VERSION.SDK_INT < 31 ||
-            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-    }
-
-    private fun tryAutoConnectSavedObd() {
-        if (obdClient.isConnected()) return
-        val mac = prefs.getString("obd_mac", null) ?: return
-        val name = prefs.getString("obd_name", "OBD2") ?: "OBD2"
-        if (hasBluetoothConnectPermission()) {
-            val btOn = try {
-                @Suppress("DEPRECATION")
-                BluetoothAdapter.getDefaultAdapter()?.isEnabled == true
-            } catch (_: Exception) {
-                false
-            }
-            if (btOn) {
-                obdClient.connect(mac, name)
-            }
+    private fun hasBtPermissions(): Boolean {
+        return if (Build.VERSION.SDK_INT >= 31) {
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
+                checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
         }
     }
 
-    private fun handleObdClick() {
-        if (Build.VERSION.SDK_INT >= 31 && !hasBluetoothConnectPermission()) {
+    private fun hasBleScanLocationPermission(): Boolean {
+        return Build.VERSION.SDK_INT < 23 || Build.VERSION.SDK_INT >= 31 ||
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestBtPermissionsAndRun(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= 31 && !hasBtPermissions()) {
+            pendingActionAfterBtPerm = action
             requestPermissions(
                 arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN),
                 102
             )
             return
         }
+        action()
+    }
 
+    private fun tryAutoConnectSavedObd() {
+        if (obdClient.isConnected() || obdClient.isConnecting()) return
+        val mode = prefs.getString("obd_transport", null) ?: return
+        when (mode) {
+            ObdTransport.WIFI.id -> {
+                val host = prefs.getString("obd_wifi_host", null) ?: return
+                val port = prefs.getInt("obd_wifi_port", 35000)
+                obdClient.connectWifi(host, port)
+            }
+            ObdTransport.BLE.id -> {
+                val mac = prefs.getString("obd_mac", null) ?: return
+                val name = prefs.getString("obd_name", "BLE OBD2") ?: "BLE OBD2"
+                if (hasBtPermissions() && isBluetoothEnabled()) {
+                    obdClient.connectBle(mac, name)
+                }
+            }
+            else -> {
+                val mac = prefs.getString("obd_mac", null) ?: return
+                val name = prefs.getString("obd_name", "ELM327") ?: "ELM327"
+                if (hasBtPermissions() && isBluetoothEnabled()) {
+                    obdClient.connectBluetoothClassic(mac, name)
+                }
+            }
+        }
+    }
+
+    private fun isBluetoothEnabled(): Boolean {
+        return try {
+            @Suppress("DEPRECATION")
+            BluetoothAdapter.getDefaultAdapter()?.isEnabled == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun handleObdClick() {
         if (obdClient.isConnected()) {
             AlertDialog.Builder(this)
-                .setTitle("Calculateur ECU · ${latestObd.deviceName}")
+                .setTitle("OBD2 Pro · ${latestObd.deviceName}")
                 .setItems(
                     arrayOf(
-                        "Voir tous les capteurs en direct",
-                        "Scanner les codes défauts (Mode 03)",
-                        "Changer d'adaptateur OBD2",
-                        "Déconnecter ELM327"
+                        "Télémétrie complète (16+ PIDs & VIN)",
+                        "Diagnostic Défauts (Modes 03 / 07 / 04)",
+                        "Changer d'interface OBD2 (BT / BLE / Wi-Fi)",
+                        "Déconnecter l'adaptateur"
                     )
                 ) { _, which ->
                     when (which) {
                         0 -> showAllSensorsDialog()
                         1 -> triggerDtcScan()
-                        2 -> showObdDevicePicker()
+                        2 -> showObdProConnectorDialog()
                         3 -> {
-                            prefs.edit().remove("obd_mac").remove("obd_name").apply()
+                            prefs.edit()
+                                .remove("obd_transport")
+                                .remove("obd_mac")
+                                .remove("obd_name")
+                                .remove("obd_wifi_host")
+                                .apply()
                             obdClient.disconnect()
                         }
                     }
@@ -587,7 +883,27 @@ class MainActivity : Activity(), SensorEventListener {
             return
         }
 
-        showObdDevicePicker()
+        showObdProConnectorDialog()
+    }
+
+    private fun showObdProConnectorDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("OBD2 Pro — Choisir l'interface")
+            .setItems(
+                arrayOf(
+                    "Bluetooth Classic (ELM327 v1.5 / v2.1 appairé)",
+                    "Bluetooth BLE (Vgate iCar Pro / Viecar / Konnwei)",
+                    "Wi-Fi OBD2 TCP (192.168.0.10:35000)"
+                )
+            ) { _, which ->
+                when (which) {
+                    0 -> requestBtPermissionsAndRun { showObdDevicePicker() }
+                    1 -> requestBtPermissionsAndRun { showBleScannerDialog() }
+                    2 -> showWifiObdDialog()
+                }
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
     }
 
     @SuppressLint("MissingPermission")
@@ -622,20 +938,22 @@ class MainActivity : Activity(), SensorEventListener {
 
         val sorted = bonded.sortedByDescending { dev ->
             val n = (dev.name ?: "").lowercase(Locale.US)
-            n.contains("obd") || n.contains("elm") || n.contains("vgate") || n.contains("viecar") || n.contains("autopro")
+            n.contains("obd") || n.contains("elm") || n.contains("vgate") ||
+                n.contains("viecar") || n.contains("konnwei") || n.contains("icar") || n.contains("autopro")
         }
         val labels = sorted.map { "${it.name ?: "Appareil BT"} (${it.address})" }.toTypedArray()
 
         AlertDialog.Builder(this)
-            .setTitle("Choisir votre Calculateur / ELM327")
+            .setTitle("Bluetooth Classic — ELM327")
             .setItems(labels) { _, idx ->
                 val chosen = sorted[idx]
                 val name = chosen.name ?: "ELM327"
                 prefs.edit()
+                    .putString("obd_transport", ObdTransport.BT_CLASSIC.id)
                     .putString("obd_mac", chosen.address)
                     .putString("obd_name", name)
                     .apply()
-                obdClient.connect(chosen.address, name)
+                obdClient.connectBluetoothClassic(chosen.address, name)
             }
             .setNegativeButton("Paramètres BT") { _, _ ->
                 openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
@@ -643,26 +961,145 @@ class MainActivity : Activity(), SensorEventListener {
             .show()
     }
 
+    @SuppressLint("MissingPermission")
+    private fun showBleScannerDialog() {
+        if (!hasBleScanLocationPermission()) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 103)
+            return
+        }
+        val adapter = try {
+            @Suppress("DEPRECATION")
+            BluetoothAdapter.getDefaultAdapter()
+        } catch (_: Exception) {
+            null
+        }
+        if (adapter == null || !adapter.isEnabled) {
+            openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
+            Toast.makeText(this, "Activez le Bluetooth pour scanner en BLE", Toast.LENGTH_LONG).show()
+            return
+        }
+        val scanner: BluetoothLeScanner? = adapter.bluetoothLeScanner
+        if (scanner == null) {
+            Toast.makeText(this, "Scanner BLE indisponible sur cet appareil", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val foundDevices = mutableListOf<BluetoothDevice>()
+        val foundLabels = mutableListOf<String>()
+        val listAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, foundLabels)
+
+        val scanCallback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                val dev = result.device ?: return
+                val addr = dev.address ?: return
+                if (foundDevices.any { it.address == addr }) return
+                val name = try { dev.name } catch (_: Exception) { null } ?: "BLE OBD (${addr.takeLast(5)})"
+                runOnUiThread {
+                    if (foundDevices.none { it.address == addr }) {
+                        foundDevices.add(dev)
+                        foundLabels.add("$name · $addr (${result.rssi} dBm)")
+                        listAdapter.notifyDataSetChanged()
+                    }
+                }
+            }
+        }
+
+        var stopped = false
+        fun stopBleScan() {
+            if (stopped) return
+            stopped = true
+            try { scanner.stopScan(scanCallback) } catch (_: Exception) {}
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Scan Bluetooth BLE (OBD2 Pro)...")
+            .setAdapter(listAdapter) { _, idx ->
+                stopBleScan()
+                val chosen = foundDevices[idx]
+                val name = try { chosen.name } catch (_: Exception) { null } ?: "BLE OBD2"
+                prefs.edit()
+                    .putString("obd_transport", ObdTransport.BLE.id)
+                    .putString("obd_mac", chosen.address)
+                    .putString("obd_name", name)
+                    .apply()
+                obdClient.connectBle(chosen.address, name)
+            }
+            .setNegativeButton("Annuler") { _, _ -> stopBleScan() }
+            .create()
+
+        dialog.setOnDismissListener { stopBleScan() }
+        dialog.show()
+
+        try {
+            scanner.startScan(scanCallback)
+            uiHandler.postDelayed({ stopBleScan() }, 10_000L)
+        } catch (_: Exception) {
+            stopBleScan()
+            Toast.makeText(this, "Impossible de démarrer le scan BLE", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showWifiObdDialog() {
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).roundToInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (8 * density).roundToInt(), pad, (4 * density).roundToInt())
+        }
+        val etHost = EditText(this).apply {
+            hint = "Adresse IP ELM327 (ex: 192.168.0.10)"
+            setText(prefs.getString("obd_wifi_host", "192.168.0.10"))
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        val etPort = EditText(this).apply {
+            hint = "Port TCP (ex: 35000)"
+            setText(prefs.getInt("obd_wifi_port", 35000).toString())
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        box.addView(etHost)
+        box.addView(etPort)
+
+        AlertDialog.Builder(this)
+            .setTitle("OBD2 Wi-Fi (TCP)")
+            .setMessage("Connectez la tablette au point d'accès Wi-Fi de votre ELM327 puis validez :")
+            .setView(box)
+            .setPositiveButton("Connecter") { _, _ ->
+                val host = etHost.text.toString().trim().ifBlank { "192.168.0.10" }
+                val port = etPort.text.toString().trim().toIntOrNull() ?: 35000
+                prefs.edit()
+                    .putString("obd_transport", ObdTransport.WIFI.id)
+                    .putString("obd_wifi_host", host)
+                    .putInt("obd_wifi_port", port)
+                    .apply()
+                obdClient.connectWifi(host, port)
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
     private fun applyObdTelemetry(t: ObdTelemetry) {
         latestObd = t
+        val density = resources.displayMetrics.density
+        val accent = Color.parseColor(activeTheme.accentHex)
 
         if (t.connected) {
-            btnObd.setBackgroundResource(R.drawable.glass_card_active)
-            ivObd.setColorFilter(Color.parseColor("#22D3EE"))
-            tvObdStatus.setTextColor(Color.parseColor("#22D3EE"))
+            btnObd.background = CockpitThemes.buildCardDrawable(activeTheme, 20f, density, active = true)
+            ivObd.setColorFilter(accent)
+            tvObdStatus.setTextColor(accent)
             tvObdStatus.text = t.protocol.ifBlank { getString(R.string.obd_connected) }
         } else if (t.connecting) {
-            btnObd.setBackgroundResource(R.drawable.glass_pill)
+            btnObd.background = CockpitThemes.buildCardDrawable(activeTheme, 20f, density, active = false)
             ivObd.setColorFilter(Color.parseColor("#F59E0B"))
             tvObdStatus.setTextColor(Color.parseColor("#F59E0B"))
             tvObdStatus.text = getString(R.string.obd_connecting)
         } else {
-            btnObd.setBackgroundResource(R.drawable.glass_pill)
+            btnObd.background = CockpitThemes.buildCardDrawable(activeTheme, 20f, density, active = false)
             ivObd.setColorFilter(Color.parseColor("#94A3B8"))
             tvObdStatus.setTextColor(Color.parseColor("#94A3B8"))
             tvObdStatus.text = t.statusText.ifBlank { getString(R.string.obd_disconnected) }
         }
 
+        refreshBrandVinLabel()
         refreshSpeedAndRpm()
 
         // Carburant (012F)
@@ -750,7 +1187,6 @@ class MainActivity : Activity(), SensorEventListener {
             tvMaintValue.setTextColor(Color.WHITE)
         }
 
-        // Batterie 12V ECU (ATRV / 0142) vs Système
         updateBatteryInfo()
 
         // Température extérieure réelle (0146)
@@ -758,13 +1194,10 @@ class MainActivity : Activity(), SensorEventListener {
             dockClimateTemp.text = "${amb}°"
         }
 
-        // Si un scan DTC Mode 03 vient de finir
-        if (pendingDtcPopup && t.connected && t.dtcCodes.isNotEmpty()) {
+        // Popup Scan DTC Mode 03 / 07 terminé
+        if (pendingDtcPopup && t.connected && t.dtcScanCompleted) {
             pendingDtcPopup = false
-            showDtcResultDialog(t.dtcCodes)
-        } else if (pendingDtcPopup && t.connected && t.dtcCount == 0) {
-            pendingDtcPopup = false
-            showDtcResultDialog(emptyList())
+            showDtcResultDialog(t.dtcCodes, t.pendingDtcCodes)
         }
     }
 
@@ -791,7 +1224,7 @@ class MainActivity : Activity(), SensorEventListener {
         val rpm = latestObd.rpm
         val rpmText = if (rpm != null) "$rpm tr/min" else "RPM : —"
         val srcText = when {
-            latestObd.connected -> "ECU OBD2"
+            latestObd.connected -> "ECU ${latestObd.transport.label}"
             gpsSpeedKmh != null -> "GPS Actif"
             else -> "Toucher pour GPS"
         }
@@ -805,23 +1238,39 @@ class MainActivity : Activity(), SensorEventListener {
         }
         pendingDtcPopup = true
         obdClient.requestDtcScan()
-        Toast.makeText(this, "Lecture défauts calculateur (Mode 03)...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Scan OBD2 Pro Modes 03 & 07 en cours...", Toast.LENGTH_SHORT).show()
     }
 
-    private fun showDtcResultDialog(codes: List<String>) {
-        val msg = if (codes.isEmpty()) {
-            "Aucun code défaut (DTC) détecté dans le calculateur moteur.\n\nTémoin MIL : ${if (latestObd.milOn) "ALLUMÉ" else "ÉTEINT"}"
+    private fun showDtcResultDialog(confirmed: List<String>, pending: List<String>) {
+        val sb = StringBuilder()
+        sb.append("Témoin moteur (MIL) : ").append(if (latestObd.milOn) "ALLUMÉ" else "ÉTEINT").append("\n\n")
+
+        sb.append("▶ Défauts Confirmés (Mode 03) : ").append(confirmed.size).append("\n")
+        if (confirmed.isEmpty()) {
+            sb.append("   Aucun défaut confirmé.\n")
         } else {
-            "Codes défauts trouvés (${codes.size}) :\n\n" + codes.joinToString("\n") { "• $it" }
+            confirmed.forEach { code ->
+                sb.append("• ").append(code).append(" — ").append(DtcDictionary.describe(code)).append("\n")
+            }
         }
+
+        sb.append("\n▶ Défauts En Attente / Intermittents (Mode 07) : ").append(pending.size).append("\n")
+        if (pending.isEmpty()) {
+            sb.append("   Aucun défaut en attente.\n")
+        } else {
+            pending.forEach { code ->
+                sb.append("• ").append(code).append(" — ").append(DtcDictionary.describe(code)).append("\n")
+            }
+        }
+
         val b = AlertDialog.Builder(this)
-            .setTitle("Diagnostic Calculateur OBD2")
-            .setMessage(msg)
+            .setTitle("Diagnostic OBD2 Pro")
+            .setMessage(sb.toString().trim())
             .setPositiveButton("Fermer", null)
-        if (codes.isNotEmpty() || latestObd.milOn) {
+        if (confirmed.isNotEmpty() || pending.isNotEmpty() || latestObd.milOn) {
             b.setNeutralButton("Effacer défauts (Mode 04)") { _, _ ->
                 obdClient.requestClearDtcs()
-                Toast.makeText(this, "Effacement Mode 04 envoyé au calculateur", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Commande Mode 04 envoyée au calculateur", Toast.LENGTH_SHORT).show()
             }
         }
         b.show()
@@ -830,16 +1279,26 @@ class MainActivity : Activity(), SensorEventListener {
     private fun showAllSensorsDialog() {
         val t = latestObd
         val lines = mutableListOf<String>()
-        lines.add("=== CALCULATEUR MOTEUR (OBD2) ===")
-        lines.add("Connexion : ${if (t.connected) "${t.deviceName} (${t.protocol})" else "Non connecté (toucher Calculateur ECU)"}")
+        lines.add("=== CALCULATEUR MOTEUR (OBD2 PRO) ===")
+        lines.add("Interface : ${if (t.connected) "${t.deviceName} · ${t.transport.label} (${t.protocol})" else "Non connecté"}")
+        if (t.vin.isNotBlank()) {
+            lines.add("VIN / Châssis : ${t.vin} (${t.vinBrand})")
+        }
         lines.add("Vitesse ECU : ${t.speedKmh?.let { "$it km/h" } ?: "—"}")
         lines.add("Régime moteur : ${t.rpm?.let { "$it tr/min" } ?: "—"}")
         lines.add("Batterie 12V ECU : ${t.batteryVoltageV?.let { String.format(Locale.US, "%.2f V", it) } ?: "—"}")
         lines.add("Température LDR : ${t.coolantTempC?.let { "$it °C" } ?: "—"}")
         lines.add("Température Huile : ${t.oilTempC?.let { "$it °C" } ?: "—"}")
-        lines.add("Air Admission : ${t.intakeTempC?.let { "$it °C" } ?: "—"}")
+        lines.add("Air Admission (IAT) : ${t.intakeTempC?.let { "$it °C" } ?: "—"}")
         lines.add("Charge Moteur : ${t.engineLoadPct?.let { "$it %" } ?: "—"}")
-        lines.add("Papillon Gaz : ${t.throttlePct?.let { "$it %" } ?: "—"}")
+        lines.add("Papillon Gaz (TPS) : ${t.throttlePct?.let { "$it %" } ?: "—"}")
+        lines.add("Pression Turbo / MAP : ${t.mapKpa?.let { "$it kPa" } ?: "—"}")
+        lines.add("Débitmètre Air (MAF) : ${t.mafGs?.let { String.format(Locale.US, "%.1f g/s", it) } ?: "—"}")
+        lines.add("Avance Allumage : ${t.timingAdvanceDeg?.let { String.format(Locale.US, "%.1f°", it) } ?: "—"}")
+        lines.add("Trim Court (STFT) : ${t.stftPct?.let { String.format(Locale.US, "%+.1f %%", it) } ?: "—"}")
+        lines.add("Trim Long (LTFT) : ${t.ltftPct?.let { String.format(Locale.US, "%+.1f %%", it) } ?: "—"}")
+        lines.add("Pression Rampe Carb. : ${t.fuelRailKpa?.let { "$it kPa" } ?: "—"}")
+        lines.add("Pression Baro ECU : ${t.baroKpa?.let { "$it kPa" } ?: "—"}")
         lines.add("Niveau Carburant : ${t.fuelLevelPct?.let { "$it %" } ?: "—"}")
         lines.add("Temp. Extérieure ECU : ${t.ambientTempC?.let { "$it °C" } ?: "—"}")
         lines.add("Défauts DTC : ${t.dtcCount?.toString() ?: "—"} (MIL ${if (t.milOn) "ON" else "OFF"})")
@@ -850,15 +1309,15 @@ class MainActivity : Activity(), SensorEventListener {
         lines.add("Force G (Accél.) : ${String.format(Locale.US, "%.2f G", gForce)}")
         lines.add("Boussole / Cap : ${headingDeg?.let { "$it°" } ?: "—"}")
         lines.add("Luminosité : ${lightLux?.let { "$it lux" } ?: "—"}")
-        lines.add("Pression Baro : ${pressureHpa?.let { "$it hPa" } ?: "Non équipé"}")
+        lines.add("Pression Baro Tablet : ${pressureHpa?.let { "$it hPa" } ?: "Non équipé"}")
         lines.add("Batterie Appareil : ${deviceBatteryPct?.let { "$it%" } ?: "—"} · ${deviceBatteryVolt?.let { String.format(Locale.US, "%.2f V", it) } ?: "—"} (${deviceBatteryTempC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—"})")
 
         AlertDialog.Builder(this)
-            .setTitle("Capteurs Système & Calculateur")
+            .setTitle("OBD2 Pro · Télémétrie & Capteurs")
             .setMessage(lines.joinToString("\n"))
             .setPositiveButton("OK", null)
-            .setNeutralButton(if (t.connected) "Scan DTC" else "Connecter OBD2") { _, _ ->
-                if (t.connected) triggerDtcScan() else handleObdClick()
+            .setNeutralButton(if (t.connected) "Scan DTC" else "Connecter OBD2 Pro") { _, _ ->
+                if (t.connected) triggerDtcScan() else showObdProConnectorDialog()
             }
             .show()
     }
@@ -882,29 +1341,22 @@ class MainActivity : Activity(), SensorEventListener {
             cm?.getNetworkInfo(ConnectivityManager.TYPE_WIFI)?.isConnected == true
         }
 
+        val accent = Color.parseColor(activeTheme.accentHex)
         if (wifiOn) {
             tvWifiStatus.text = getString(R.string.status_connected)
-            tvWifiStatus.setTextColor(Color.parseColor("#22D3EE"))
-            ivWifi.setColorFilter(Color.parseColor("#22D3EE"))
+            tvWifiStatus.setTextColor(accent)
+            ivWifi.setColorFilter(accent)
         } else {
             tvWifiStatus.text = getString(R.string.status_offline)
             tvWifiStatus.setTextColor(Color.parseColor("#94A3B8"))
             ivWifi.setColorFilter(Color.parseColor("#94A3B8"))
         }
 
-        val btOn = try {
-            @Suppress("DEPRECATION")
-            BluetoothAdapter.getDefaultAdapter()?.isEnabled == true
-        } catch (_: SecurityException) {
-            false
-        } catch (_: Exception) {
-            false
-        }
-
+        val btOn = isBluetoothEnabled()
         if (btOn) {
             tvBtStatus.text = getString(R.string.status_connected)
-            tvBtStatus.setTextColor(Color.parseColor("#22D3EE"))
-            ivBt.setColorFilter(Color.parseColor("#22D3EE"))
+            tvBtStatus.setTextColor(accent)
+            ivBt.setColorFilter(accent)
         } else {
             tvBtStatus.text = getString(R.string.status_disconnected)
             tvBtStatus.setTextColor(Color.parseColor("#94A3B8"))
@@ -931,7 +1383,7 @@ class MainActivity : Activity(), SensorEventListener {
                 when {
                     ecuVolt < 11.9f || ecuVolt > 15.1f -> Color.parseColor("#EF4444")
                     ecuVolt >= 13.2f -> Color.parseColor("#10B981")
-                    else -> Color.parseColor("#22D3EE")
+                    else -> Color.parseColor(activeTheme.accentHex)
                 }
             )
         } else {
@@ -980,21 +1432,26 @@ class MainActivity : Activity(), SensorEventListener {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 101 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            startGpsIfPermitted()
-        } else if (requestCode == 102 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            showObdDevicePicker()
+        if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) return
+        when (requestCode) {
+            101 -> startGpsIfPermitted()
+            102 -> {
+                pendingActionAfterBtPerm?.invoke()
+                pendingActionAfterBtPerm = null
+            }
+            103 -> showBleScannerDialog()
         }
     }
 
     private fun selectGear(selected: String) {
         prefs.edit().putString("gear", selected).apply()
+        val density = resources.displayMetrics.density
         gearViews.forEach { (gear, tv) ->
             if (gear == selected) {
-                tv.setBackgroundResource(R.drawable.glass_pill_selected)
+                tv.background = CockpitThemes.buildCardDrawable(activeTheme, 10f, density, active = true)
                 tv.setTextColor(Color.WHITE)
             } else {
-                tv.setBackgroundResource(R.drawable.glass_pill)
+                tv.background = CockpitThemes.buildCardDrawable(activeTheme, 10f, density, active = false)
                 tv.setTextColor(Color.parseColor("#94A3B8"))
             }
         }
@@ -1008,20 +1465,20 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun renderClimatePill(tv: TextView, active: Boolean) {
+        val density = resources.displayMetrics.density
         if (active) {
-            tv.setBackgroundResource(R.drawable.glass_pill_selected)
+            tv.background = CockpitThemes.buildCardDrawable(activeTheme, 10f, density, active = true)
             tv.setTextColor(Color.WHITE)
         } else {
-            tv.setBackgroundResource(R.drawable.glass_pill)
+            tv.background = CockpitThemes.buildCardDrawable(activeTheme, 10f, density, active = false)
             tv.setTextColor(Color.parseColor("#94A3B8"))
         }
     }
 
     private fun renderFanBars(level: Int) {
+        val accent = Color.parseColor(activeTheme.accentHex)
         fanBars.forEachIndexed { idx, bar ->
-            bar.setBackgroundColor(
-                if (idx < level) Color.parseColor("#22D3EE") else Color.parseColor("#33FFFFFF")
-            )
+            bar.setBackgroundColor(if (idx < level) accent else Color.parseColor("#33FFFFFF"))
         }
     }
 

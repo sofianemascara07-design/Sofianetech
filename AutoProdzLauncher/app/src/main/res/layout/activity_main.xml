@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root_cockpit"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_cockpit">
 
-    <!-- COCKPIT HOME SCREEN (STYLE BG CAR HOME + OBD2 ECU & CAPTEURS SYSTÈME) -->
+    <!-- COCKPIT HOME SCREEN v0.6 (OBD2 PRO + THÈMES VOITURES & PROFILS TABLETTES) -->
     <LinearLayout
         android:id="@+id/cockpit_home"
         android:layout_width="match_parent"
@@ -15,7 +16,7 @@
         android:paddingRight="14dp"
         android:paddingBottom="10dp">
 
-        <!-- BARRE HAUTE : HORLOGE · WI-FI · BLUETOOTH · OBD2 ECU · TRAJET / TOTAL -->
+        <!-- BARRE HAUTE : HORLOGE · WI-FI · BLUETOOTH · OBD2 PRO · THÈME/ÉCRAN · TRAJET / TOTAL -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -49,7 +50,7 @@
                 android:id="@+id/btn_wifi"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
+                android:layout_marginStart="14dp"
                 android:orientation="vertical"
                 android:padding="4dp">
 
@@ -82,7 +83,7 @@
                         android:layout_marginStart="4dp"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:maxWidth="100dp"
+                        android:maxWidth="84dp"
                         android:text="@string/status_offline"
                         android:textColor="@color/texte_discret"
                         android:textSize="11sp" />
@@ -94,7 +95,7 @@
                 android:id="@+id/btn_bt"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="10dp"
                 android:orientation="vertical"
                 android:padding="4dp">
 
@@ -125,18 +126,21 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:maxWidth="84dp"
                         android:text="@string/status_disconnected"
                         android:textColor="@color/texte_discret"
                         android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Statut Calculateur OBD2 (1 clic pour lier ELM327) -->
+            <!-- Statut OBD2 Pro (BT Classic / BLE / Wi-Fi) -->
             <LinearLayout
                 android:id="@+id/btn_obd"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="10dp"
                 android:background="@drawable/glass_pill"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
@@ -163,6 +167,42 @@
                     android:maxWidth="135dp"
                     android:text="@string/obd_disconnected"
                     android:textColor="@color/texte_discret"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Sélecteur Thème Voiture & Profil Tablette -->
+            <LinearLayout
+                android:id="@+id/btn_theme"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/glass_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="9dp"
+                android:paddingTop="5dp"
+                android:paddingRight="9dp"
+                android:paddingBottom="5dp">
+
+                <ImageView
+                    android:id="@+id/iv_theme"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:contentDescription="@string/theme_label"
+                    android:src="@drawable/ic_steering"
+                    android:tint="@color/accent" />
+
+                <TextView
+                    android:id="@+id/tv_theme_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:maxWidth="130dp"
+                    android:text="COOLRAY · AUTO"
+                    android:textColor="@color/texte"
                     android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -200,7 +240,7 @@
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="14dp"
+                android:layout_marginStart="12dp"
                 android:gravity="end"
                 android:orientation="vertical">
 
@@ -236,6 +276,7 @@
 
         <!-- ZONE CENTRALE 3 COLONNES -->
         <LinearLayout
+            android:id="@+id/center_columns"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginTop="6dp"
@@ -245,6 +286,7 @@
 
             <!-- COLONNE GAUCHE : VITESSE / RÉGIME & CARBURANT / CAPTEURS -->
             <LinearLayout
+                android:id="@+id/col_left"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="24"
@@ -366,8 +408,9 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- COLONNE CENTRALE : VOITURE 3/4 + P R N D -->
+            <!-- COLONNE CENTRALE : MODÈLE / VIN + VOITURE 3/4 + P R N D -->
             <LinearLayout
+                android:id="@+id/col_center"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_marginLeft="8dp"
@@ -375,6 +418,18 @@
                 android:layout_weight="52"
                 android:gravity="center"
                 android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tv_ecu_brand_vin"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:letterSpacing="0.08"
+                    android:maxLines="1"
+                    android:text="COOLRAY / X50"
+                    android:textColor="@color/texte_discret"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
 
                 <ImageView
                     android:id="@+id/iv_hero_car"
@@ -442,8 +497,9 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- COLONNE DROITE : ÉTAT VÉHICULE & ECU · BATTERIE 12V · CAPTEURS / DTC / GPS -->
+            <!-- COLONNE DROITE : ÉTAT VÉHICULE & ECU · BATTERIE 12V · OBD2 PRO / DTC / THÈME -->
             <LinearLayout
+                android:id="@+id/col_right"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="24"
@@ -708,7 +764,7 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- 3 Raccourcis Capteurs / Diagnostic : Capteurs · Scan DTC · GPS / G -->
+                <!-- 3 Raccourcis : OBD2 Pro (Live PIDs) · Scan DTC (Mode 03/07/04) · Thème / GPS -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -727,10 +783,11 @@
                         android:padding="4dp">
 
                         <ImageView
+                            android:id="@+id/iv_tile_obd"
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:contentDescription="@string/toggle_steering"
-                            android:src="@drawable/ic_steering"
+                            android:src="@drawable/ic_obd"
                             android:tint="@color/accent" />
 
                         <TextView
@@ -759,7 +816,7 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:contentDescription="@string/toggle_washer"
-                            android:src="@drawable/ic_obd"
+                            android:src="@drawable/ic_wiper_wash"
                             android:tint="@color/texte_discret" />
 
                         <TextView
@@ -787,7 +844,7 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:contentDescription="@string/toggle_defrost"
-                            android:src="@drawable/ic_defrost"
+                            android:src="@drawable/ic_steering"
                             android:tint="@color/texte_discret" />
 
                         <TextView
@@ -806,6 +863,7 @@
 
         <!-- DOCK INFÉRIEUR : APPS ÉPINGLÉES · CARPLAY · CLIM / TEMP EXT · ANDROID AUTO · RADIO · GRILLE APPS -->
         <LinearLayout
+            android:id="@+id/dock_bar"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:orientation="horizontal">
@@ -922,6 +980,7 @@
 
             <!-- Barre Climatisation / Température Extérieure ECU -->
             <LinearLayout
+                android:id="@+id/dock_climate"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_marginEnd="6dp"
@@ -1162,6 +1221,7 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/tv_drawer_title"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"

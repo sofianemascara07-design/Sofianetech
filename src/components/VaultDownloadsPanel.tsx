@@ -129,7 +129,7 @@ const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
   makeFallbackPack(
     'pack1_autoprodz', 1,
     'Pack 1 · AutoProdz Launcher DZ (Officiel) + Google Maps + GPS Algérie + Multimédia & Coran DZ',
-    'Pack 1 · AutoProdz Launcher', 'Pack1_AutoProdzLauncher_Complet.zip', 'Officiel DZ · Android 5.0–14',
+    'Pack 1 · AutoProdz Launcher', 'Pack1_AutoProdzLauncher_Complet.zip', 'Officiel DZ · Android 5.0–16',
     {
       repo: 'sofianemascara07-design/Sofianetech',
       label: 'AutoProdz Launcher DZ (Officiel Maison)',
@@ -137,10 +137,10 @@ const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
       officialReleasesUrl: 'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
     },
     {
-      androidVersions: 'Android 5.0 à 14 (API 21+)',
-      hardwareTargets: 'Tous autoradios chinois, écrans 7"–12" & tablettes Android',
+      androidVersions: 'Android 5.0 à 16 (API 21+)',
+      hardwareTargets: 'Autoradios & tablettes 7"–14" + OBD2 BT / BLE / Wi-Fi',
       ramMinimum: '1 Go RAM minimum',
-      compatibilityMessage: 'Compatibilité Universelle Officielle AutoPro DZ (Android 5.0 à 14) : ultra-léger, horloge cockpit, barre de favoris défilable, grille auto-ajustable et boutons Paramètres/Actualiser sans Play Services.',
+      compatibilityMessage: 'Compatibilité Officielle AutoPro DZ v0.6 (Android 5.0 à 16) : OBD2 Pro (BT Classic, BLE Vgate/iCar, Wi-Fi 192.168.0.10:35000), VIN, 16+ PIDs, Modes 03/07/04, capteurs système et 6 thèmes voitures par modèle & taille tablette.',
     }
   ),
   makeFallbackPack(
@@ -1363,19 +1363,18 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 Android 5.0 à 16 (API 21+)
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-950/90 text-cyan-300 border border-cyan-500/40">
-                OBD2 ELM327 + Capteurs Système
+                OBD2 Pro (BT · BLE · Wi-Fi) + Thèmes Voitures
               </span>
             </div>
 
             <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-              AutoProdz Launcher DZ — Cockpit OBD2 &amp; Capteurs (.APK)
+              AutoProdz Launcher DZ v0.6 — OBD2 Pro &amp; Thèmes Modèles (.APK)
             </h2>
             <p className="text-xs sm:text-sm text-slate-200 max-w-3xl leading-relaxed">
-              Interface cockpit style voiture avec{' '}
-              <strong className="text-cyan-300">télémétrie OBD2 ELM327 Bluetooth</strong>{' '}
-              (LDR, Huile, Charge ECU, Carburant, RPM, Vitesse, Tension 12V, Scan &amp; Effacement DTC),{' '}
-              <strong className="text-emerald-300">capteurs système en direct</strong>{' '}
-              (GPS, Force G, Boussole, Pression, Luminosité, Wi-Fi/BT) et dock CarPlay / Android Auto.
+              Cockpit personnalisable selon <strong className="text-amber-300">votre véhicule et taille tablette (6&quot; à 14&quot;)</strong> avec{' '}
+              <strong className="text-cyan-300">OBD2 Pro Bluetooth Classic, BLE &amp; Wi-Fi</strong>{' '}
+              (VIN, 16+ PIDs temps réel, LDR, Huile, Turbo MAP/MAF, Trims, Modes 03/07/04 en français) et{' '}
+              <strong className="text-emerald-300">capteurs système en direct</strong>.
             </p>
           </div>
 
