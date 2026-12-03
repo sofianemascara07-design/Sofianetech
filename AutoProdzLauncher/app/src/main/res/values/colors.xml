@@ -6,4 +6,5 @@
     <color name="texte">#FFFFFF</color>
     <color name="texte_discret">#94A3B8</color>
     <color name="texte_muted">#64748B</color>
+    <color name="ic_launcher_bg">#070B14</color>
 </resources>
