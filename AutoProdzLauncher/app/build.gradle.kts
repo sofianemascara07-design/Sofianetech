@@ -11,8 +11,8 @@ android {
         applicationId = "dz.autoprodz.launcher"
         minSdk = 21
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
         multiDexEnabled = false
     }
 

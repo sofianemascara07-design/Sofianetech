@@ -4,7 +4,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/bg_cockpit">
 
-    <!-- COCKPIT HOME SCREEN (STYLE BG CAR HOME) -->
+    <!-- COCKPIT HOME SCREEN (STYLE BG CAR HOME + OBD2 ECU & CAPTEURS SYSTÈME) -->
     <LinearLayout
         android:id="@+id/cockpit_home"
         android:layout_width="match_parent"
@@ -15,7 +15,7 @@
         android:paddingRight="14dp"
         android:paddingBottom="10dp">
 
-        <!-- BARRE HAUTE : HORLOGE · WI-FI · BLUETOOTH · TRAJET / TOTAL -->
+        <!-- BARRE HAUTE : HORLOGE · WI-FI · BLUETOOTH · OBD2 ECU · TRAJET / TOTAL -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -49,7 +49,7 @@
                 android:id="@+id/btn_wifi"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="20dp"
+                android:layout_marginStart="16dp"
                 android:orientation="vertical"
                 android:padding="4dp">
 
@@ -79,10 +79,10 @@
                         android:id="@+id/tv_wifi_status"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="5dp"
+                        android:layout_marginStart="4dp"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:maxWidth="120dp"
+                        android:maxWidth="100dp"
                         android:text="@string/status_offline"
                         android:textColor="@color/texte_discret"
                         android:textSize="11sp" />
@@ -94,7 +94,7 @@
                 android:id="@+id/btn_bt"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="18dp"
+                android:layout_marginStart="12dp"
                 android:orientation="vertical"
                 android:padding="4dp">
 
@@ -131,6 +131,42 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- Statut Calculateur OBD2 (1 clic pour lier ELM327) -->
+            <LinearLayout
+                android:id="@+id/btn_obd"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:background="@drawable/glass_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="9dp"
+                android:paddingTop="5dp"
+                android:paddingRight="9dp"
+                android:paddingBottom="5dp">
+
+                <ImageView
+                    android:id="@+id/iv_obd"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:contentDescription="@string/obd_label"
+                    android:src="@drawable/ic_obd"
+                    android:tint="@color/texte_discret" />
+
+                <TextView
+                    android:id="@+id/tv_obd_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:maxWidth="135dp"
+                    android:text="@string/obd_disconnected"
+                    android:textColor="@color/texte_discret"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
             <View
                 android:layout_width="0dp"
                 android:layout_height="1dp"
@@ -164,7 +200,7 @@
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="18dp"
+                android:layout_marginStart="14dp"
                 android:gravity="end"
                 android:orientation="vertical">
 
@@ -189,7 +225,7 @@
                 android:id="@+id/btn_top_settings"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="10dp"
                 android:background="@drawable/glass_pill"
                 android:contentDescription="@string/btn_settings"
                 android:padding="7dp"
@@ -207,14 +243,14 @@
             android:layout_weight="1"
             android:orientation="horizontal">
 
-            <!-- COLONNE GAUCHE : VITESSE & AUTONOMIE -->
+            <!-- COLONNE GAUCHE : VITESSE / RÉGIME & CARBURANT / CAPTEURS -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="24"
                 android:orientation="vertical">
 
-                <!-- Carte Vitesse -->
+                <!-- Carte Vitesse & RPM ECU -->
                 <LinearLayout
                     android:id="@+id/card_speed"
                     android:layout_width="match_parent"
@@ -223,7 +259,7 @@
                     android:layout_weight="1"
                     android:background="@drawable/glass_card"
                     android:orientation="vertical"
-                    android:padding="12dp">
+                    android:padding="11dp">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -246,7 +282,7 @@
                             android:includeFontPadding="false"
                             android:text="—"
                             android:textColor="@color/texte"
-                            android:textSize="34sp"
+                            android:textSize="32sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -256,18 +292,30 @@
                             android:layout_marginTop="6dp"
                             android:text="@string/unit_kmh"
                             android:textColor="@color/texte_discret"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_rpm_value"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="RPM : —  ·  GPS prêt"
+                        android:textColor="@color/accent"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Carte Autonomie -->
+                <!-- Carte Carburant & Capteurs Système -->
                 <LinearLayout
+                    android:id="@+id/card_range"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="1"
                     android:background="@drawable/glass_card"
                     android:orientation="vertical"
-                    android:padding="12dp">
+                    android:padding="11dp">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -282,14 +330,25 @@
                         android:layout_height="0dp"
                         android:layout_weight="1"
                         android:gravity="center_vertical"
-                        android:text="— km  /  — L"
+                        android:text="Carburant : — %"
                         android:textColor="@color/texte"
-                        android:textSize="16sp"
+                        android:textSize="15sp"
                         android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_sys_sensors_line"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="G : 0.00  ·  Cap : —°"
+                        android:textColor="@color/texte_discret"
+                        android:textSize="10sp" />
 
                     <FrameLayout
                         android:layout_width="match_parent"
-                        android:layout_height="10dp">
+                        android:layout_height="8dp">
 
                         <View
                             android:layout_width="match_parent"
@@ -298,12 +357,11 @@
                             android:background="#33FFFFFF" />
 
                         <View
-                            android:id="@+id/fuel_tick"
-                            android:layout_width="2dp"
-                            android:layout_height="9dp"
+                            android:id="@+id/fuel_fill"
+                            android:layout_width="0dp"
+                            android:layout_height="3dp"
                             android:layout_gravity="center_vertical"
-                            android:layout_marginStart="20dp"
-                            android:background="#CBD5E1" />
+                            android:background="#22D3EE" />
                     </FrameLayout>
                 </LinearLayout>
             </LinearLayout>
@@ -384,15 +442,16 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- COLONNE DROITE : ÉTAT VÉHICULE · BATTERIE · 3 BOUTONS RAPIDES -->
+            <!-- COLONNE DROITE : ÉTAT VÉHICULE & ECU · BATTERIE 12V · CAPTEURS / DTC / GPS -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="24"
                 android:orientation="vertical">
 
-                <!-- Carte État véhicule -->
+                <!-- Carte État véhicule & Calculateur -->
                 <LinearLayout
+                    android:id="@+id/card_health"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_marginBottom="6dp"
@@ -425,8 +484,9 @@
                             android:orientation="horizontal">
 
                             <View
-                                android:layout_width="12dp"
-                                android:layout_height="12dp"
+                                android:id="@+id/dot_coolant"
+                                android:layout_width="11dp"
+                                android:layout_height="11dp"
                                 android:background="@drawable/status_dot" />
 
                             <LinearLayout
@@ -444,11 +504,14 @@
                                     android:textStyle="bold" />
 
                                 <TextView
+                                    android:id="@+id/tv_coolant_val"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
                                     android:text="@string/no_data"
                                     android:textColor="@color/texte_muted"
-                                    android:textSize="8sp" />
+                                    android:textSize="9sp" />
                             </LinearLayout>
                         </LinearLayout>
 
@@ -461,8 +524,9 @@
                             android:orientation="horizontal">
 
                             <View
-                                android:layout_width="12dp"
-                                android:layout_height="12dp"
+                                android:id="@+id/dot_oil"
+                                android:layout_width="11dp"
+                                android:layout_height="11dp"
                                 android:background="@drawable/status_dot" />
 
                             <LinearLayout
@@ -480,11 +544,14 @@
                                     android:textStyle="bold" />
 
                                 <TextView
+                                    android:id="@+id/tv_oil_val"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
                                     android:text="@string/no_data"
                                     android:textColor="@color/texte_muted"
-                                    android:textSize="8sp" />
+                                    android:textSize="9sp" />
                             </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
@@ -496,7 +563,7 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <!-- Boîte -->
+                        <!-- Charge ECU -->
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -505,8 +572,9 @@
                             android:orientation="horizontal">
 
                             <View
-                                android:layout_width="12dp"
-                                android:layout_height="12dp"
+                                android:id="@+id/dot_load"
+                                android:layout_width="11dp"
+                                android:layout_height="11dp"
                                 android:background="@drawable/status_dot" />
 
                             <LinearLayout
@@ -518,21 +586,24 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="@string/health_gearbox"
+                                    android:text="@string/health_load"
                                     android:textColor="@color/texte"
                                     android:textSize="10sp"
                                     android:textStyle="bold" />
 
                                 <TextView
+                                    android:id="@+id/tv_load_val"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
                                     android:text="@string/no_data"
                                     android:textColor="@color/texte_muted"
-                                    android:textSize="8sp" />
+                                    android:textSize="9sp" />
                             </LinearLayout>
                         </LinearLayout>
 
-                        <!-- Pneus -->
+                        <!-- Air Admission -->
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -541,8 +612,9 @@
                             android:orientation="horizontal">
 
                             <View
-                                android:layout_width="12dp"
-                                android:layout_height="12dp"
+                                android:id="@+id/dot_intake"
+                                android:layout_width="11dp"
+                                android:layout_height="11dp"
                                 android:background="@drawable/status_dot" />
 
                             <LinearLayout
@@ -554,17 +626,20 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="@string/health_tires"
+                                    android:text="@string/health_intake"
                                     android:textColor="@color/texte"
                                     android:textSize="10sp"
                                     android:textStyle="bold" />
 
                                 <TextView
+                                    android:id="@+id/tv_intake_val"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
                                     android:text="@string/no_data"
                                     android:textColor="@color/texte_muted"
-                                    android:textSize="8sp" />
+                                    android:textSize="9sp" />
                             </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
@@ -601,8 +676,9 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Carte Batterie -->
+                <!-- Carte Batterie 12V ECU / Système -->
                 <LinearLayout
+                    android:id="@+id/card_battery"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="6dp"
@@ -620,7 +696,7 @@
                         android:layout_weight="1"
                         android:text="@string/battery_title"
                         android:textColor="@color/texte_discret"
-                        android:textSize="11sp" />
+                        android:textSize="10sp" />
 
                     <TextView
                         android:id="@+id/tv_battery_value"
@@ -628,11 +704,11 @@
                         android:layout_height="wrap_content"
                         android:text="— V"
                         android:textColor="@color/texte"
-                        android:textSize="12sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- 3 Raccourcis rapides : Volant · Gicleurs · Pare-brise -->
+                <!-- 3 Raccourcis Capteurs / Diagnostic : Capteurs · Scan DTC · GPS / G -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -655,7 +731,7 @@
                             android:layout_height="18dp"
                             android:contentDescription="@string/toggle_steering"
                             android:src="@drawable/ic_steering"
-                            android:tint="@color/texte_discret" />
+                            android:tint="@color/accent" />
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -664,7 +740,7 @@
                             android:ellipsize="end"
                             android:maxLines="1"
                             android:text="@string/toggle_steering"
-                            android:textColor="@color/texte_discret"
+                            android:textColor="@color/texte"
                             android:textSize="9sp" />
                     </LinearLayout>
 
@@ -683,7 +759,7 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:contentDescription="@string/toggle_washer"
-                            android:src="@drawable/ic_wiper_wash"
+                            android:src="@drawable/ic_obd"
                             android:tint="@color/texte_discret" />
 
                         <TextView
@@ -728,13 +804,13 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- DOCK INFÉRIEUR : APPS ÉPINGLÉES · CARPLAY · CLIM · ANDROID AUTO · RADIO · GRILLE APPS -->
+        <!-- DOCK INFÉRIEUR : APPS ÉPINGLÉES · CARPLAY · CLIM / TEMP EXT · ANDROID AUTO · RADIO · GRILLE APPS -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:orientation="horizontal">
 
-            <!-- Dock Slot 1 (Favori rapide 1) -->
+            <!-- Dock Slot 1 -->
             <FrameLayout
                 android:id="@+id/dock_slot_1"
                 android:layout_width="0dp"
@@ -765,7 +841,7 @@
                     android:visibility="gone" />
             </FrameLayout>
 
-            <!-- Dock Slot 2 (Favori rapide 2) -->
+            <!-- Dock Slot 2 -->
             <FrameLayout
                 android:id="@+id/dock_slot_2"
                 android:layout_width="0dp"
@@ -844,7 +920,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Barre Climatisation Centrale -->
+            <!-- Barre Climatisation / Température Extérieure ECU -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
@@ -1069,7 +1145,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- TIROIR APPLICATIONS (OUVERT VIA LE BOUTON GRILLE EN BAS À DROITE) -->
+    <!-- TIROIR APPLICATIONS -->
     <LinearLayout
         android:id="@+id/app_drawer"
         android:layout_width="match_parent"

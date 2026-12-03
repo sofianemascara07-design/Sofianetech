@@ -4680,18 +4680,18 @@ const LAUNCHER_PACK_DEFINITIONS: LauncherPackDefinition[] = [
     title: 'Pack 1 · AutoProdz Launcher DZ (Officiel) + Google Maps + GPS Algérie + Multimédia & Coran DZ',
     shortTitle: 'Pack 1 · AutoProdz Launcher',
     zipFileName: 'Pack1_AutoProdzLauncher_Complet.zip',
-    badge: 'Officiel DZ · Android 5.0–14',
+    badge: 'Officiel DZ · Android 5.0–16',
     launcherSpec: {
       repo: 'sofianemascara07-design/Sofianetech',
       assetHint: 'AutoProdzLauncher',
       label: 'AutoProdz Launcher DZ (Officiel Maison)',
     },
     compatibility: {
-      androidVersions: 'Android 5.0 à 14 (API 21+)',
-      hardwareTargets: 'Tous autoradios chinois, écrans 7"–12" & tablettes Android',
+      androidVersions: 'Android 5.0 à 16 (API 21+)',
+      hardwareTargets: 'Tous autoradios chinois, écrans 7"–12" & tablettes Android + ELM327 Bluetooth',
       ramMinimum: '1 Go RAM minimum',
       compatibilityMessage:
-        'Compatibilité Universelle Officielle AutoPro DZ (Android 5.0 à 14) : ultra-léger, horloge cockpit, barre de favoris défilable, grille auto-ajustable et boutons Paramètres/Actualiser sans Play Services.',
+        'Compatibilité Officielle AutoPro DZ (Android 5.0 à 16) : cockpit avec calculateur OBD2 ELM327 en direct (LDR, Huile, Charge, Carburant, RPM, Vitesse, Tension 12V, Scan DTC) et tous les capteurs système (GPS, Force G, Boussole, Baromètre, Luminosité).',
     },
   },
   {

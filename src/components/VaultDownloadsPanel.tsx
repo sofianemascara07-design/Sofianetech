@@ -1360,22 +1360,22 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 <span>NOUVEAU · LAUNCHER OFFICIEL AUTOPRO DZ</span>
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">
-                Android 5.0 à 14 (API 21+)
+                Android 5.0 à 16 (API 21+)
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-950/90 text-cyan-300 border border-cyan-500/40">
-                Écrans 7&quot;–12&quot; · Sans Play Services
+                OBD2 ELM327 + Capteurs Système
               </span>
             </div>
 
             <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-              AutoProdz Launcher DZ — Écran d&apos;Accueil Voiture Officiel (.APK)
+              AutoProdz Launcher DZ — Cockpit OBD2 &amp; Capteurs (.APK)
             </h2>
             <p className="text-xs sm:text-sm text-slate-200 max-w-3xl leading-relaxed">
-              Interface cockpit sombre dédiée aux autoradios et tablettes Android :{' '}
-              <strong className="text-cyan-300">horloge &amp; date FR</strong>,{' '}
-              <strong className="text-cyan-300">barre de favoris défilable</strong> (appui long),{' '}
-              <strong className="text-cyan-300">grille auto-ajustable</strong>, boutons{' '}
-              <strong className="text-emerald-300">Paramètres &amp; Actualiser</strong> et détection automatique des nouvelles applications installées.
+              Interface cockpit style voiture avec{' '}
+              <strong className="text-cyan-300">télémétrie OBD2 ELM327 Bluetooth</strong>{' '}
+              (LDR, Huile, Charge ECU, Carburant, RPM, Vitesse, Tension 12V, Scan &amp; Effacement DTC),{' '}
+              <strong className="text-emerald-300">capteurs système en direct</strong>{' '}
+              (GPS, Force G, Boussole, Pression, Luminosité, Wi-Fi/BT) et dock CarPlay / Android Auto.
             </p>
           </div>
 
