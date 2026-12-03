@@ -1,5 +1,0 @@
-<resources>
-    <string name="app_name">AutoProdz Launcher</string>
-    <string name="hint_favoris">Appui long sur une application pour l\'ajouter aux favoris</string>
-    <string name="erreur_lancement">Impossible d\'ouvrir cette application</string>
-</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AutoProdz Launcher</string>
+    <string name="brand_badge">AUTOPRO DZ</string>
+    <string name="favorites_title">FAVORIS</string>
+    <string name="hint_favoris">Appui long sur une app pour l\'ajouter ici</string>
+    <string name="btn_settings">Paramètres</string>
+    <string name="btn_refresh">Actualiser</string>
+    <string name="erreur_lancement">Impossible d\'ouvrir cette application</string>
+</resources>

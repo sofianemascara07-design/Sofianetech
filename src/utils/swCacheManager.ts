@@ -1,4 +1,4 @@
-export const APP_BUILD_VERSION = '2026.11.24-VAULT-250M-4';
+export const APP_BUILD_VERSION = '2026.12.03-ADMIN-V5';
 
 export interface CacheHealthState {
   buildVersion: string;
@@ -77,14 +77,25 @@ export function registerAutoUpdateServiceWorker(
       // Ignore en environnement dev HTTP sans HTTPS
     });
 
-  // Vérification distante périodique de /version.json (anti-écran figé)
-  const checkTimer = setInterval(() => {
+  // Vérification immédiate + périodique de /version.json (anti-écran figé)
+  const runVersionGuard = () => {
     void checkRemoteVersionUpdate().then((res) => {
       if (res.updateDetected && res.remoteVersion) {
         onUpdateDetected?.(res.remoteVersion);
+        try {
+          const guardKey = 'autopro_reloaded_for_version';
+          if (window.sessionStorage.getItem(guardKey) !== res.remoteVersion) {
+            window.sessionStorage.setItem(guardKey, res.remoteVersion);
+            void forcePurgeCachesAndReload();
+          }
+        } catch {
+          // Ignore sessionStorage errors in private mode
+        }
       }
     });
-  }, 5 * 60 * 1000);
+  };
+  runVersionGuard();
+  const checkTimer = setInterval(runVersionGuard, 5 * 60 * 1000);
 
   return () => {
     navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
