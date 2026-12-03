@@ -3446,6 +3446,19 @@ app.post('/api/vault/download/:id', requireAuth, (req: AuthenticatedRequest, res
 
 const OFFICIAL_GITHUB_REPOS: OfficialGithubRepoEntry[] = [
   {
+    repo: 'sofianemascara07-design/Sofianetech',
+    owner: 'sofianemascara07-design',
+    name: 'Sofianetech',
+    displayName: 'AutoProdz Launcher DZ (Officiel Maison)',
+    category: 'Autoradio & Média',
+    license: 'Officiel AutoPro DZ (Gratuit Abonnés)',
+    descriptionFr:
+      'Launcher cockpit officiel AutoProdz DZ (Android 5.0 à 14 · minSdk 21) : horloge, favoris défilables, grille auto 7"–12", Paramètres/Actualiser et détection auto des apps.',
+    officialHtmlUrl:
+      'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
+    extensions: ['.apk'],
+  },
+  {
     repo: 'yuliskov/SmartTube',
     owner: 'yuliskov',
     name: 'SmartTube',
@@ -4661,6 +4674,26 @@ const PACK_COMMON_APPS_SUITE: PackAppSpec[] = [
 ];
 
 const LAUNCHER_PACK_DEFINITIONS: LauncherPackDefinition[] = [
+  {
+    id: 'pack1_autoprodz',
+    packNumber: 1,
+    title: 'Pack 1 · AutoProdz Launcher DZ (Officiel) + Google Maps + GPS Algérie + Multimédia & Coran DZ',
+    shortTitle: 'Pack 1 · AutoProdz Launcher',
+    zipFileName: 'Pack1_AutoProdzLauncher_Complet.zip',
+    badge: 'Officiel DZ · Android 5.0–14',
+    launcherSpec: {
+      repo: 'sofianemascara07-design/Sofianetech',
+      assetHint: 'AutoProdzLauncher',
+      label: 'AutoProdz Launcher DZ (Officiel Maison)',
+    },
+    compatibility: {
+      androidVersions: 'Android 5.0 à 14 (API 21+)',
+      hardwareTargets: 'Tous autoradios chinois, écrans 7"–12" & tablettes Android',
+      ramMinimum: '1 Go RAM minimum',
+      compatibilityMessage:
+        'Compatibilité Universelle Officielle AutoPro DZ (Android 5.0 à 14) : ultra-léger, horloge cockpit, barre de favoris défilable, grille auto-ajustable et boutons Paramètres/Actualiser sans Play Services.',
+    },
+  },
   {
     id: 'pack4_strada_os',
     packNumber: 4,

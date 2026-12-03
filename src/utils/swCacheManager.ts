@@ -1,4 +1,4 @@
-export const APP_BUILD_VERSION = '2026.12.03-ADMIN-V5';
+export const APP_BUILD_VERSION = '2026.12.03-LAUNCHER-V6';
 
 export interface CacheHealthState {
   buildVersion: string;

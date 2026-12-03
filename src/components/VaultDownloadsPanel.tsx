@@ -127,6 +127,23 @@ function makeFallbackPack(
 
 const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
   makeFallbackPack(
+    'pack1_autoprodz', 1,
+    'Pack 1 · AutoProdz Launcher DZ (Officiel) + Google Maps + GPS Algérie + Multimédia & Coran DZ',
+    'Pack 1 · AutoProdz Launcher', 'Pack1_AutoProdzLauncher_Complet.zip', 'Officiel DZ · Android 5.0–14',
+    {
+      repo: 'sofianemascara07-design/Sofianetech',
+      label: 'AutoProdz Launcher DZ (Officiel Maison)',
+      fileName: 'AutoProdzLauncher.apk',
+      officialReleasesUrl: 'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
+    },
+    {
+      androidVersions: 'Android 5.0 à 14 (API 21+)',
+      hardwareTargets: 'Tous autoradios chinois, écrans 7"–12" & tablettes Android',
+      ramMinimum: '1 Go RAM minimum',
+      compatibilityMessage: 'Compatibilité Universelle Officielle AutoPro DZ (Android 5.0 à 14) : ultra-léger, horloge cockpit, barre de favoris défilable, grille auto-ajustable et boutons Paramètres/Actualiser sans Play Services.',
+    }
+  ),
+  makeFallbackPack(
     'pack4_strada_os', 4,
     'Pack 4 · Strada OS + Google Maps + GPS Algérie + Multimédia & Coran DZ',
     'Pack 4 · Strada OS', 'Pack4_StradaOS_Complet.zip', 'Universel · Android 4.1–14',
@@ -336,9 +353,10 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   const [copiedHashId, setCopiedHashId] = useState<string | null>(null);
   const [importingPack4, setImportingPack4] = useState<boolean>(false);
   const [launcherPacks, setLauncherPacks] = useState<LauncherPackManifest[]>(LAUNCHER_PACKS_FALLBACK);
-  const [selectedPackId, setSelectedPackId] = useState<string>('pack4_strada_os');
+  const [selectedPackId, setSelectedPackId] = useState<string>('pack1_autoprodz');
   const [showPack4IndividualList, setShowPack4IndividualList] = useState<boolean>(false);
   const [pack4BusyRepo, setPack4BusyRepo] = useState<string | null>(null);
+  const [downloadingAutoProdzApk, setDownloadingAutoProdzApk] = useState<boolean>(false);
   const [pack4Progress, setPack4Progress] = useState<{
     active: boolean;
     current: number;
@@ -820,11 +838,15 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     document.body.removeChild(a);
   };
 
-  const handleDownloadPack4OneClick = async () => {
+  const handleDownloadPack4OneClick = async (overridePack?: LauncherPackManifest) => {
+    const targetPack = overridePack || selectedPack;
+    if (overridePack && overridePack.id !== selectedPack.id) {
+      setSelectedPackId(overridePack.id);
+    }
     setErrorMsg(null);
     setStatusMsg(null);
-    if (requiresPaidPass || !assertAppDownloadPermission(selectedPack.shortTitle)) {
-      setErrorMsg(getDownloadLockedMessage(selectedPack.shortTitle));
+    if (requiresPaidPass || !assertAppDownloadPermission(targetPack.shortTitle)) {
+      setErrorMsg(getDownloadLockedMessage(targetPack.shortTitle));
       onOpenLicenseModal?.();
       return;
     }
@@ -834,7 +856,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       const ticketRes = await apiFetch('/api/vault/pack/create-ticket', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ packId: selectedPack.id }),
+        body: JSON.stringify({ packId: targetPack.id }),
       });
 
       if (ticketRes.status === 403) {
@@ -842,7 +864,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
         setErrorMsg(
           errData?.message ||
             errData?.error ||
-            `Pass Téléchargement requis pour télécharger le ${selectedPack.shortTitle}.`
+            `Pass Téléchargement requis pour télécharger le ${targetPack.shortTitle}.`
         );
         onOpenLicenseModal?.();
         return;
@@ -853,10 +875,10 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
         if (ticketData?.success && ticketData?.downloadPath) {
           triggerNativeBrowserDownload(
             apiUrl(ticketData.downloadPath),
-            ticketData.fileName || selectedPack.zipFileName
+            ticketData.fileName || targetPack.zipFileName
           );
           setStatusMsg(
-            `Téléchargement de ${selectedPack.zipFileName} (${selectedPack.totalApps} APK + notice compatibilité + script ADB Wi-Fi) lancé dans votre navigateur !`
+            `Téléchargement de ${targetPack.zipFileName} (${targetPack.totalApps} APK + notice compatibilité + script ADB Wi-Fi) lancé dans votre navigateur !`
           );
           return;
         }
@@ -980,6 +1002,77 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       setErrorMsg(err?.message || `Impossible de télécharger ${app.label}.`);
     } finally {
       setPack4BusyRepo(null);
+    }
+  };
+
+  const handleDownloadAutoProdzApk = async () => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    if (requiresPaidPass || !assertAppDownloadPermission('AutoProdzLauncher.apk')) {
+      setErrorMsg(getDownloadLockedMessage('AutoProdzLauncher.apk'));
+      onOpenLicenseModal?.();
+      return;
+    }
+
+    setDownloadingAutoProdzApk(true);
+    try {
+      const ticketRes = await apiFetch('/api/vault/pack/create-ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          packId: 'pack1_autoprodz',
+          repo: 'sofianemascara07-design/Sofianetech',
+        }),
+      });
+
+      if (ticketRes.status === 403 || ticketRes.status === 401) {
+        const errData = await ticketRes.json().catch(() => ({}));
+        setErrorMsg(errData?.message || errData?.error || getDownloadLockedMessage('AutoProdzLauncher.apk'));
+        onOpenLicenseModal?.();
+        return;
+      }
+
+      if (ticketRes.ok) {
+        const ticketData = await ticketRes.json();
+        if (ticketData?.success && ticketData?.downloadPath) {
+          const apkRes = await fetch(apiUrl(ticketData.downloadPath));
+          if (apkRes.ok) {
+            const contentType = (apkRes.headers.get('content-type') || '').toLowerCase();
+            if (!contentType.includes('application/json') && !contentType.includes('text/html')) {
+              const blob = await apkRes.blob();
+              if (blob.size > 1024) {
+                const url = URL.createObjectURL(blob);
+                triggerNativeBrowserDownload(url, 'AutoProdzLauncher.apk');
+                setTimeout(() => URL.revokeObjectURL(url), 5000);
+                setStatusMsg(
+                  'Téléchargement de "AutoProdzLauncher.apk" terminé ! Ouvrez le fichier sur votre tablette / autoradio Android pour installer le launcher.'
+                );
+                return;
+              }
+            }
+          }
+        }
+      }
+
+      triggerNativeBrowserDownload(
+        'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
+        undefined,
+        true
+      );
+      setStatusMsg(
+        'Ouverture de la page Release officielle AutoProdz Launcher sur GitHub (si la Release vient d’être poussée, attendez ~2 min la fin de GitHub Actions).'
+      );
+    } catch {
+      triggerNativeBrowserDownload(
+        'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
+        undefined,
+        true
+      );
+      setStatusMsg(
+        'Ouverture de la page officielle GitHub Releases pour télécharger AutoProdzLauncher.apk.'
+      );
+    } finally {
+      setDownloadingAutoProdzApk(false);
     }
   };
 
@@ -1256,6 +1349,95 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
           )}
         </form>
       )}
+
+      {/* CARTE VEDETTE BIEN APPARENTE · AUTOPRODZ LAUNCHER DZ OFFICIEL */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-cyan-950/85 via-slate-900 to-emerald-950/75 border-2 border-cyan-400/75 shadow-xl shadow-cyan-500/15 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-cyan-400 text-slate-950 flex items-center gap-1.5 shadow">
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>NOUVEAU · LAUNCHER OFFICIEL AUTOPRO DZ</span>
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">
+                Android 5.0 à 14 (API 21+)
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-950/90 text-cyan-300 border border-cyan-500/40">
+                Écrans 7&quot;–12&quot; · Sans Play Services
+              </span>
+            </div>
+
+            <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+              AutoProdz Launcher DZ — Écran d&apos;Accueil Voiture Officiel (.APK)
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-200 max-w-3xl leading-relaxed">
+              Interface cockpit sombre dédiée aux autoradios et tablettes Android :{' '}
+              <strong className="text-cyan-300">horloge &amp; date FR</strong>,{' '}
+              <strong className="text-cyan-300">barre de favoris défilable</strong> (appui long),{' '}
+              <strong className="text-cyan-300">grille auto-ajustable</strong>, boutons{' '}
+              <strong className="text-emerald-300">Paramètres &amp; Actualiser</strong> et détection automatique des nouvelles applications installées.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 shrink-0">
+            {requiresPaidPass ? (
+              <button
+                type="button"
+                onClick={() => onOpenLicenseModal?.()}
+                className="px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+              >
+                <Lock className="w-4 h-4" />
+                <span>Débloquer AutoProdzLauncher.apk</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={downloadingAutoProdzApk || pack4BusyRepo === '__ZIP__'}
+                  onClick={() => void handleDownloadAutoProdzApk()}
+                  className="px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-400 via-teal-400 to-emerald-400 hover:opacity-95 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-cyan-500/25"
+                >
+                  {downloadingAutoProdzApk ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Téléchargement APK...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4" />
+                      <span>Télécharger AutoProdzLauncher.apk</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={pack4BusyRepo === '__ZIP__' || downloadingAutoProdzApk}
+                  onClick={() => {
+                    const p1 = launcherPacks.find((p) => p.id === 'pack1_autoprodz');
+                    void handleDownloadPack4OneClick(p1);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-cyan-400/50 text-cyan-200 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <FileArchive className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Pack 1 Complet (.ZIP · AutoProdz + 18 Apps DZ)</span>
+                </button>
+              </>
+            )}
+
+            {isAdmin && (
+              <a
+                href="https://github.com/sofianemascara07-design/Sofianetech/actions/workflows/build-launcher.yml"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] font-mono text-cyan-300 hover:text-cyan-200 underline text-center"
+              >
+                GitHub Actions · Build AutoProdz APK
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* PACKS TOUT-EN-UN · LAUNCHERS + APPS PACK 4 (1-CLIC CLIENT & ADMIN) */}
       <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-violet-950/60 via-slate-900/95 to-cyan-950/50 border border-violet-500/45 space-y-4 shadow-lg">
