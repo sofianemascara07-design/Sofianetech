@@ -1,7 +1,9 @@
 package dz.autoprodz.launcher
 
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 
 data class CockpitCarTheme(
     val id: String,
@@ -13,9 +15,10 @@ data class CockpitCarTheme(
     val bottomBgHex: String,
     val glowHex: String,
     val accentHex: String,
-    val cardFillHex: String,
+    val cardTopHex: String,
+    val cardBottomHex: String,
     val cardStrokeHex: String,
-    val carStyle: String // "suv_x50", "sport_sedan", "suv_gt"
+    val carDrawableRes: Int
 )
 
 enum class TabletSizeProfile(val id: String, val label: String) {
@@ -30,95 +33,101 @@ object CockpitThemes {
     val ALL_THEMES = listOf(
         CockpitCarTheme(
             id = "suv_ice",
-            title = "SUV Sport (Geely Coolray / X50)",
+            title = "Geely Coolray / Belgee X50",
             subtitle = "Studio Glace & Cyan Sport",
             badge = "COOLRAY / X50",
-            topBgHex = "#0D121C",
-            centerMistHex = "#1E2432",
-            bottomBgHex = "#090D14",
-            glowHex = "#6640475A",
+            topBgHex = "#0B0F18",
+            centerMistHex = "#1A2230",
+            bottomBgHex = "#060910",
+            glowHex = "#4422D3EE",
             accentHex = "#22D3EE",
-            cardFillHex = "#4D262F40",
-            cardStrokeHex = "#28FFFFFF",
-            carStyle = "suv_x50"
+            cardTopHex = "#59222C3D",
+            cardBottomHex = "#7A121926",
+            cardStrokeHex = "#33FFFFFF",
+            carDrawableRes = R.drawable.hero_car_suv
         ),
         CockpitCarTheme(
             id = "vag_r",
-            title = "Volkswagen / Audi (Golf · Tiguan R)",
-            subtitle = "Bleu R-Line & Carbone",
-            badge = "VAG · R-LINE",
-            topBgHex = "#070E1F",
-            centerMistHex = "#132347",
-            bottomBgHex = "#050A17",
-            glowHex = "#662563EB",
+            title = "Volkswagen Golf 8 R / Tiguan R-Line",
+            subtitle = "Bleu R-Line & Studio Nuit",
+            badge = "VW · GOLF 8 R",
+            topBgHex = "#060B15",
+            centerMistHex = "#0E182B",
+            bottomBgHex = "#04070E",
+            glowHex = "#4D38BDF8",
             accentHex = "#38BDF8",
-            cardFillHex = "#52132544",
-            cardStrokeHex = "#3838BDF8",
-            carStyle = "sport_sedan"
+            cardTopHex = "#5E11203B",
+            cardBottomHex = "#80091224",
+            cardStrokeHex = "#4038BDF8",
+            carDrawableRes = R.drawable.car_vag_r
         ),
         CockpitCarTheme(
             id = "renault_amber",
-            title = "Renault / Dacia (Clio 5 · Duster · Megane)",
-            subtitle = "Or Ambré & Graphite",
-            badge = "RENAULT / DACIA",
-            topBgHex = "#120F0A",
-            centerMistHex = "#292014",
-            bottomBgHex = "#0C0A07",
-            glowHex = "#55D97706",
+            title = "Renault Megane / Clio RS-Line",
+            subtitle = "Or Ambré & Graphite Studio",
+            badge = "RENAULT · RS-LINE",
+            topBgHex = "#0B0A08",
+            centerMistHex = "#171410",
+            bottomBgHex = "#060504",
+            glowHex = "#45F59E0B",
             accentHex = "#F59E0B",
-            cardFillHex = "#4D292117",
-            cardStrokeHex = "#38F59E0B",
-            carStyle = "sport_sedan"
+            cardTopHex = "#5E211B13",
+            cardBottomHex = "#80120F0B",
+            cardStrokeHex = "#40F59E0B",
+            carDrawableRes = R.drawable.car_renault_amber
         ),
         CockpitCarTheme(
             id = "psa_emerald",
-            title = "Peugeot / Citroën (208 · 3008 i-Cockpit)",
+            title = "Peugeot 3008 GT / i-Cockpit",
             subtitle = "Émeraude Nuit & Titane",
-            badge = "PEUGEOT / PSA",
-            topBgHex = "#071412",
-            centerMistHex = "#102C26",
-            bottomBgHex = "#050D0B",
-            glowHex = "#5510B981",
+            badge = "PEUGEOT · 3008 GT",
+            topBgHex = "#060F0D",
+            centerMistHex = "#0D1E1A",
+            bottomBgHex = "#040908",
+            glowHex = "#4510B981",
             accentHex = "#10B981",
-            cardFillHex = "#4D132924",
-            cardStrokeHex = "#3810B981",
-            carStyle = "suv_x50"
+            cardTopHex = "#5E10241F",
+            cardBottomHex = "#80081411",
+            cardStrokeHex = "#4010B981",
+            carDrawableRes = R.drawable.car_psa_emerald
         ),
         CockpitCarTheme(
             id = "cn_neon",
-            title = "Chery / Haval / BYD (Tiggo · H6 · Atto)",
-            subtitle = "Néon Violet & Horizon",
-            badge = "CHERY / HAVAL / BYD",
-            topBgHex = "#110B1F",
-            centerMistHex = "#241740",
-            bottomBgHex = "#090612",
-            glowHex = "#668B5CF6",
+            title = "Chery Tiggo 8 Pro / Haval / BYD",
+            subtitle = "Néon Violet & Horizon Noir",
+            badge = "CHERY · TIGGO 8",
+            topBgHex = "#090612",
+            centerMistHex = "#150F26",
+            bottomBgHex = "#05030A",
+            glowHex = "#4DC084FC",
             accentHex = "#C084FC",
-            cardFillHex = "#4D24183B",
-            cardStrokeHex = "#38C084FC",
-            carStyle = "suv_gt"
+            cardTopHex = "#5E1E1433",
+            cardBottomHex = "#800E091A",
+            cardStrokeHex = "#40C084FC",
+            carDrawableRes = R.drawable.car_cn_neon
         ),
         CockpitCarTheme(
             id = "amg_crimson",
-            title = "Mercedes / BMW (AMG · M-Sport)",
-            subtitle = "Carbone & Rouge Racing",
-            badge = "AMG / M-SPORT",
-            topBgHex = "#16090D",
-            centerMistHex = "#2E121A",
-            bottomBgHex = "#0C0507",
-            glowHex = "#66E11D48",
+            title = "Mercedes-Benz Classe C AMG",
+            subtitle = "Obsidienne & Rouge Racing",
+            badge = "MERCEDES · AMG",
+            topBgHex = "#0E0608",
+            centerMistHex = "#1C0C11",
+            bottomBgHex = "#070304",
+            glowHex = "#4DFB7185",
             accentHex = "#FB7185",
-            cardFillHex = "#4D291219",
-            cardStrokeHex = "#38FB7185",
-            carStyle = "sport_sedan"
+            cardTopHex = "#5E261016",
+            cardBottomHex = "#8014070B",
+            cardStrokeHex = "#40FB7185",
+            carDrawableRes = R.drawable.car_amg_crimson
         )
     )
 
     fun byId(id: String?): CockpitCarTheme =
         ALL_THEMES.find { it.id == id } ?: ALL_THEMES.first()
 
-    fun buildBackgroundDrawable(theme: CockpitCarTheme): GradientDrawable {
-        return GradientDrawable(
+    fun buildBackgroundDrawable(theme: CockpitCarTheme): Drawable {
+        val base = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
                 Color.parseColor(theme.topBgHex),
@@ -126,17 +135,47 @@ object CockpitThemes {
                 Color.parseColor(theme.bottomBgHex)
             )
         )
+        val spotlight = GradientDrawable().apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            setGradientCenter(0.50f, 0.50f)
+            gradientRadius = 560f
+            colors = intArrayOf(
+                Color.parseColor(theme.glowHex),
+                Color.TRANSPARENT
+            )
+        }
+        return LayerDrawable(arrayOf(base, spotlight))
+    }
+
+    fun buildFloorGlowDrawable(theme: CockpitCarTheme): Drawable {
+        return GradientDrawable().apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            setGradientCenter(0.50f, 0.50f)
+            gradientRadius = 260f
+            colors = intArrayOf(
+                Color.parseColor(theme.glowHex),
+                Color.TRANSPARENT
+            )
+        }
     }
 
     fun buildCardDrawable(theme: CockpitCarTheme, radiusDp: Float, density: Float, active: Boolean = false): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
+            orientation = GradientDrawable.Orientation.TOP_BOTTOM
             cornerRadius = radiusDp * density
             if (active) {
-                setColor(Color.parseColor("#33" + theme.accentHex.removePrefix("#")))
+                val accentNoHash = theme.accentHex.removePrefix("#")
+                colors = intArrayOf(
+                    Color.parseColor("#44$accentNoHash"),
+                    Color.parseColor("#1F$accentNoHash")
+                )
                 setStroke((1.5f * density).toInt().coerceAtLeast(1), Color.parseColor(theme.accentHex))
             } else {
-                setColor(Color.parseColor(theme.cardFillHex))
+                colors = intArrayOf(
+                    Color.parseColor(theme.cardTopHex),
+                    Color.parseColor(theme.cardBottomHex)
+                )
                 setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor(theme.cardStrokeHex))
             }
         }

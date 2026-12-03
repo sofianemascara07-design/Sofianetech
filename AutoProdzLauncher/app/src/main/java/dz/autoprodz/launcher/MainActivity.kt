@@ -16,6 +16,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.hardware.Sensor
@@ -34,6 +35,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -48,9 +50,11 @@ import android.widget.GridView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -106,6 +110,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     // Center Hero
     private lateinit var tvEcuBrandVin: TextView
+    private lateinit var carFloorGlow: View
     private lateinit var ivHeroCar: ImageView
     private lateinit var gearViews: List<Pair<String, TextView>>
 
@@ -279,6 +284,7 @@ class MainActivity : Activity(), SensorEventListener {
         fuelFill = findViewById(R.id.fuel_fill)
 
         tvEcuBrandVin = findViewById(R.id.tv_ecu_brand_vin)
+        carFloorGlow = findViewById(R.id.car_floor_glow)
         ivHeroCar = findViewById(R.id.iv_hero_car)
         gearViews = listOf(
             "P" to findViewById(R.id.gear_p),
@@ -554,20 +560,271 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun showThemeAndTabletDialog() {
         AlertDialog.Builder(this)
-            .setTitle("Thème Voiture & Format Tablette")
+            .setTitle("Thèmes Studio & Modèles Réels")
             .setItems(
                 arrayOf(
-                    "Choisir le modèle de voiture (${activeTheme.badge})",
+                    "Télécharger / Choisir un modèle de voiture réel",
+                    "Thèmes Cockpit par marque (${activeTheme.badge})",
+                    "Importer une photo de ma voiture (Galerie)",
                     "Adapter la taille d'écran (${activeProfile.label})"
                 )
             ) { _, which ->
                 when (which) {
-                    0 -> showCarThemePickerDialog()
-                    1 -> showTabletProfilePickerDialog()
+                    0 -> showRealCarModelsDialog()
+                    1 -> showCarThemePickerDialog()
+                    2 -> openCarPhotoPicker()
+                    3 -> showTabletProfilePickerDialog()
                 }
             }
             .setNegativeButton("Fermer", null)
             .show()
+    }
+
+    private fun openCarPhotoPicker() {
+        try {
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "image/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent.createChooser(intent, "Choisir la photo de votre voiture"), REQ_PICK_CAR_IMAGE)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Sélecteur d'images indisponible", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Deprecated("Compatibility API 21-34")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_CAR_IMAGE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            Thread {
+                val saved = CarModelStore.importUserImageFromUri(applicationContext, uri)
+                runOnUiThread {
+                    if (saved != null) {
+                        prefs.edit()
+                            .putString("custom_car_file", saved.absolutePath)
+                            .putString("custom_car_label", "MA VOITURE")
+                            .apply()
+                        applyCarTheme(activeTheme)
+                        Toast.makeText(this, "Photo de votre voiture appliquée", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this, "Impossible de charger cette image", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private fun showRealCarModelsDialog() {
+        val density = resources.displayMetrics.density
+        val pad = (14 * density).roundToInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (10 * density).roundToInt(), pad, (6 * density).roundToInt())
+            setBackgroundColor(Color.parseColor("#0D131F"))
+        }
+
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (8 * density).roundToInt())
+        }
+        val statusLabel = TextView(this).apply {
+            text = "Modèles studio HD · Téléchargement direct ou Galerie"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btnImportPhoto = Button(this).apply {
+            text = "Ma Photo"
+            isAllCaps = false
+            textSize = 11f
+            setTextColor(Color.parseColor("#081018"))
+            setBackgroundColor(Color.parseColor(activeTheme.accentHex))
+        }
+        headerRow.addView(statusLabel)
+        headerRow.addView(btnImportPhoto)
+        root.addView(headerRow)
+
+        val listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val scroll = ScrollView(this).apply {
+            addView(listContainer)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (310 * density).roundToInt()
+            )
+        }
+        root.addView(scroll)
+
+        var dialogRef: AlertDialog? = null
+        btnImportPhoto.setOnClickListener {
+            dialogRef?.dismiss()
+            openCarPhotoPicker()
+        }
+
+        fun renderEntries(entries: List<CarModelEntry>) {
+            listContainer.removeAllViews()
+            val activeCustom = prefs.getString("custom_car_file", null)
+
+            entries.forEach { entry ->
+                val localFile = CarModelStore.localFileForId(this, entry.id)
+                val isDownloaded = localFile.exists()
+                val isBuiltin = entry.builtinDrawableRes != null
+                val isCurrentlyActive = (activeCustom != null && activeCustom == localFile.absolutePath) ||
+                    (activeCustom == null && isBuiltin && activeTheme.id == entry.themeId)
+
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding((10 * density).roundToInt(), (8 * density).roundToInt(), (10 * density).roundToInt(), (8 * density).roundToInt())
+                    background = CockpitThemes.buildCardDrawable(activeTheme, 12f, density, active = isCurrentlyActive)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        bottomMargin = (8 * density).roundToInt()
+                    }
+                }
+
+                val thumb = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setBackgroundColor(Color.parseColor("#080B12"))
+                    layoutParams = LinearLayout.LayoutParams(
+                        (112 * density).roundToInt(),
+                        (52 * density).roundToInt()
+                    ).apply {
+                        marginEnd = (10 * density).roundToInt()
+                    }
+                }
+                if (isBuiltin && entry.builtinDrawableRes != null) {
+                    thumb.setImageResource(entry.builtinDrawableRes)
+                } else if (isDownloaded) {
+                    CarModelStore.decodeSampledFile(localFile, 320)?.let { thumb.setImageBitmap(it) }
+                } else {
+                    thumb.setImageResource(R.drawable.ic_carplay)
+                    Thread {
+                        val preview = CarModelStore.fetchPreviewBitmap(entry)
+                        if (preview != null) {
+                            runOnUiThread { thumb.setImageBitmap(preview) }
+                        }
+                    }.start()
+                }
+
+                val infoCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = (8 * density).roundToInt()
+                    }
+                }
+                val tvName = TextView(this).apply {
+                    text = entry.name
+                    setTextColor(Color.WHITE)
+                    textSize = 13f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                }
+                val tvCat = TextView(this).apply {
+                    text = if (isDownloaded && !isBuiltin) "${entry.brand} · Téléchargé ✓" else "${entry.brand} · ${entry.category}"
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    textSize = 11f
+                }
+                infoCol.addView(tvName)
+                infoCol.addView(tvCat)
+
+                val btnAction = Button(this).apply {
+                    isAllCaps = false
+                    textSize = 11f
+                    text = when {
+                        isCurrentlyActive -> "Actif ✓"
+                        isBuiltin || isDownloaded -> "Appliquer"
+                        else -> "Télécharger"
+                    }
+                    setTextColor(if (isCurrentlyActive) Color.parseColor("#081018") else Color.WHITE)
+                    background = CockpitThemes.buildCardDrawable(activeTheme, 8f, density, active = isCurrentlyActive)
+                }
+
+                btnAction.setOnClickListener {
+                    val targetTheme = CockpitThemes.byId(entry.themeId)
+                    if (isBuiltin) {
+                        activeTheme = targetTheme
+                        prefs.edit()
+                            .putString("car_theme_id", targetTheme.id)
+                            .remove("custom_car_file")
+                            .remove("custom_car_label")
+                            .apply()
+                        applyCarTheme(targetTheme)
+                        dialogRef?.dismiss()
+                        Toast.makeText(this, "${entry.name} appliqué", Toast.LENGTH_SHORT).show()
+                    } else if (isDownloaded) {
+                        activeTheme = targetTheme
+                        prefs.edit()
+                            .putString("car_theme_id", targetTheme.id)
+                            .putString("custom_car_file", localFile.absolutePath)
+                            .putString("custom_car_label", entry.name.uppercase(Locale.US))
+                            .apply()
+                        applyCarTheme(targetTheme)
+                        dialogRef?.dismiss()
+                        Toast.makeText(this, "${entry.name} appliqué", Toast.LENGTH_SHORT).show()
+                    } else {
+                        btnAction.isEnabled = false
+                        btnAction.text = "..."
+                        statusLabel.text = "Téléchargement de ${entry.name}..."
+                        Thread {
+                            val downloaded = CarModelStore.downloadModelPng(applicationContext, entry)
+                            runOnUiThread {
+                                if (downloaded != null) {
+                                    activeTheme = targetTheme
+                                    prefs.edit()
+                                        .putString("car_theme_id", targetTheme.id)
+                                        .putString("custom_car_file", downloaded.absolutePath)
+                                        .putString("custom_car_label", entry.name.uppercase(Locale.US))
+                                        .apply()
+                                    applyCarTheme(targetTheme)
+                                    dialogRef?.dismiss()
+                                    Toast.makeText(this, "${entry.name} téléchargé et activé", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    btnAction.isEnabled = true
+                                    btnAction.text = "Réessayer"
+                                    statusLabel.text = "Connexion requise pour télécharger ${entry.name}"
+                                    Toast.makeText(this, "Vérifiez votre connexion Wi-Fi/4G", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }.start()
+                    }
+                }
+
+                card.addView(thumb)
+                card.addView(infoCol)
+                card.addView(btnAction)
+                listContainer.addView(card)
+            }
+        }
+
+        renderEntries(CarModelStore.builtinFallbackCatalog())
+
+        dialogRef = AlertDialog.Builder(this)
+            .setTitle("Modèles de Voitures Réels")
+            .setView(root)
+            .setNegativeButton("Fermer", null)
+            .create()
+        dialogRef.show()
+
+        Thread {
+            val (onlineList, fromNetwork) = CarModelStore.fetchOnlineCatalog()
+            runOnUiThread {
+                if (dialogRef?.isShowing == true) {
+                    statusLabel.text = if (fromNetwork) {
+                        "Catalogue AutoPro DZ connecté (${onlineList.size} modèles réels)"
+                    } else {
+                        "Mode hors-ligne · 6 modèles studio inclus"
+                    }
+                    renderEntries(onlineList)
+                }
+            }
+        }.start()
     }
 
     private fun showCarThemePickerDialog() {
@@ -581,7 +838,11 @@ class MainActivity : Activity(), SensorEventListener {
             .setItems(labels) { _, idx ->
                 val chosen = CockpitThemes.ALL_THEMES[idx]
                 activeTheme = chosen
-                prefs.edit().putString("car_theme_id", chosen.id).apply()
+                prefs.edit()
+                    .putString("car_theme_id", chosen.id)
+                    .remove("custom_car_file")
+                    .remove("custom_car_label")
+                    .apply()
                 applyCarTheme(chosen)
                 Toast.makeText(this, "Thème activé : ${chosen.badge}", Toast.LENGTH_SHORT).show()
             }
@@ -615,6 +876,7 @@ class MainActivity : Activity(), SensorEventListener {
         val accent = Color.parseColor(theme.accentHex)
 
         rootCockpit.background = CockpitThemes.buildBackgroundDrawable(theme)
+        carFloorGlow.background = CockpitThemes.buildFloorGlowDrawable(theme)
         btnTheme.background = CockpitThemes.buildCardDrawable(theme, 20f, density)
         ivTheme.setColorFilter(accent)
 
@@ -626,11 +888,17 @@ class MainActivity : Activity(), SensorEventListener {
         }
         tvThemeBadge.text = "${theme.badge.take(11)} · $sizeTag"
 
-        // Voiture centrale selon modèle
-        when (theme.carStyle) {
-            "sport_sedan" -> ivHeroCar.setImageResource(R.drawable.car_sport_sedan)
-            "suv_gt" -> ivHeroCar.setImageResource(R.drawable.car_suv_gt)
-            else -> ivHeroCar.setImageResource(R.drawable.hero_car_suv)
+        // Voiture centrale : photo téléchargée/importée OU rendu studio photoréaliste du thème
+        val customPath = prefs.getString("custom_car_file", null)
+        val customBmp: Bitmap? = if (!customPath.isNullOrBlank()) {
+            CarModelStore.decodeSampledFile(File(customPath))
+        } else {
+            null
+        }
+        if (customBmp != null) {
+            ivHeroCar.setImageBitmap(customBmp)
+        } else {
+            ivHeroCar.setImageResource(theme.carDrawableRes)
         }
 
         // Cartes verre teintées au thème
@@ -717,9 +985,11 @@ class MainActivity : Activity(), SensorEventListener {
     private fun refreshBrandVinLabel() {
         val vin = latestObd.vin
         val brand = latestObd.vinBrand
+        val customLabel = prefs.getString("custom_car_label", null)
         tvEcuBrandVin.text = when {
             vin.isNotBlank() && brand.isNotBlank() -> "$brand · VIN $vin"
             vin.isNotBlank() -> "VIN $vin"
+            !customLabel.isNullOrBlank() -> customLabel
             else -> activeTheme.badge
         }
     }
@@ -1701,6 +1971,7 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     companion object {
+        private const val REQ_PICK_CAR_IMAGE = 201
         private val SLOT1_KEYWORDS = listOf("organicmaps", "osmand", "waze", "maps", "navi")
         private val SLOT2_KEYWORDS = listOf("smarttube", "newpipe", "youtube", "spotube", "outertune", "vlc", "chrome")
         private val CARPLAY_KEYWORDS = listOf("zlink", "carlink", "autokit", "carletter", "tlink", "speedplay", "carbit")

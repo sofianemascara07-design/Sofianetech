@@ -4691,7 +4691,7 @@ const LAUNCHER_PACK_DEFINITIONS: LauncherPackDefinition[] = [
       hardwareTargets: 'Autoradios & tablettes 6"–14" + OBD2 BT Classic / BLE / Wi-Fi TCP',
       ramMinimum: '1 Go RAM minimum',
       compatibilityMessage:
-        'Compatibilité Officielle AutoPro DZ v0.6 (Android 5.0 à 16) : OBD2 Pro multi-interfaces (Bluetooth Classic, BLE Vgate/iCar, Wi-Fi 192.168.0.10:35000), VIN constructeur, 16+ PIDs temps réel, Modes 03/07/04 français, capteurs système et 6 thèmes voitures adaptatifs par taille d’écran.',
+        'Compatibilité Officielle AutoPro DZ v0.7 (Android 5.0 à 16) : 6 thèmes studio photoréalistes + fenêtre de téléchargement de modèles de voitures réels & import photo + OBD2 Pro (Bluetooth Classic, BLE, Wi-Fi TCP), VIN, 16+ PIDs temps réel et Modes 03/07/04 français.',
     },
   },
   {

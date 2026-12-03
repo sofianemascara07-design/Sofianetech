@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "coolray_x50",
+      "name": "Geely Coolray / Belgee X50",
+      "brand": "Geely",
+      "category": "SUV Sport",
+      "themeId": "suv_ice",
+      "file": "coolray_x50.png",
+      "builtinDrawable": "hero_car_suv"
+    },
+    {
+      "id": "golf8_r",
+      "name": "Volkswagen Golf 8 R-Line",
+      "brand": "Volkswagen",
+      "category": "Compacte Sport",
+      "themeId": "vag_r",
+      "file": "golf8_r.png",
+      "builtinDrawable": "car_vag_r"
+    },
+    {
+      "id": "megane_rs",
+      "name": "Renault Megane / RS-Line",
+      "brand": "Renault",
+      "category": "Berline / Crossover",
+      "themeId": "renault_amber",
+      "file": "megane_rs.png",
+      "builtinDrawable": "car_renault_amber"
+    },
+    {
+      "id": "peugeot_3008",
+      "name": "Peugeot 3008 GT",
+      "brand": "Peugeot",
+      "category": "SUV i-Cockpit",
+      "themeId": "psa_emerald",
+      "file": "peugeot_3008.png",
+      "builtinDrawable": "car_psa_emerald"
+    },
+    {
+      "id": "tiggo8_pro",
+      "name": "Chery Tiggo 8 Pro",
+      "brand": "Chery",
+      "category": "SUV Luxe",
+      "themeId": "cn_neon",
+      "file": "tiggo8_pro.png",
+      "builtinDrawable": "car_cn_neon"
+    },
+    {
+      "id": "mercedes_amg",
+      "name": "Mercedes-Benz Classe C AMG",
+      "brand": "Mercedes-Benz",
+      "category": "Berline AMG",
+      "themeId": "amg_crimson",
+      "file": "mercedes_amg.png",
+      "builtinDrawable": "car_amg_crimson"
+    },
+    {
+      "id": "dacia_duster",
+      "name": "Dacia Duster Extreme",
+      "brand": "Dacia",
+      "category": "SUV 4x4",
+      "themeId": "renault_amber",
+      "file": "dacia_duster.png"
+    }
+  ]
+}

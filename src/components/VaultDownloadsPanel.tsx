@@ -24,6 +24,8 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  Car,
+  X,
 } from 'lucide-react';
 import {
   LicenseSession,
@@ -138,9 +140,9 @@ const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
     },
     {
       androidVersions: 'Android 5.0 à 16 (API 21+)',
-      hardwareTargets: 'Autoradios & tablettes 7"–14" + OBD2 BT / BLE / Wi-Fi',
+      hardwareTargets: 'Autoradios & tablettes 6"–14" + OBD2 BT / BLE / Wi-Fi',
       ramMinimum: '1 Go RAM minimum',
-      compatibilityMessage: 'Compatibilité Officielle AutoPro DZ v0.6 (Android 5.0 à 16) : OBD2 Pro (BT Classic, BLE Vgate/iCar, Wi-Fi 192.168.0.10:35000), VIN, 16+ PIDs, Modes 03/07/04, capteurs système et 6 thèmes voitures par modèle & taille tablette.',
+      compatibilityMessage: 'Compatibilité Officielle AutoPro DZ v0.7 (Android 5.0 à 16) : 6 thèmes studio photoréalistes + fenêtre de téléchargement de modèles réels & import photo + OBD2 Pro (BT Classic, BLE, Wi-Fi), VIN, 16+ PIDs, Modes 03/07/04 et capteurs système.',
     }
   ),
   makeFallbackPack(
@@ -357,6 +359,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   const [showPack4IndividualList, setShowPack4IndividualList] = useState<boolean>(false);
   const [pack4BusyRepo, setPack4BusyRepo] = useState<string | null>(null);
   const [downloadingAutoProdzApk, setDownloadingAutoProdzApk] = useState<boolean>(false);
+  const [showCarModelsModal, setShowCarModelsModal] = useState<boolean>(false);
   const [pack4Progress, setPack4Progress] = useState<{
     active: boolean;
     current: number;
@@ -1363,18 +1366,18 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 Android 5.0 à 16 (API 21+)
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-950/90 text-cyan-300 border border-cyan-500/40">
-                OBD2 Pro (BT · BLE · Wi-Fi) + Thèmes Voitures
+                Studio Photoréaliste + OBD2 Pro (BT · BLE · Wi-Fi)
               </span>
             </div>
 
             <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-              AutoProdz Launcher DZ v0.6 — OBD2 Pro &amp; Thèmes Modèles (.APK)
+              AutoProdz Launcher DZ v0.7 — Modèles Réels &amp; OBD2 Pro (.APK)
             </h2>
             <p className="text-xs sm:text-sm text-slate-200 max-w-3xl leading-relaxed">
-              Cockpit personnalisable selon <strong className="text-amber-300">votre véhicule et taille tablette (6&quot; à 14&quot;)</strong> avec{' '}
-              <strong className="text-cyan-300">OBD2 Pro Bluetooth Classic, BLE &amp; Wi-Fi</strong>{' '}
-              (VIN, 16+ PIDs temps réel, LDR, Huile, Turbo MAP/MAF, Trims, Modes 03/07/04 en français) et{' '}
-              <strong className="text-emerald-300">capteurs système en direct</strong>.
+              Rendus <strong className="text-amber-300">studio voiture photoréalistes</strong> avec{' '}
+              <strong className="text-cyan-300">fenêtre de téléchargement de modèles réels &amp; import photo galerie</strong>,{' '}
+              adaptation écrans <strong className="text-emerald-300">6&quot; à 14&quot;</strong> et module{' '}
+              <strong className="text-cyan-300">OBD2 Pro</strong> (BT Classic, BLE, Wi-Fi, VIN, 16+ PIDs, Modes 03/07/04).
             </p>
           </div>
 
@@ -1420,6 +1423,14 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 >
                   <FileArchive className="w-3.5 h-3.5 text-cyan-400" />
                   <span>Pack 1 Complet (.ZIP · AutoProdz + 18 Apps DZ)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCarModelsModal(true)}
+                  className="px-4 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-amber-400/50 text-amber-200 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Car className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Catalogue Modèles Réels (.PNG)</span>
                 </button>
               </>
             )}
@@ -1940,6 +1951,71 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
             );
           }}
         />
+      )}
+      {/* Modale Catalogue Modèles de Voitures Réels (.PNG) */}
+      {showCarModelsModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-4xl max-h-[88vh] overflow-y-auto rounded-2xl bg-slate-900 border border-cyan-500/40 shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+                  <Car className="w-5 h-5 text-cyan-400" />
+                  <span>Modèles de Voitures Réels · Studio AutoProdz</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Tous inclus dans AutoProdz Launcher v0.7 ou téléchargeables directement en PNG détouré pour importer dans votre cockpit.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCarModelsModal(false)}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {[
+                { name: 'Geely Coolray / Belgee X50', cat: 'SUV Sport · Inclus v0.7', file: 'coolray_x50.png' },
+                { name: 'Volkswagen Golf 8 R-Line', cat: 'Compacte Sport · Inclus v0.7', file: 'golf8_r.png' },
+                { name: 'Renault Megane RS-Line', cat: 'Berline / Crossover · Inclus v0.7', file: 'megane_rs.png' },
+                { name: 'Peugeot 3008 GT', cat: 'SUV i-Cockpit · Inclus v0.7', file: 'peugeot_3008.png' },
+                { name: 'Chery Tiggo 8 Pro', cat: 'SUV Luxe · Inclus v0.7', file: 'tiggo8_pro.png' },
+                { name: 'Mercedes-Benz Classe C AMG', cat: 'Berline AMG · Inclus v0.7', file: 'mercedes_amg.png' },
+                { name: 'Dacia Duster Extreme', cat: 'SUV 4x4 · Téléchargeable', file: 'dacia_duster.png' },
+              ].map((car) => (
+                <div
+                  key={car.file}
+                  className="rounded-xl bg-slate-950/90 border border-slate-800 overflow-hidden flex flex-col justify-between"
+                >
+                  <div className="bg-[#0B0F17] p-2">
+                    <img
+                      src={`/car-models/${car.file}`}
+                      alt={car.name}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-32 object-contain"
+                    />
+                  </div>
+                  <div className="p-3 space-y-2 border-t border-slate-800/80">
+                    <div>
+                      <div className="text-xs font-bold text-white">{car.name}</div>
+                      <div className="text-[11px] text-slate-400">{car.cat}</div>
+                    </div>
+                    <a
+                      href={`/car-models/${car.file}`}
+                      download={car.file}
+                      className="w-full py-1.5 px-3 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-xs font-bold flex items-center justify-center gap-1.5"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Télécharger .PNG</span>
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

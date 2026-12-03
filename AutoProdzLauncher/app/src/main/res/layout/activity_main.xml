@@ -431,15 +431,29 @@
                     android:textSize="10sp"
                     android:textStyle="bold" />
 
-                <ImageView
-                    android:id="@+id/iv_hero_car"
+                <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:adjustViewBounds="true"
-                    android:contentDescription="@string/app_name"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/hero_car_suv" />
+                    android:layout_weight="1">
+
+                    <View
+                        android:id="@+id/car_floor_glow"
+                        android:layout_width="match_parent"
+                        android:layout_height="84dp"
+                        android:layout_gravity="bottom|center_horizontal"
+                        android:layout_marginLeft="16dp"
+                        android:layout_marginRight="16dp"
+                        android:layout_marginBottom="4dp" />
+
+                    <ImageView
+                        android:id="@+id/iv_hero_car"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:adjustViewBounds="true"
+                        android:contentDescription="@string/app_name"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/hero_car_suv" />
+                </FrameLayout>
 
                 <LinearLayout
                     android:layout_width="wrap_content"
