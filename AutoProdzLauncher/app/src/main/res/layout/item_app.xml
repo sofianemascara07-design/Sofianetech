@@ -2,15 +2,15 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?android:attr/selectableItemBackground"
+    android:background="@drawable/glass_pill"
     android:gravity="center"
     android:orientation="vertical"
     android:padding="10dp">
 
     <ImageView
         android:id="@+id/icon"
-        android:layout_width="64dp"
-        android:layout_height="64dp"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
         android:contentDescription="@string/app_name" />
 
     <TextView
@@ -22,5 +22,5 @@
         android:gravity="center"
         android:maxLines="2"
         android:textColor="@color/texte"
-        android:textSize="13sp" />
+        android:textSize="12sp" />
 </LinearLayout>
