@@ -8,7 +8,8 @@
     <string name="obd_disconnected">OBD2 Pro</string>
     <string name="obd_connecting">Connexion...</string>
     <string name="obd_connected">OBD2 Actif</string>
-    <string name="theme_label">Thème &amp; Écran</string>
+    <string name="theme_label">Thèmes 3D</string>
+    <string name="day_night_auto">Auto</string>
     <string name="status_offline">Hors ligne</string>
     <string name="status_disconnected">Non connecté</string>
     <string name="status_connected">Connecté</string>
@@ -29,7 +30,7 @@
     <string name="battery_title">Batterie 12V / Sys</string>
     <string name="toggle_steering">OBD2 Pro</string>
     <string name="toggle_washer">Scan DTC</string>
-    <string name="toggle_defrost">Thème / GPS</string>
+    <string name="toggle_defrost">Thème 3D</string>
     <string name="carplay_title">Apple CarPlay</string>
     <string name="android_auto_title">Android Auto</string>
     <string name="climate_ac">A/C</string>

@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import java.util.Calendar
 
 data class CockpitCarTheme(
     val id: String,
@@ -21,6 +22,19 @@ data class CockpitCarTheme(
     val carDrawableRes: Int
 )
 
+data class CockpitAccentColor(
+    val id: String,
+    val name: String,
+    val nightHex: String,
+    val dayHex: String
+)
+
+enum class DayNightMode(val id: String, val label: String, val shortLabel: String) {
+    AUTO("auto", "Automatique (Capteur Lumière / Heure)", "AUTO"),
+    NIGHT("night", "Mode Nuit (Cockpit Sombre OLED)", "NUIT"),
+    DAY("day", "Mode Jour (Cockpit Clair Soleil)", "JOUR")
+}
+
 enum class TabletSizeProfile(val id: String, val label: String) {
     AUTO("auto", "Automatique (Écran détecté)"),
     COMPACT("compact", "Compact / Smartphone 6\"–7\" (1024×600)"),
@@ -29,6 +43,18 @@ enum class TabletSizeProfile(val id: String, val label: String) {
 }
 
 object CockpitThemes {
+
+    val ACCENT_COLORS = listOf(
+        CockpitAccentColor("theme", "Couleur d'origine du modèle", "#22D3EE", "#0284C7"),
+        CockpitAccentColor("cyan", "Cyan Néon AutoPro", "#22D3EE", "#0284C7"),
+        CockpitAccentColor("blue", "Bleu R-Line Sport", "#38BDF8", "#1D4ED8"),
+        CockpitAccentColor("amber", "Or Ambré Prestige", "#F59E0B", "#B45309"),
+        CockpitAccentColor("emerald", "Émeraude i-Cockpit", "#10B981", "#047857"),
+        CockpitAccentColor("crimson", "Rouge Racing AMG", "#FB7185", "#BE123C"),
+        CockpitAccentColor("violet", "Violet Néon Futur", "#C084FC", "#7E22CE"),
+        CockpitAccentColor("orange", "Orange GT Turbo", "#FB923C", "#C2410C"),
+        CockpitAccentColor("titanium", "Blanc Titane Glace", "#E2E8F0", "#334155")
+    )
 
     val ALL_THEMES = listOf(
         CockpitCarTheme(
@@ -126,57 +152,158 @@ object CockpitThemes {
     fun byId(id: String?): CockpitCarTheme =
         ALL_THEMES.find { it.id == id } ?: ALL_THEMES.first()
 
-    fun buildBackgroundDrawable(theme: CockpitCarTheme): Drawable {
-        val base = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                Color.parseColor(theme.topBgHex),
-                Color.parseColor(theme.centerMistHex),
-                Color.parseColor(theme.bottomBgHex)
+    fun accentById(id: String?): CockpitAccentColor =
+        ACCENT_COLORS.find { it.id == id } ?: ACCENT_COLORS.first()
+
+    fun resolveAccentHex(theme: CockpitCarTheme, colorId: String?, isDay: Boolean): String {
+        if (colorId.isNullOrBlank() || colorId == "theme") {
+            return if (isDay) darkenForDay(theme.accentHex) else theme.accentHex
+        }
+        val color = accentById(colorId)
+        return if (isDay) color.dayHex else color.nightHex
+    }
+
+    private fun darkenForDay(hex: String): String {
+        return when (hex.uppercase()) {
+            "#22D3EE" -> "#0284C7"
+            "#38BDF8" -> "#1D4ED8"
+            "#F59E0B" -> "#B45309"
+            "#10B981" -> "#047857"
+            "#C084FC" -> "#7E22CE"
+            "#FB7185" -> "#BE123C"
+            else -> "#0284C7"
+        }
+    }
+
+    fun resolveIsDay(mode: DayNightMode, lightLux: Int?): Boolean {
+        return when (mode) {
+            DayNightMode.DAY -> true
+            DayNightMode.NIGHT -> false
+            DayNightMode.AUTO -> {
+                if (lightLux != null && lightLux > 0) {
+                    lightLux >= 350
+                } else {
+                    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                    hour in 7..18
+                }
+            }
+        }
+    }
+
+    fun buildBackgroundDrawable(
+        theme: CockpitCarTheme,
+        accentHex: String,
+        isDay: Boolean,
+        is3D: Boolean
+    ): Drawable {
+        val noHash = accentHex.removePrefix("#")
+        val base = if (isDay) {
+            GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#CFDCEB"),
+                    Color.parseColor("#E8EFF8"),
+                    Color.parseColor("#BACAE0")
+                )
             )
-        )
+        } else {
+            GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor(theme.topBgHex),
+                    Color.parseColor(theme.centerMistHex),
+                    Color.parseColor(theme.bottomBgHex)
+                )
+            )
+        }
+
         val spotlight = GradientDrawable().apply {
             gradientType = GradientDrawable.RADIAL_GRADIENT
-            setGradientCenter(0.50f, 0.50f)
-            gradientRadius = 560f
+            setGradientCenter(0.50f, if (is3D) 0.54f else 0.50f)
+            gradientRadius = if (is3D) 640f else 520f
             colors = intArrayOf(
-                Color.parseColor(theme.glowHex),
+                Color.parseColor(if (isDay) "#30$noHash" else "#55$noHash"),
                 Color.TRANSPARENT
             )
         }
-        return LayerDrawable(arrayOf(base, spotlight))
+
+        if (!is3D) {
+            return LayerDrawable(arrayOf(base, spotlight))
+        }
+
+        // 3D Cockpit horizon lighting sheen
+        val horizonBeam = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(
+                Color.TRANSPARENT,
+                Color.parseColor(if (isDay) "#38$noHash" else "#40$noHash"),
+                Color.TRANSPARENT
+            )
+        )
+        return LayerDrawable(arrayOf(base, spotlight, horizonBeam))
     }
 
-    fun buildFloorGlowDrawable(theme: CockpitCarTheme): Drawable {
-        return GradientDrawable().apply {
+    fun buildFloorGlowDrawable(
+        accentHex: String,
+        isDay: Boolean,
+        is3D: Boolean,
+        density: Float
+    ): Drawable {
+        val noHash = accentHex.removePrefix("#")
+        val radial = GradientDrawable().apply {
             gradientType = GradientDrawable.RADIAL_GRADIENT
-            setGradientCenter(0.50f, 0.50f)
-            gradientRadius = 260f
+            setGradientCenter(0.50f, 0.55f)
+            gradientRadius = if (is3D) 290f else 240f
             colors = intArrayOf(
-                Color.parseColor(theme.glowHex),
+                Color.parseColor(if (isDay) "#3D$noHash" else "#66$noHash"),
                 Color.TRANSPARENT
             )
         }
+        if (!is3D) return radial
+
+        // 3D Showroom turntable glowing ellipse ring beneath the car
+        val ring = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor(if (isDay) "#180F172A" else "#55030712"))
+            setStroke((2f * density).toInt().coerceAtLeast(2), Color.parseColor("#88$noHash"))
+        }
+        return LayerDrawable(arrayOf(ring, radial))
     }
 
-    fun buildCardDrawable(theme: CockpitCarTheme, radiusDp: Float, density: Float, active: Boolean = false): GradientDrawable {
+    fun buildCardDrawable(
+        theme: CockpitCarTheme,
+        accentHex: String,
+        radiusDp: Float,
+        density: Float,
+        isDay: Boolean,
+        is3D: Boolean,
+        active: Boolean = false
+    ): GradientDrawable {
+        val noHash = accentHex.removePrefix("#")
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             orientation = GradientDrawable.Orientation.TOP_BOTTOM
             cornerRadius = radiusDp * density
             if (active) {
-                val accentNoHash = theme.accentHex.removePrefix("#")
                 colors = intArrayOf(
-                    Color.parseColor("#44$accentNoHash"),
-                    Color.parseColor("#1F$accentNoHash")
+                    Color.parseColor(if (isDay) "#44$noHash" else "#52$noHash"),
+                    Color.parseColor(if (isDay) "#22$noHash" else "#24$noHash")
                 )
-                setStroke((1.5f * density).toInt().coerceAtLeast(1), Color.parseColor(theme.accentHex))
+                setStroke((1.7f * density).toInt().coerceAtLeast(2), Color.parseColor(accentHex))
+            } else if (isDay) {
+                colors = intArrayOf(
+                    Color.parseColor("#EBF7FAFF"),
+                    Color.parseColor("#D4E4EEF8")
+                )
+                val strokeColor = if (is3D) "#70$noHash" else "#401E293B"
+                setStroke(((if (is3D) 1.3f else 1.0f) * density).toInt().coerceAtLeast(1), Color.parseColor(strokeColor))
             } else {
                 colors = intArrayOf(
                     Color.parseColor(theme.cardTopHex),
                     Color.parseColor(theme.cardBottomHex)
                 )
-                setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor(theme.cardStrokeHex))
+                val strokeColor = if (is3D) "#52$noHash" else theme.cardStrokeHex
+                setStroke(((if (is3D) 1.3f else 1.0f) * density).toInt().coerceAtLeast(1), Color.parseColor(strokeColor))
             }
         }
     }

@@ -100,6 +100,20 @@ const PACK_COMMON_APPS_FALLBACK: PackAppItemManifest[] = [
   { repo: 'osmand/algeria-offline-map', label: 'Carte Algérie Hors-Ligne OsmAnd (58 Wilayas · ~289 Mo)', fileName: 'Algeria_africa_2.obf.zip', sizeBytes: 302678261, excludeFromZip: true, officialReleasesUrl: 'https://download.osmand.net/list.php' },
 ];
 
+const PACK_AUTOPRODZ_ESSENTIEL_FALLBACK: PackAppItemManifest[] = [
+  { repo: 'organicmaps/organicmaps', label: 'Organic Maps (GPS & Cartes Hors-Ligne)', fileName: 'OrganicMaps.apk', officialReleasesUrl: 'https://github.com/organicmaps/organicmaps/releases' },
+  { repo: 'fdroid/net.osmand.plus', label: 'OsmAnd~ Pro (Navigation Maps Hors-Ligne)', fileName: 'osmand_plus.apk', officialReleasesUrl: 'https://f-droid.org/packages/net.osmand.plus/' },
+  { repo: 'fdroid/us.spotco.maps', label: 'GMaps WV (Google Maps Léger)', fileName: 'spotco_maps.apk', officialReleasesUrl: 'https://f-droid.org/packages/us.spotco.maps/' },
+  { repo: 'segler-alex/RadioDroid', label: 'RadioDroid (Radio Algérienne & Webradio)', fileName: 'RadioDroid.apk', officialReleasesUrl: 'https://github.com/segler-alex/RadioDroid/releases' },
+  { repo: 'yuliskov/SmartTube', label: 'SmartTube (YouTube Sans Pub)', fileName: 'SmartTube_universal.apk', officialReleasesUrl: 'https://github.com/yuliskov/SmartTube/releases' },
+  { repo: 'AbuZar-Ansarii/Jarvis', label: 'Jarvis (Assistant Vocal Auto)', fileName: 'Jarvis.apk', officialReleasesUrl: 'https://github.com/AbuZar-Ansarii/Jarvis/releases' },
+  { repo: 'RikkaApps/Shizuku', label: 'Shizuku (Pont Audio allEQ)', fileName: 'Shizuku.apk', officialReleasesUrl: 'https://github.com/RikkaApps/Shizuku/releases' },
+  { repo: 'omixin/allEQ', label: 'allEQ (Equalizer Pro 10 Bandes)', fileName: 'allEQ.apk', officialReleasesUrl: 'https://github.com/omixin/allEQ/releases' },
+  { repo: 'Turbofan3360/OpenEQ', label: 'OpenEQ (Equalizer Sans Root)', fileName: 'OpenEQ.apk', officialReleasesUrl: 'https://github.com/Turbofan3360/OpenEQ/releases' },
+  { repo: 'muntahics/ELK-BLEDOM', label: 'ELK-BLEDOM (Lumière Ambiance LED BLE)', fileName: 'ELK-BLEDOM.apk', officialReleasesUrl: 'https://github.com/muntahics/ELK-BLEDOM/releases' },
+  { repo: 'Moustachauve/WLED-App', label: 'WLED (Lumière Ambiance LED Wi-Fi)', fileName: 'WLED.apk', officialReleasesUrl: 'https://github.com/Moustachauve/WLED-App/releases' },
+];
+
 function makeFallbackPack(
   id: string,
   packNumber: number,
@@ -108,9 +122,10 @@ function makeFallbackPack(
   zipFileName: string,
   badge: string,
   launcher: { repo: string; label: string; fileName: string; officialReleasesUrl: string },
-  compatibility: LauncherPackManifest['compatibility']
+  compatibility: LauncherPackManifest['compatibility'],
+  customApps?: PackAppItemManifest[]
 ): LauncherPackManifest {
-  const items: PackAppItemManifest[] = [launcher, ...PACK_COMMON_APPS_FALLBACK];
+  const items: PackAppItemManifest[] = [launcher, ...(customApps || PACK_COMMON_APPS_FALLBACK)];
   return {
     id,
     packNumber,
@@ -130,11 +145,11 @@ function makeFallbackPack(
 const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
   makeFallbackPack(
     'pack1_autoprodz', 1,
-    'Pack 1 · AutoProdz Launcher DZ (Officiel) + Google Maps + GPS Algérie + Multimédia & Coran DZ',
-    'Pack 1 · AutoProdz Launcher', 'Pack1_AutoProdzLauncher_Complet.zip', 'Officiel DZ · Android 5.0–16',
+    'Pack 1 · AutoProdz Launcher DZ v0.8 (Complet) + Maps + GPS Algérie + Multimédia & Coran DZ',
+    'Pack 1 · AutoProdz Complet', 'Pack1_AutoProdzLauncher_Complet.zip', 'Officiel DZ · Android 5.0–16',
     {
       repo: 'sofianemascara07-design/Sofianetech',
-      label: 'AutoProdz Launcher DZ (Officiel Maison)',
+      label: 'AutoProdz Launcher DZ v0.8 (Thèmes 3D + OBD2 Pro)',
       fileName: 'AutoProdzLauncher.apk',
       officialReleasesUrl: 'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
     },
@@ -142,8 +157,26 @@ const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
       androidVersions: 'Android 5.0 à 16 (API 21+)',
       hardwareTargets: 'Autoradios & tablettes 6"–14" + OBD2 BT / BLE / Wi-Fi',
       ramMinimum: '1 Go RAM minimum',
-      compatibilityMessage: 'Compatibilité Officielle AutoPro DZ v0.7 (Android 5.0 à 16) : 6 thèmes studio photoréalistes + fenêtre de téléchargement de modèles réels & import photo + OBD2 Pro (BT Classic, BLE, Wi-Fi), VIN, 16+ PIDs, Modes 03/07/04 et capteurs système.',
+      compatibilityMessage: 'Compatibilité Officielle AutoPro DZ v0.8 (Android 5.0 à 16) : Thèmes Cockpit 3D + 9 couleurs d’ambiance + Mode Jour/Nuit Auto (capteur lumière) + modèles réels & OBD2 Pro.',
     }
+  ),
+  makeFallbackPack(
+    'pack_autoprodz_essentiel', 2,
+    'Pack 2 · AutoProdz Launcher 3D + Maps + Radio Algérienne + YouTube Sans Pub + Jarvis + Equalizer + Lumière Ambiance',
+    'Pack 2 · Essentiel DZ (12 Apps)', 'Pack_AutoProdz_Essentiel_DZ.zip', 'Sur Mesure · 12 Apps Sélectionnées',
+    {
+      repo: 'sofianemascara07-design/Sofianetech',
+      label: 'AutoProdz Launcher DZ v0.8 (Thèmes 3D · Couleurs · Jour/Nuit)',
+      fileName: 'AutoProdzLauncher.apk',
+      officialReleasesUrl: 'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
+    },
+    {
+      androidVersions: 'Android 5.0 à 16 (API 21+)',
+      hardwareTargets: 'Autoradios Android, Tablettes voiture 6"–14" + Bandeau LED BLE/Wi-Fi + OBD2',
+      ramMinimum: '1 Go RAM minimum',
+      compatibilityMessage: 'Pack Essentiel Sur Mesure DZ (12 APK) : AutoProdz Launcher v0.8 (3D + Couleurs + Jour/Nuit) + Maps + Radio Algérienne (RadioDroid) + YouTube Sans Pub (SmartTube) + Jarvis + Equalizer (allEQ/OpenEQ) + Lumière d’ambiance (ELK-BLEDOM/WLED).',
+    },
+    PACK_AUTOPRODZ_ESSENTIEL_FALLBACK
   ),
   makeFallbackPack(
     'pack4_strada_os', 4,
@@ -1366,18 +1399,19 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 Android 5.0 à 16 (API 21+)
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-950/90 text-cyan-300 border border-cyan-500/40">
-                Studio Photoréaliste + OBD2 Pro (BT · BLE · Wi-Fi)
+                Thèmes 3D · Couleurs · Jour/Nuit + OBD2 Pro
               </span>
             </div>
 
             <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-              AutoProdz Launcher DZ v0.7 — Modèles Réels &amp; OBD2 Pro (.APK)
+              AutoProdz Launcher DZ v0.8 — Thèmes 3D, Couleurs &amp; Mode Jour/Nuit (.APK)
             </h2>
             <p className="text-xs sm:text-sm text-slate-200 max-w-3xl leading-relaxed">
-              Rendus <strong className="text-amber-300">studio voiture photoréalistes</strong> avec{' '}
-              <strong className="text-cyan-300">fenêtre de téléchargement de modèles réels &amp; import photo galerie</strong>,{' '}
-              adaptation écrans <strong className="text-emerald-300">6&quot; à 14&quot;</strong> et module{' '}
-              <strong className="text-cyan-300">OBD2 Pro</strong> (BT Classic, BLE, Wi-Fi, VIN, 16+ PIDs, Modes 03/07/04).
+              Cockpit <strong className="text-amber-300">3D avec plateau showroom &amp; inclinaison G-sensor</strong>,{' '}
+              <strong className="text-cyan-300">9 couleurs d&apos;ambiance</strong>,{' '}
+              <strong className="text-emerald-300">Mode Jour / Nuit automatique</strong> (capteur lumière),{' '}
+              téléchargement de <strong className="text-cyan-300">modèles réels</strong> et{' '}
+              <strong className="text-emerald-300">OBD2 Pro</strong> (BT Classic, BLE, Wi-Fi).
             </p>
           </div>
 
@@ -1410,6 +1444,19 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                       <span>Télécharger AutoProdzLauncher.apk</span>
                     </>
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={pack4BusyRepo === '__ZIP__' || downloadingAutoProdzApk}
+                  onClick={() => {
+                    const pEss = launcherPacks.find((p) => p.id === 'pack_autoprodz_essentiel');
+                    void handleDownloadPack4OneClick(pEss);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-400/60 text-emerald-200 text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow"
+                >
+                  <FileArchive className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Pack Essentiel DZ (.ZIP · Maps + Radio DZ + SmartTube + Jarvis + EQ + LED)</span>
                 </button>
 
                 <button
@@ -1496,7 +1543,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 <span>{selectedPack.badge}</span>
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-500/40">
-                {selectedPack.totalApps} APK + Carte Algérie prêts
+                {selectedPack.totalApps} APK{selectedPack.items.some((i) => i.excludeFromZip) ? ' + Carte Algérie' : ''} prêts
               </span>
               {(isAdmin || pack4VaultItems.length > 0) && (
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-950 text-cyan-300 border border-slate-700">

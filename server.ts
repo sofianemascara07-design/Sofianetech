@@ -4621,6 +4621,7 @@ interface LauncherPackDefinition {
   zipFileName: string;
   badge: string;
   launcherSpec: PackAppSpec;
+  customApps?: PackAppSpec[];
   compatibility: {
     androidVersions: string;
     hardwareTargets: string;
@@ -4673,25 +4674,70 @@ const PACK_COMMON_APPS_SUITE: PackAppSpec[] = [
   },
 ];
 
+const PACK_AUTOPRODZ_ESSENTIEL_APPS: PackAppSpec[] = [
+  { repo: 'organicmaps/organicmaps', label: 'Organic Maps (GPS & Cartes Hors-Ligne)' },
+  {
+    repo: 'fdroid/net.osmand.plus',
+    sourceType: 'fdroid',
+    fdroidPackage: 'net.osmand.plus',
+    label: 'OsmAnd~ Pro (Navigation Maps Hors-Ligne)',
+  },
+  {
+    repo: 'fdroid/us.spotco.maps',
+    sourceType: 'fdroid',
+    fdroidPackage: 'us.spotco.maps',
+    label: 'GMaps WV (Google Maps Léger)',
+  },
+  { repo: 'segler-alex/RadioDroid', assetHint: 'free-release', label: 'RadioDroid (Radio Algérienne & Webradio)' },
+  { repo: 'yuliskov/SmartTube', assetHint: 'universal', label: 'SmartTube (YouTube Sans Pub)' },
+  { repo: 'AbuZar-Ansarii/Jarvis', label: 'Jarvis (Assistant Vocal Auto)' },
+  { repo: 'RikkaApps/Shizuku', label: 'Shizuku (Pont Audio allEQ)' },
+  { repo: 'omixin/allEQ', label: 'allEQ (Equalizer Pro 10 Bandes)' },
+  { repo: 'Turbofan3360/OpenEQ', label: 'OpenEQ (Equalizer Sans Root)' },
+  { repo: 'muntahics/ELK-BLEDOM', label: 'ELK-BLEDOM (Lumière Ambiance LED BLE)' },
+  { repo: 'Moustachauve/WLED-App', label: 'WLED (Lumière Ambiance LED Wi-Fi)' },
+];
+
 const LAUNCHER_PACK_DEFINITIONS: LauncherPackDefinition[] = [
   {
     id: 'pack1_autoprodz',
     packNumber: 1,
-    title: 'Pack 1 · AutoProdz Launcher DZ (Officiel) + Google Maps + GPS Algérie + Multimédia & Coran DZ',
-    shortTitle: 'Pack 1 · AutoProdz Launcher',
+    title: 'Pack 1 · AutoProdz Launcher DZ v0.8 (Complet) + Maps + GPS Algérie + Multimédia & Coran DZ',
+    shortTitle: 'Pack 1 · AutoProdz Complet',
     zipFileName: 'Pack1_AutoProdzLauncher_Complet.zip',
     badge: 'Officiel DZ · Android 5.0–16',
     launcherSpec: {
       repo: 'sofianemascara07-design/Sofianetech',
       assetHint: 'AutoProdzLauncher',
-      label: 'AutoProdz Launcher DZ (Officiel Maison)',
+      label: 'AutoProdz Launcher DZ v0.8 (Thèmes 3D + OBD2 Pro)',
     },
     compatibility: {
       androidVersions: 'Android 5.0 à 16 (API 21+)',
       hardwareTargets: 'Autoradios & tablettes 6"–14" + OBD2 BT Classic / BLE / Wi-Fi TCP',
       ramMinimum: '1 Go RAM minimum',
       compatibilityMessage:
-        'Compatibilité Officielle AutoPro DZ v0.7 (Android 5.0 à 16) : 6 thèmes studio photoréalistes + fenêtre de téléchargement de modèles de voitures réels & import photo + OBD2 Pro (Bluetooth Classic, BLE, Wi-Fi TCP), VIN, 16+ PIDs temps réel et Modes 03/07/04 français.',
+        'Compatibilité Officielle AutoPro DZ v0.8 (Android 5.0 à 16) : Thèmes Cockpit 3D avec plateau showroom & inclinaison G-sensor + 9 couleurs d’ambiance + Mode Jour/Nuit Auto (capteur lumière) + téléchargement modèles réels & OBD2 Pro.',
+    },
+  },
+  {
+    id: 'pack_autoprodz_essentiel',
+    packNumber: 2,
+    title: 'Pack 2 · AutoProdz Launcher 3D + Maps + Radio Algérienne + YouTube Sans Pub + Jarvis + Equalizer + Lumière Ambiance',
+    shortTitle: 'Pack 2 · Essentiel DZ (12 Apps)',
+    zipFileName: 'Pack_AutoProdz_Essentiel_DZ.zip',
+    badge: 'Sur Mesure · 12 Apps Sélectionnées',
+    launcherSpec: {
+      repo: 'sofianemascara07-design/Sofianetech',
+      assetHint: 'AutoProdzLauncher',
+      label: 'AutoProdz Launcher DZ v0.8 (Thèmes 3D · Couleurs · Jour/Nuit)',
+    },
+    customApps: PACK_AUTOPRODZ_ESSENTIEL_APPS,
+    compatibility: {
+      androidVersions: 'Android 5.0 à 16 (API 21+)',
+      hardwareTargets: 'Autoradios Android, Tablettes voiture 6"–14" + Bandeau LED BLE/Wi-Fi + OBD2',
+      ramMinimum: '1 Go RAM minimum',
+      compatibilityMessage:
+        'Pack Essentiel Sur Mesure DZ (12 APK) : AutoProdz Launcher v0.8 (3D + Couleurs + Jour/Nuit) réuni avec Maps (Organic Maps / OsmAnd / GMaps), Radio Algérienne (RadioDroid), YouTube sans pub (SmartTube), Jarvis Vocal, Equalizer (allEQ / OpenEQ / Shizuku) et Lumière d’ambiance (ELK-BLEDOM / WLED).',
     },
   },
   {
@@ -4939,7 +4985,7 @@ const LAUNCHER_PACK_DEFINITIONS: LauncherPackDefinition[] = [
 
 const getLauncherPackSpecs = (pack: LauncherPackDefinition): PackAppSpec[] => [
   pack.launcherSpec,
-  ...PACK_COMMON_APPS_SUITE,
+  ...(pack.customApps || PACK_COMMON_APPS_SUITE),
 ];
 
 const findPackAndSpec = (packId: string | undefined, repo: string | undefined): {

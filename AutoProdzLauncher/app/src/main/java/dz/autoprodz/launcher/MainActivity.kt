@@ -96,6 +96,8 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var btnTheme: LinearLayout
     private lateinit var ivTheme: ImageView
     private lateinit var tvThemeBadge: TextView
+    private lateinit var btnDayNight: LinearLayout
+    private lateinit var tvDayNight: TextView
     private lateinit var tvTripKm: TextView
     private lateinit var tvTotalKm: TextView
 
@@ -160,8 +162,12 @@ class MainActivity : Activity(), SensorEventListener {
 
     private var allApps: List<AppItem> = emptyList()
 
-    // Active Car Theme & Tablet Screen Profile
+    // Active Car Theme, Ambient Color, Day/Night, 3D & Tablet Screen Profile
     private var activeTheme: CockpitCarTheme = CockpitThemes.ALL_THEMES.first()
+    private var activeColorId: String = "theme"
+    private var dayNightMode: DayNightMode = DayNightMode.AUTO
+    private var is3DMode: Boolean = true
+    private var resolvedIsDay: Boolean = false
     private var activeProfile: TabletSizeProfile = TabletSizeProfile.AUTO
 
     // Hardware & ECU state
@@ -272,6 +278,8 @@ class MainActivity : Activity(), SensorEventListener {
         btnTheme = findViewById(R.id.btn_theme)
         ivTheme = findViewById(R.id.iv_theme)
         tvThemeBadge = findViewById(R.id.tv_theme_badge)
+        btnDayNight = findViewById(R.id.btn_day_night)
+        tvDayNight = findViewById(R.id.tv_day_night)
         tvTripKm = findViewById(R.id.tv_trip_km)
         tvTotalKm = findViewById(R.id.tv_total_km)
 
@@ -351,6 +359,7 @@ class MainActivity : Activity(), SensorEventListener {
         }
         btnObd.setOnClickListener { handleObdClick() }
         btnTheme.setOnClickListener { showThemeAndTabletDialog() }
+        btnDayNight.setOnClickListener { cycleDayNightMode() }
         ivHeroCar.setOnClickListener { showThemeAndTabletDialog() }
         tvEcuBrandVin.setOnClickListener { showThemeAndTabletDialog() }
 
@@ -451,6 +460,12 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun restoreState() {
         activeTheme = CockpitThemes.byId(prefs.getString("car_theme_id", "suv_ice"))
+        activeColorId = prefs.getString("color_id", "theme") ?: "theme"
+        val savedDn = prefs.getString("day_night_mode", DayNightMode.AUTO.id)
+        dayNightMode = DayNightMode.values().find { it.id == savedDn } ?: DayNightMode.AUTO
+        is3DMode = prefs.getBoolean("cockpit_3d", true)
+        resolvedIsDay = CockpitThemes.resolveIsDay(dayNightMode, lightLux)
+
         val savedProfileId = prefs.getString("tablet_profile", TabletSizeProfile.AUTO.id)
         activeProfile = TabletSizeProfile.values().find { it.id == savedProfileId } ?: TabletSizeProfile.AUTO
 
@@ -558,12 +573,31 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
+    private fun currentAccentHex(): String =
+        CockpitThemes.resolveAccentHex(activeTheme, activeColorId, resolvedIsDay)
+
+    private fun cycleDayNightMode() {
+        dayNightMode = when (dayNightMode) {
+            DayNightMode.AUTO -> DayNightMode.DAY
+            DayNightMode.DAY -> DayNightMode.NIGHT
+            DayNightMode.NIGHT -> DayNightMode.AUTO
+        }
+        prefs.edit().putString("day_night_mode", dayNightMode.id).apply()
+        resolvedIsDay = CockpitThemes.resolveIsDay(dayNightMode, lightLux)
+        applyCarTheme(activeTheme)
+        Toast.makeText(this, "Affichage : ${dayNightMode.label}", Toast.LENGTH_SHORT).show()
+    }
+
     private fun showThemeAndTabletDialog() {
+        val colorObj = CockpitThemes.accentById(activeColorId)
         AlertDialog.Builder(this)
-            .setTitle("Thèmes Studio & Modèles Réels")
+            .setTitle("Thèmes 3D, Couleurs & Jour/Nuit")
             .setItems(
                 arrayOf(
-                    "Télécharger / Choisir un modèle de voiture réel",
+                    "Catalogue Modèles Réels (Télécharger / Importer)",
+                    "Effet Cockpit 3D (${if (is3DMode) "Activé ✓" else "Désactivé"})",
+                    "Couleur d'ambiance (${colorObj.name})",
+                    "Mode Jour / Nuit (${dayNightMode.shortLabel})",
                     "Thèmes Cockpit par marque (${activeTheme.badge})",
                     "Importer une photo de ma voiture (Galerie)",
                     "Adapter la taille d'écran (${activeProfile.label})"
@@ -571,12 +605,64 @@ class MainActivity : Activity(), SensorEventListener {
             ) { _, which ->
                 when (which) {
                     0 -> showRealCarModelsDialog()
-                    1 -> showCarThemePickerDialog()
-                    2 -> openCarPhotoPicker()
-                    3 -> showTabletProfilePickerDialog()
+                    1 -> {
+                        is3DMode = !is3DMode
+                        prefs.edit().putBoolean("cockpit_3d", is3DMode).apply()
+                        applyCarTheme(activeTheme)
+                        Toast.makeText(
+                            this,
+                            if (is3DMode) "Cockpit 3D activé" else "Cockpit 2D classique activé",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    2 -> showAccentColorPickerDialog()
+                    3 -> showDayNightPickerDialog()
+                    4 -> showCarThemePickerDialog()
+                    5 -> openCarPhotoPicker()
+                    6 -> showTabletProfilePickerDialog()
                 }
             }
             .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    private fun showAccentColorPickerDialog() {
+        val labels = CockpitThemes.ACCENT_COLORS.map { c ->
+            val mark = if (c.id == activeColorId) "✓ " else ""
+            "$mark${c.name}"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Couleur d'ambiance Cockpit")
+            .setItems(labels) { _, idx ->
+                val chosen = CockpitThemes.ACCENT_COLORS[idx]
+                activeColorId = chosen.id
+                prefs.edit().putString("color_id", chosen.id).apply()
+                applyCarTheme(activeTheme)
+                Toast.makeText(this, "Couleur appliquée : ${chosen.name}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Retour") { _, _ -> showThemeAndTabletDialog() }
+            .show()
+    }
+
+    private fun showDayNightPickerDialog() {
+        val modes = DayNightMode.values()
+        val labels = modes.map { m ->
+            val mark = if (m == dayNightMode) "✓ " else ""
+            "$mark${m.label}"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Mode Jour / Nuit")
+            .setItems(labels) { _, idx ->
+                val chosen = modes[idx]
+                dayNightMode = chosen
+                prefs.edit().putString("day_night_mode", chosen.id).apply()
+                resolvedIsDay = CockpitThemes.resolveIsDay(dayNightMode, lightLux)
+                applyCarTheme(activeTheme)
+                Toast.makeText(this, "Mode activé : ${chosen.label}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Retour") { _, _ -> showThemeAndTabletDialog() }
             .show()
     }
 
@@ -637,12 +723,13 @@ class MainActivity : Activity(), SensorEventListener {
             textSize = 12f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val accentHex = currentAccentHex()
         val btnImportPhoto = Button(this).apply {
             text = "Ma Photo"
             isAllCaps = false
             textSize = 11f
             setTextColor(Color.parseColor("#081018"))
-            setBackgroundColor(Color.parseColor(activeTheme.accentHex))
+            setBackgroundColor(Color.parseColor(accentHex))
         }
         headerRow.addView(statusLabel)
         headerRow.addView(btnImportPhoto)
@@ -681,7 +768,15 @@ class MainActivity : Activity(), SensorEventListener {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding((10 * density).roundToInt(), (8 * density).roundToInt(), (10 * density).roundToInt(), (8 * density).roundToInt())
-                    background = CockpitThemes.buildCardDrawable(activeTheme, 12f, density, active = isCurrentlyActive)
+                    background = CockpitThemes.buildCardDrawable(
+                        activeTheme,
+                        accentHex,
+                        12f,
+                        density,
+                        isDay = false,
+                        is3D = is3DMode,
+                        active = isCurrentlyActive
+                    )
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -742,8 +837,16 @@ class MainActivity : Activity(), SensorEventListener {
                         isBuiltin || isDownloaded -> "Appliquer"
                         else -> "Télécharger"
                     }
-                    setTextColor(if (isCurrentlyActive) Color.parseColor("#081018") else Color.WHITE)
-                    background = CockpitThemes.buildCardDrawable(activeTheme, 8f, density, active = isCurrentlyActive)
+                    setTextColor(Color.WHITE)
+                    background = CockpitThemes.buildCardDrawable(
+                        activeTheme,
+                        accentHex,
+                        8f,
+                        density,
+                        isDay = false,
+                        is3D = is3DMode,
+                        active = isCurrentlyActive
+                    )
                 }
 
                 btnAction.setOnClickListener {
@@ -873,12 +976,29 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun applyCarTheme(theme: CockpitCarTheme) {
         val density = resources.displayMetrics.density
-        val accent = Color.parseColor(theme.accentHex)
+        resolvedIsDay = CockpitThemes.resolveIsDay(dayNightMode, lightLux)
+        val accentHex = currentAccentHex()
+        val accent = Color.parseColor(accentHex)
 
-        rootCockpit.background = CockpitThemes.buildBackgroundDrawable(theme)
-        carFloorGlow.background = CockpitThemes.buildFloorGlowDrawable(theme)
-        btnTheme.background = CockpitThemes.buildCardDrawable(theme, 20f, density)
+        rootCockpit.background = CockpitThemes.buildBackgroundDrawable(theme, accentHex, resolvedIsDay, is3DMode)
+        carFloorGlow.background = CockpitThemes.buildFloorGlowDrawable(accentHex, resolvedIsDay, is3DMode, density)
+        btnTheme.background = CockpitThemes.buildCardDrawable(theme, accentHex, 20f, density, resolvedIsDay, is3DMode)
+        btnDayNight.background = CockpitThemes.buildCardDrawable(
+            theme,
+            accentHex,
+            20f,
+            density,
+            resolvedIsDay,
+            is3DMode,
+            active = dayNightMode != DayNightMode.AUTO
+        )
         ivTheme.setColorFilter(accent)
+
+        tvDayNight.text = when (dayNightMode) {
+            DayNightMode.DAY -> "☀ JOUR"
+            DayNightMode.NIGHT -> "🌙 NUIT"
+            DayNightMode.AUTO -> if (resolvedIsDay) "◐ AUTO·J" else "◐ AUTO·N"
+        }
 
         val sizeTag = when (resolvedTabletProfile(activeProfile)) {
             TabletSizeProfile.COMPACT -> "7\""
@@ -886,7 +1006,7 @@ class MainActivity : Activity(), SensorEventListener {
             TabletSizeProfile.LARGE -> "12\"+"
             TabletSizeProfile.AUTO -> "AUTO"
         }
-        tvThemeBadge.text = "${theme.badge.take(11)} · $sizeTag"
+        tvThemeBadge.text = "${theme.badge.take(10)} · ${if (is3DMode) "3D" else "2D"} · $sizeTag"
 
         // Voiture centrale : photo téléchargée/importée OU rendu studio photoréaliste du thème
         val customPath = prefs.getString("custom_car_file", null)
@@ -901,14 +1021,17 @@ class MainActivity : Activity(), SensorEventListener {
             ivHeroCar.setImageResource(theme.carDrawableRes)
         }
 
-        // Cartes verre teintées au thème
+        // Cartes verre teintées au thème + profondeur 3D + Jour/Nuit
         listOf(
             cardSpeed, cardRange, cardHealth, cardBattery,
             btnCapteurs, btnScanDtc, btnThemeGpsTile,
             dockSlot1, dockSlot2, dockCarplay, dockClimate, dockAndroidAuto, dockRadio, dockAllApps
         ).forEach { v ->
-            v.background = CockpitThemes.buildCardDrawable(theme, 14f, density)
+            v.background = CockpitThemes.buildCardDrawable(theme, accentHex, 14f, density, resolvedIsDay, is3DMode)
         }
+
+        apply3DCockpitPerspective(is3DMode, density)
+        applyDayNightTextPalette(cockpitHome, resolvedIsDay)
 
         ivTileObd.setColorFilter(accent)
         tvRpmValue.setTextColor(accent)
@@ -917,19 +1040,64 @@ class MainActivity : Activity(), SensorEventListener {
         renderFanBars(prefs.getInt("climate_fan", 2))
 
         if (latestObd.connected) {
-            btnObd.background = CockpitThemes.buildCardDrawable(theme, 20f, density, active = true)
+            btnObd.background = CockpitThemes.buildCardDrawable(theme, accentHex, 20f, density, resolvedIsDay, is3DMode, active = true)
             ivObd.setColorFilter(accent)
             tvObdStatus.setTextColor(accent)
         } else {
-            btnObd.background = CockpitThemes.buildCardDrawable(theme, 20f, density, active = false)
+            btnObd.background = CockpitThemes.buildCardDrawable(theme, accentHex, 20f, density, resolvedIsDay, is3DMode, active = false)
+            val offClr = Color.parseColor(if (resolvedIsDay) "#475569" else "#94A3B8")
+            ivObd.setColorFilter(offClr)
+            tvObdStatus.setTextColor(offClr)
         }
 
+        updateConnectivityStatus()
+        updateBatteryInfo()
         selectGear(prefs.getString("gear", "P") ?: "P")
         renderClimatePill(btnAc, prefs.getBoolean("climate_ac", true))
         renderClimatePill(btnAuto, prefs.getBoolean("climate_auto", false))
         renderClimatePill(btnRecy, prefs.getBoolean("climate_recy", false))
 
         refreshBrandVinLabel()
+    }
+
+    private fun apply3DCockpitPerspective(is3D: Boolean, density: Float) {
+        val camDist = 12000f * density
+        colLeft.cameraDistance = camDist
+        colCenter.cameraDistance = camDist
+        colRight.cameraDistance = camDist
+
+        colLeft.rotationY = if (is3D) 5.5f else 0f
+        colRight.rotationY = if (is3D) -5.5f else 0f
+        colLeft.scaleY = if (is3D) 0.985f else 1f
+        colRight.scaleY = if (is3D) 0.985f else 1f
+
+        if (!is3D) {
+            ivHeroCar.rotationY = 0f
+        }
+
+        val elev = if (is3D) 8f * density else 0f
+        listOf(
+            cardSpeed, cardRange, cardHealth, cardBattery,
+            btnCapteurs, btnScanDtc, btnThemeGpsTile,
+            dockSlot1, dockSlot2, dockCarplay, dockClimate, dockAndroidAuto, dockRadio, dockAllApps
+        ).forEach { v ->
+            v.elevation = elev
+        }
+    }
+
+    private fun applyDayNightTextPalette(view: View, isDay: Boolean) {
+        val primary = Color.parseColor(if (isDay) "#0F172A" else "#FFFFFF")
+        val secondary = Color.parseColor(if (isDay) "#475569" else "#94A3B8")
+        if (view is TextView) {
+            when (view.tag) {
+                "txt_primary" -> view.setTextColor(primary)
+                "txt_secondary" -> view.setTextColor(secondary)
+            }
+        } else if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                applyDayNightTextPalette(view.getChildAt(i), isDay)
+            }
+        }
     }
 
     private fun applyTabletProfile(profile: TabletSizeProfile) {
@@ -1019,6 +1187,9 @@ class MainActivity : Activity(), SensorEventListener {
                 val y = ev.values[1]
                 val z = ev.values[2]
                 gForce = sqrt(x * x + y * y + z * z) / 9.81f
+                if (is3DMode) {
+                    ivHeroCar.rotationY = (x * 0.45f).coerceIn(-3.5f, 3.5f)
+                }
                 computeCompassHeading()
                 refreshSystemSensorLine()
             }
@@ -1028,6 +1199,12 @@ class MainActivity : Activity(), SensorEventListener {
             }
             Sensor.TYPE_LIGHT -> {
                 lightLux = ev.values[0].roundToInt()
+                if (dayNightMode == DayNightMode.AUTO) {
+                    val nextIsDay = CockpitThemes.resolveIsDay(dayNightMode, lightLux)
+                    if (nextIsDay != resolvedIsDay) {
+                        applyCarTheme(activeTheme)
+                    }
+                }
             }
             Sensor.TYPE_PRESSURE -> {
                 pressureHpa = ev.values[0].roundToInt()
@@ -1350,22 +1527,24 @@ class MainActivity : Activity(), SensorEventListener {
     private fun applyObdTelemetry(t: ObdTelemetry) {
         latestObd = t
         val density = resources.displayMetrics.density
-        val accent = Color.parseColor(activeTheme.accentHex)
+        val accentHex = currentAccentHex()
+        val accent = Color.parseColor(accentHex)
+        val mutedColor = Color.parseColor(if (resolvedIsDay) "#475569" else "#94A3B8")
 
         if (t.connected) {
-            btnObd.background = CockpitThemes.buildCardDrawable(activeTheme, 20f, density, active = true)
+            btnObd.background = CockpitThemes.buildCardDrawable(activeTheme, accentHex, 20f, density, resolvedIsDay, is3DMode, active = true)
             ivObd.setColorFilter(accent)
             tvObdStatus.setTextColor(accent)
             tvObdStatus.text = t.protocol.ifBlank { getString(R.string.obd_connected) }
         } else if (t.connecting) {
-            btnObd.background = CockpitThemes.buildCardDrawable(activeTheme, 20f, density, active = false)
+            btnObd.background = CockpitThemes.buildCardDrawable(activeTheme, accentHex, 20f, density, resolvedIsDay, is3DMode, active = false)
             ivObd.setColorFilter(Color.parseColor("#F59E0B"))
             tvObdStatus.setTextColor(Color.parseColor("#F59E0B"))
             tvObdStatus.text = getString(R.string.obd_connecting)
         } else {
-            btnObd.background = CockpitThemes.buildCardDrawable(activeTheme, 20f, density, active = false)
-            ivObd.setColorFilter(Color.parseColor("#94A3B8"))
-            tvObdStatus.setTextColor(Color.parseColor("#94A3B8"))
+            btnObd.background = CockpitThemes.buildCardDrawable(activeTheme, accentHex, 20f, density, resolvedIsDay, is3DMode, active = false)
+            ivObd.setColorFilter(mutedColor)
+            tvObdStatus.setTextColor(mutedColor)
             tvObdStatus.text = t.statusText.ifBlank { getString(R.string.obd_disconnected) }
         }
 
@@ -1419,15 +1598,17 @@ class MainActivity : Activity(), SensorEventListener {
         }
 
         // Charge Moteur ECU (0104)
+        val valClr = Color.parseColor(if (resolvedIsDay) "#1E293B" else "#E2E8F0")
+        val noDataClr = Color.parseColor(if (resolvedIsDay) "#64748B" else "#64748B")
         val load = t.engineLoadPct
         if (load != null) {
             tvLoadVal.text = "$load %"
             dotLoad.setBackgroundResource(if (load > 85) R.drawable.status_dot_warn else R.drawable.status_dot_ok)
-            tvLoadVal.setTextColor(Color.parseColor("#E2E8F0"))
+            tvLoadVal.setTextColor(valClr)
         } else {
             dotLoad.setBackgroundResource(R.drawable.status_dot)
             tvLoadVal.text = getString(R.string.no_data)
-            tvLoadVal.setTextColor(Color.parseColor("#64748B"))
+            tvLoadVal.setTextColor(noDataClr)
         }
 
         // Air Admission (010F)
@@ -1435,11 +1616,11 @@ class MainActivity : Activity(), SensorEventListener {
         if (iat != null) {
             tvIntakeVal.text = "$iat °C"
             dotIntake.setBackgroundResource(R.drawable.status_dot_ok)
-            tvIntakeVal.setTextColor(Color.parseColor("#E2E8F0"))
+            tvIntakeVal.setTextColor(valClr)
         } else {
             dotIntake.setBackgroundResource(R.drawable.status_dot)
             tvIntakeVal.text = getString(R.string.no_data)
-            tvIntakeVal.setTextColor(Color.parseColor("#64748B"))
+            tvIntakeVal.setTextColor(noDataClr)
         }
 
         // Défauts Calculateur / MIL (0101)
@@ -1454,7 +1635,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
         } else {
             tvMaintValue.text = "—"
-            tvMaintValue.setTextColor(Color.WHITE)
+            tvMaintValue.setTextColor(if (resolvedIsDay) Color.parseColor("#0F172A") else Color.WHITE)
         }
 
         updateBatteryInfo()
@@ -1611,15 +1792,16 @@ class MainActivity : Activity(), SensorEventListener {
             cm?.getNetworkInfo(ConnectivityManager.TYPE_WIFI)?.isConnected == true
         }
 
-        val accent = Color.parseColor(activeTheme.accentHex)
+        val accent = Color.parseColor(currentAccentHex())
+        val offColor = Color.parseColor(if (resolvedIsDay) "#475569" else "#94A3B8")
         if (wifiOn) {
             tvWifiStatus.text = getString(R.string.status_connected)
             tvWifiStatus.setTextColor(accent)
             ivWifi.setColorFilter(accent)
         } else {
             tvWifiStatus.text = getString(R.string.status_offline)
-            tvWifiStatus.setTextColor(Color.parseColor("#94A3B8"))
-            ivWifi.setColorFilter(Color.parseColor("#94A3B8"))
+            tvWifiStatus.setTextColor(offColor)
+            ivWifi.setColorFilter(offColor)
         }
 
         val btOn = isBluetoothEnabled()
@@ -1629,8 +1811,8 @@ class MainActivity : Activity(), SensorEventListener {
             ivBt.setColorFilter(accent)
         } else {
             tvBtStatus.text = getString(R.string.status_disconnected)
-            tvBtStatus.setTextColor(Color.parseColor("#94A3B8"))
-            ivBt.setColorFilter(Color.parseColor("#94A3B8"))
+            tvBtStatus.setTextColor(offColor)
+            ivBt.setColorFilter(offColor)
         }
     }
 
@@ -1653,14 +1835,14 @@ class MainActivity : Activity(), SensorEventListener {
                 when {
                     ecuVolt < 11.9f || ecuVolt > 15.1f -> Color.parseColor("#EF4444")
                     ecuVolt >= 13.2f -> Color.parseColor("#10B981")
-                    else -> Color.parseColor(activeTheme.accentHex)
+                    else -> Color.parseColor(currentAccentHex())
                 }
             )
         } else {
             val pctStr = deviceBatteryPct?.let { "$it%" } ?: "—"
             val vStr = deviceBatteryVolt?.let { String.format(Locale.US, "%.1f V", it) } ?: "— V"
             tvBatteryValue.text = "$pctStr · $vStr"
-            tvBatteryValue.setTextColor(Color.WHITE)
+            tvBatteryValue.setTextColor(if (resolvedIsDay) Color.parseColor("#0F172A") else Color.WHITE)
         }
     }
 
@@ -1716,13 +1898,16 @@ class MainActivity : Activity(), SensorEventListener {
     private fun selectGear(selected: String) {
         prefs.edit().putString("gear", selected).apply()
         val density = resources.displayMetrics.density
+        val accentHex = currentAccentHex()
+        val activeTxt = if (resolvedIsDay) Color.parseColor("#0F172A") else Color.WHITE
+        val idleTxt = Color.parseColor(if (resolvedIsDay) "#475569" else "#94A3B8")
         gearViews.forEach { (gear, tv) ->
             if (gear == selected) {
-                tv.background = CockpitThemes.buildCardDrawable(activeTheme, 10f, density, active = true)
-                tv.setTextColor(Color.WHITE)
+                tv.background = CockpitThemes.buildCardDrawable(activeTheme, accentHex, 10f, density, resolvedIsDay, is3DMode, active = true)
+                tv.setTextColor(activeTxt)
             } else {
-                tv.background = CockpitThemes.buildCardDrawable(activeTheme, 10f, density, active = false)
-                tv.setTextColor(Color.parseColor("#94A3B8"))
+                tv.background = CockpitThemes.buildCardDrawable(activeTheme, accentHex, 10f, density, resolvedIsDay, is3DMode, active = false)
+                tv.setTextColor(idleTxt)
             }
         }
     }
@@ -1736,19 +1921,23 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun renderClimatePill(tv: TextView, active: Boolean) {
         val density = resources.displayMetrics.density
+        val accentHex = currentAccentHex()
+        val activeTxt = if (resolvedIsDay) Color.parseColor("#0F172A") else Color.WHITE
+        val idleTxt = Color.parseColor(if (resolvedIsDay) "#475569" else "#94A3B8")
         if (active) {
-            tv.background = CockpitThemes.buildCardDrawable(activeTheme, 10f, density, active = true)
-            tv.setTextColor(Color.WHITE)
+            tv.background = CockpitThemes.buildCardDrawable(activeTheme, accentHex, 10f, density, resolvedIsDay, is3DMode, active = true)
+            tv.setTextColor(activeTxt)
         } else {
-            tv.background = CockpitThemes.buildCardDrawable(activeTheme, 10f, density, active = false)
-            tv.setTextColor(Color.parseColor("#94A3B8"))
+            tv.background = CockpitThemes.buildCardDrawable(activeTheme, accentHex, 10f, density, resolvedIsDay, is3DMode, active = false)
+            tv.setTextColor(idleTxt)
         }
     }
 
     private fun renderFanBars(level: Int) {
-        val accent = Color.parseColor(activeTheme.accentHex)
+        val accent = Color.parseColor(currentAccentHex())
+        val idle = Color.parseColor(if (resolvedIsDay) "#330F172A" else "#33FFFFFF")
         fanBars.forEachIndexed { idx, bar ->
-            bar.setBackgroundColor(if (idx < level) accent else Color.parseColor("#33FFFFFF"))
+            bar.setBackgroundColor(if (idx < level) accent else idle)
         }
     }
 

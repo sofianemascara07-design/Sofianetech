@@ -33,6 +33,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:includeFontPadding="false"
+                    android:tag="txt_primary"
                     android:textColor="@color/texte"
                     android:textSize="30sp"
                     android:textStyle="bold" />
@@ -41,6 +42,7 @@
                     android:id="@+id/date"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:tag="txt_secondary"
                     android:textColor="@color/texte_discret"
                     android:textSize="10sp" />
             </LinearLayout>
@@ -57,6 +59,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:tag="txt_secondary"
                     android:text="@string/wifi_label"
                     android:textColor="@color/texte_discret"
                     android:textSize="10sp" />
@@ -102,6 +105,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:tag="txt_secondary"
                     android:text="@string/bt_label"
                     android:textColor="@color/texte_discret"
                     android:textSize="10sp" />
@@ -200,10 +204,37 @@
                     android:layout_marginStart="6dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:maxWidth="130dp"
-                    android:text="COOLRAY · AUTO"
+                    android:maxWidth="120dp"
+                    android:tag="txt_primary"
+                    android:text="COOLRAY · 3D"
                     android:textColor="@color/texte"
                     android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Bascule Rapide Mode Jour / Nuit / Auto -->
+            <LinearLayout
+                android:id="@+id/btn_day_night"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/glass_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="8dp"
+                android:paddingTop="5dp"
+                android:paddingRight="8dp"
+                android:paddingBottom="5dp">
+
+                <TextView
+                    android:id="@+id/tv_day_night"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:tag="txt_primary"
+                    android:text="AUTO"
+                    android:textColor="@color/texte"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -222,6 +253,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:tag="txt_secondary"
                     android:text="@string/trip_label"
                     android:textColor="@color/texte_discret"
                     android:textSize="10sp" />
@@ -230,6 +262,7 @@
                     android:id="@+id/tv_trip_km"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:tag="txt_primary"
                     android:text="— km"
                     android:textColor="@color/texte"
                     android:textSize="12sp"
@@ -247,6 +280,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:tag="txt_secondary"
                     android:text="@string/total_label"
                     android:textColor="@color/texte_discret"
                     android:textSize="10sp" />
@@ -255,6 +289,7 @@
                     android:id="@+id/tv_total_km"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:tag="txt_primary"
                     android:text="— km"
                     android:textColor="@color/texte"
                     android:textSize="12sp"
@@ -306,6 +341,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:tag="txt_secondary"
                         android:text="@string/speed_title"
                         android:textColor="@color/texte_discret"
                         android:textSize="11sp" />
@@ -322,6 +358,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:includeFontPadding="false"
+                            android:tag="txt_primary"
                             android:text="—"
                             android:textColor="@color/texte"
                             android:textSize="32sp"
@@ -332,6 +369,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:layout_marginTop="6dp"
+                            android:tag="txt_secondary"
                             android:text="@string/unit_kmh"
                             android:textColor="@color/texte_discret"
                             android:textSize="11sp" />
@@ -362,6 +400,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:tag="txt_secondary"
                         android:text="@string/range_title"
                         android:textColor="@color/texte_discret"
                         android:textSize="11sp" />
@@ -372,6 +411,7 @@
                         android:layout_height="0dp"
                         android:layout_weight="1"
                         android:gravity="center_vertical"
+                        android:tag="txt_primary"
                         android:text="Carburant : — %"
                         android:textColor="@color/texte"
                         android:textSize="15sp"
@@ -384,6 +424,7 @@
                         android:layout_marginBottom="4dp"
                         android:ellipsize="end"
                         android:maxLines="1"
+                        android:tag="txt_secondary"
                         android:text="G : 0.00  ·  Cap : —°"
                         android:textColor="@color/texte_discret"
                         android:textSize="10sp" />
@@ -426,6 +467,7 @@
                     android:ellipsize="end"
                     android:letterSpacing="0.08"
                     android:maxLines="1"
+                    android:tag="txt_secondary"
                     android:text="COOLRAY / X50"
                     android:textColor="@color/texte_discret"
                     android:textSize="10sp"
@@ -533,6 +575,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:tag="txt_secondary"
                         android:text="@string/health_title"
                         android:textColor="@color/texte_discret"
                         android:textSize="11sp" />
@@ -568,6 +611,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:tag="txt_primary"
                                     android:text="@string/health_coolant"
                                     android:textColor="@color/texte"
                                     android:textSize="10sp"
@@ -608,6 +652,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:tag="txt_primary"
                                     android:text="@string/health_oil"
                                     android:textColor="@color/texte"
                                     android:textSize="10sp"
@@ -656,6 +701,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:tag="txt_primary"
                                     android:text="@string/health_load"
                                     android:textColor="@color/texte"
                                     android:textSize="10sp"
@@ -696,6 +742,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:tag="txt_primary"
                                     android:text="@string/health_intake"
                                     android:textColor="@color/texte"
                                     android:textSize="10sp"
@@ -731,6 +778,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
+                            android:tag="txt_secondary"
                             android:text="@string/next_service"
                             android:textColor="@color/texte_discret"
                             android:textSize="9sp" />
@@ -764,6 +812,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:tag="txt_secondary"
                         android:text="@string/battery_title"
                         android:textColor="@color/texte_discret"
                         android:textSize="10sp" />
@@ -778,7 +827,7 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- 3 Raccourcis : OBD2 Pro (Live PIDs) · Scan DTC (Mode 03/07/04) · Thème / GPS -->
+                <!-- 3 Raccourcis : OBD2 Pro (Live PIDs) · Scan DTC (Mode 03/07/04) · Thème 3D -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -810,6 +859,7 @@
                             android:layout_marginTop="2dp"
                             android:ellipsize="end"
                             android:maxLines="1"
+                            android:tag="txt_primary"
                             android:text="@string/toggle_steering"
                             android:textColor="@color/texte"
                             android:textSize="9sp" />
@@ -839,6 +889,7 @@
                             android:layout_marginTop="2dp"
                             android:ellipsize="end"
                             android:maxLines="1"
+                            android:tag="txt_secondary"
                             android:text="@string/toggle_washer"
                             android:textColor="@color/texte_discret"
                             android:textSize="9sp" />
@@ -867,6 +918,7 @@
                             android:layout_marginTop="2dp"
                             android:ellipsize="end"
                             android:maxLines="1"
+                            android:tag="txt_secondary"
                             android:text="@string/toggle_defrost"
                             android:textColor="@color/texte_discret"
                             android:textSize="9sp" />
@@ -975,6 +1027,7 @@
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
                         android:maxLines="1"
+                        android:tag="txt_primary"
                         android:text="@string/carplay_title"
                         android:textColor="@color/texte"
                         android:textSize="11sp"
@@ -986,6 +1039,7 @@
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
                         android:maxLines="1"
+                        android:tag="txt_secondary"
                         android:text="@string/status_disconnected"
                         android:textColor="@color/texte_discret"
                         android:textSize="9sp" />
@@ -1011,6 +1065,7 @@
                     android:layout_height="wrap_content"
                     android:paddingLeft="4dp"
                     android:paddingRight="8dp"
+                    android:tag="txt_primary"
                     android:text="22°"
                     android:textColor="@color/texte"
                     android:textSize="20sp"
@@ -1166,6 +1221,7 @@
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
                         android:maxLines="1"
+                        android:tag="txt_primary"
                         android:text="@string/android_auto_title"
                         android:textColor="@color/texte"
                         android:textSize="11sp"
@@ -1177,6 +1233,7 @@
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
                         android:maxLines="1"
+                        android:tag="txt_secondary"
                         android:text="@string/status_disconnected"
                         android:textColor="@color/texte_discret"
                         android:textSize="9sp" />
