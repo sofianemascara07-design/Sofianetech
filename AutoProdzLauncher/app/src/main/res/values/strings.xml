@@ -28,6 +28,8 @@
     <string name="no_data">Aucune donnée</string>
     <string name="next_service">Défauts Calculateur</string>
     <string name="battery_title">Batterie 12V / Sys</string>
+    <string name="tpms_title">Pneus</string>
+    <string name="tpms_idle">— · — · — · — bar</string>
     <string name="toggle_steering">OBD2 Pro</string>
     <string name="toggle_washer">Scan DTC</string>
     <string name="toggle_defrost">Thème 3D</string>

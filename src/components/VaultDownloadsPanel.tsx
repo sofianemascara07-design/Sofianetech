@@ -145,19 +145,19 @@ function makeFallbackPack(
 const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
   makeFallbackPack(
     'pack1_autoprodz', 1,
-    'Pack 1 · AutoProdz Launcher DZ v0.8 (Complet) + Maps + GPS Algérie + Multimédia & Coran DZ',
+    'Pack 1 · AutoProdz Launcher DZ v0.9 (Complet) + Maps + GPS Algérie + Multimédia & Coran DZ',
     'Pack 1 · AutoProdz Complet', 'Pack1_AutoProdzLauncher_Complet.zip', 'Officiel DZ · Android 5.0–16',
     {
       repo: 'sofianemascara07-design/Sofianetech',
-      label: 'AutoProdz Launcher DZ v0.8 (Thèmes 3D + OBD2 Pro)',
+      label: 'AutoProdz Launcher DZ v0.9 (Thèmes 3D + OBD2 Pro + TPMS)',
       fileName: 'AutoProdzLauncher.apk',
       officialReleasesUrl: 'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
     },
     {
       androidVersions: 'Android 5.0 à 16 (API 21+)',
-      hardwareTargets: 'Autoradios & tablettes 6"–14" + OBD2 BT / BLE / Wi-Fi',
+      hardwareTargets: 'Autoradios & tablettes 6"–14" + OBD2 BT/BLE/Wi-Fi + Capteurs Pneus BLE',
       ramMinimum: '1 Go RAM minimum',
-      compatibilityMessage: 'Compatibilité Officielle AutoPro DZ v0.8 (Android 5.0 à 16) : Thèmes Cockpit 3D + 9 couleurs d’ambiance + Mode Jour/Nuit Auto (capteur lumière) + modèles réels & OBD2 Pro.',
+      compatibilityMessage: 'Compatibilité Officielle AutoPro DZ v0.9 (Android 5.0 à 16) : Thèmes Cockpit 3D + 9 couleurs + Mode Jour/Nuit Auto + capteur pression pneus TPMS BLE léger + OBD2 Pro.',
     }
   ),
   makeFallbackPack(
@@ -166,7 +166,7 @@ const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
     'Pack 2 · Essentiel DZ (12 Apps)', 'Pack_AutoProdz_Essentiel_DZ.zip', 'Sur Mesure · 12 Apps Sélectionnées',
     {
       repo: 'sofianemascara07-design/Sofianetech',
-      label: 'AutoProdz Launcher DZ v0.8 (Thèmes 3D · Couleurs · Jour/Nuit)',
+      label: 'AutoProdz Launcher DZ v0.9 (3D · Couleurs · Jour/Nuit · TPMS)',
       fileName: 'AutoProdzLauncher.apk',
       officialReleasesUrl: 'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
     },
@@ -1399,19 +1399,18 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 Android 5.0 à 16 (API 21+)
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-950/90 text-cyan-300 border border-cyan-500/40">
-                Thèmes 3D · Couleurs · Jour/Nuit + OBD2 Pro
+                Thèmes 3D · Couleurs · Jour/Nuit · TPMS + OBD2 Pro
               </span>
             </div>
 
             <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-              AutoProdz Launcher DZ v0.8 — Thèmes 3D, Couleurs &amp; Mode Jour/Nuit (.APK)
+              AutoProdz Launcher DZ v0.9 — Thèmes 3D, Jour/Nuit &amp; Pneus TPMS (.APK)
             </h2>
             <p className="text-xs sm:text-sm text-slate-200 max-w-3xl leading-relaxed">
-              Cockpit <strong className="text-amber-300">3D avec plateau showroom &amp; inclinaison G-sensor</strong>,{' '}
-              <strong className="text-cyan-300">9 couleurs d&apos;ambiance</strong>,{' '}
-              <strong className="text-emerald-300">Mode Jour / Nuit automatique</strong> (capteur lumière),{' '}
-              téléchargement de <strong className="text-cyan-300">modèles réels</strong> et{' '}
-              <strong className="text-emerald-300">OBD2 Pro</strong> (BT Classic, BLE, Wi-Fi).
+              Cockpit <strong className="text-amber-300">3D avec plateau showroom</strong>,{' '}
+              <strong className="text-cyan-300">9 couleurs &amp; Mode Jour/Nuit Auto</strong>,{' '}
+              <strong className="text-emerald-300">capteurs pression pneus TPMS BLE léger</strong> (Bar/PSI &amp; alerte crevaison),{' '}
+              <strong className="text-cyan-300">modèles réels</strong> et <strong className="text-emerald-300">OBD2 Pro</strong>.
             </p>
           </div>
 

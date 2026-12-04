@@ -566,11 +566,11 @@
                     android:id="@+id/card_health"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_marginBottom="6dp"
-                    android:layout_weight="1.45"
+                    android:layout_marginBottom="5dp"
+                    android:layout_weight="1.30"
                     android:background="@drawable/glass_card"
                     android:orientation="vertical"
-                    android:padding="10dp">
+                    android:padding="9dp">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -799,14 +799,14 @@
                     android:id="@+id/card_battery"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="6dp"
+                    android:layout_marginBottom="5dp"
                     android:background="@drawable/glass_card"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingLeft="10dp"
-                    android:paddingTop="7dp"
+                    android:paddingTop="5dp"
                     android:paddingRight="10dp"
-                    android:paddingBottom="7dp">
+                    android:paddingBottom="5dp">
 
                     <TextView
                         android:layout_width="0dp"
@@ -827,11 +827,49 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
+                <!-- Carte Pression Pneus TPMS BLE (Léger) -->
+                <LinearLayout
+                    android:id="@+id/card_tpms"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="5dp"
+                    android:background="@drawable/glass_card"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingLeft="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingRight="10dp"
+                    android:paddingBottom="5dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:tag="txt_secondary"
+                        android:text="@string/tpms_title"
+                        android:textColor="@color/texte_discret"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        android:id="@+id/tv_tpms_summary"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:gravity="end"
+                        android:maxLines="1"
+                        android:tag="txt_primary"
+                        android:text="@string/tpms_idle"
+                        android:textColor="@color/texte"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
                 <!-- 3 Raccourcis : OBD2 Pro (Live PIDs) · Scan DTC (Mode 03/07/04) · Thème 3D -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="0.72"
+                    android:layout_weight="0.65"
                     android:orientation="horizontal">
 
                     <LinearLayout

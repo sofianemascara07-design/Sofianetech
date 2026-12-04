@@ -119,6 +119,7 @@ class MainActivity : Activity(), SensorEventListener {
     // Right Column
     private lateinit var cardHealth: LinearLayout
     private lateinit var cardBattery: LinearLayout
+    private lateinit var cardTpms: LinearLayout
     private lateinit var dotCoolant: View
     private lateinit var tvCoolantVal: TextView
     private lateinit var dotOil: View
@@ -129,6 +130,7 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var tvIntakeVal: TextView
     private lateinit var tvMaintValue: TextView
     private lateinit var tvBatteryValue: TextView
+    private lateinit var tvTpmsSummary: TextView
     private lateinit var btnCapteurs: LinearLayout
     private lateinit var ivTileObd: ImageView
     private lateinit var btnScanDtc: LinearLayout
@@ -173,6 +175,8 @@ class MainActivity : Activity(), SensorEventListener {
     // Hardware & ECU state
     private lateinit var obdClient: Obd2ProClient
     private var latestObd = ObdTelemetry()
+    private lateinit var tpmsClient: TpmsLiteClient
+    private var latestTpms: Map<TirePos, TireReading> = emptyMap()
     private var sensorManager: SensorManager? = null
     private var locationManager: LocationManager? = null
     private var lastLocation: Location? = null
@@ -239,6 +243,12 @@ class MainActivity : Activity(), SensorEventListener {
                 applyObdTelemetry(telemetry)
             }
         }
+        tpmsClient = TpmsLiteClient(applicationContext, prefs) { map ->
+            runOnUiThread {
+                applyTpmsReadings(map)
+            }
+        }
+        latestTpms = tpmsClient.snapshot()
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
 
         bindViews()
@@ -303,6 +313,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         cardHealth = findViewById(R.id.card_health)
         cardBattery = findViewById(R.id.card_battery)
+        cardTpms = findViewById(R.id.card_tpms)
         dotCoolant = findViewById(R.id.dot_coolant)
         tvCoolantVal = findViewById(R.id.tv_coolant_val)
         dotOil = findViewById(R.id.dot_oil)
@@ -313,6 +324,7 @@ class MainActivity : Activity(), SensorEventListener {
         tvIntakeVal = findViewById(R.id.tv_intake_val)
         tvMaintValue = findViewById(R.id.tv_maint_value)
         tvBatteryValue = findViewById(R.id.tv_battery_value)
+        tvTpmsSummary = findViewById(R.id.tv_tpms_summary)
 
         btnCapteurs = findViewById(R.id.btn_toggle_steering)
         ivTileObd = findViewById(R.id.iv_tile_obd)
@@ -369,6 +381,7 @@ class MainActivity : Activity(), SensorEventListener {
         cardBattery.setOnClickListener {
             if (latestObd.connected) showAllSensorsDialog() else handleObdClick()
         }
+        cardTpms.setOnClickListener { showTpmsDialog() }
         findViewById<ImageButton>(R.id.btn_top_settings).setOnClickListener {
             openSystemSettings(Settings.ACTION_SETTINGS)
         }
@@ -512,6 +525,10 @@ class MainActivity : Activity(), SensorEventListener {
         startGpsIfPermitted()
         registerSystemSensors()
         tryAutoConnectSavedObd()
+        if (hasBtPermissions() && hasBleScanLocationPermission() && isBluetoothEnabled()) {
+            tpmsClient.startBackgroundListenIfPaired()
+        }
+        applyTpmsReadings(tpmsClient.snapshot())
     }
 
     override fun onPause() {
@@ -520,10 +537,12 @@ class MainActivity : Activity(), SensorEventListener {
         try { unregisterReceiver(packageReceiver) } catch (_: Exception) {}
         try { locationManager?.removeUpdates(gpsListener) } catch (_: Exception) {}
         try { sensorManager?.unregisterListener(this) } catch (_: Exception) {}
+        tpmsClient.stopScan()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        tpmsClient.stopScan()
         obdClient.disconnect()
     }
 
@@ -1023,7 +1042,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         // Cartes verre teintées au thème + profondeur 3D + Jour/Nuit
         listOf(
-            cardSpeed, cardRange, cardHealth, cardBattery,
+            cardSpeed, cardRange, cardHealth, cardBattery, cardTpms,
             btnCapteurs, btnScanDtc, btnThemeGpsTile,
             dockSlot1, dockSlot2, dockCarplay, dockClimate, dockAndroidAuto, dockRadio, dockAllApps
         ).forEach { v ->
@@ -1052,6 +1071,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         updateConnectivityStatus()
         updateBatteryInfo()
+        applyTpmsReadings(latestTpms)
         selectGear(prefs.getString("gear", "P") ?: "P")
         renderClimatePill(btnAc, prefs.getBoolean("climate_ac", true))
         renderClimatePill(btnAuto, prefs.getBoolean("climate_auto", false))
@@ -1077,7 +1097,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         val elev = if (is3D) 8f * density else 0f
         listOf(
-            cardSpeed, cardRange, cardHealth, cardBattery,
+            cardSpeed, cardRange, cardHealth, cardBattery, cardTpms,
             btnCapteurs, btnScanDtc, btnThemeGpsTile,
             dockSlot1, dockSlot2, dockCarplay, dockClimate, dockAndroidAuto, dockRadio, dockAllApps
         ).forEach { v ->
@@ -1762,6 +1782,15 @@ class MainActivity : Activity(), SensorEventListener {
         lines.add("Luminosité : ${lightLux?.let { "$it lux" } ?: "—"}")
         lines.add("Pression Baro Tablet : ${pressureHpa?.let { "$it hPa" } ?: "Non équipé"}")
         lines.add("Batterie Appareil : ${deviceBatteryPct?.let { "$it%" } ?: "—"} · ${deviceBatteryVolt?.let { String.format(Locale.US, "%.2f V", it) } ?: "—"} (${deviceBatteryTempC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—"})")
+        lines.add("")
+        lines.add("=== PRESSION PNEUS (TPMS BLE) ===")
+        TirePos.values().forEach { pos ->
+            val r = latestTpms[pos]
+            val pTxt = r?.pressureBar?.let { String.format(Locale.US, "%.2f bar", it) } ?: "—"
+            val tTxt = r?.tempC?.let { " · $it °C" } ?: ""
+            val macTxt = if (!r?.mac.isNullOrBlank()) " [${r?.mac}]" else " [Non associé]"
+            lines.add("${pos.shortLabel} : $pTxt$tTxt$macTxt")
+        }
 
         AlertDialog.Builder(this)
             .setTitle("OBD2 Pro · Télémétrie & Capteurs")
@@ -1771,6 +1800,146 @@ class MainActivity : Activity(), SensorEventListener {
                 if (t.connected) triggerDtcScan() else showObdProConnectorDialog()
             }
             .show()
+    }
+
+    // --- CAPTEUR PRESSION PNEUS (TPMS BLE LÉGER) ---
+
+    private fun applyTpmsReadings(map: Map<TirePos, TireReading>) {
+        latestTpms = map
+        val anyPaired = tpmsClient.hasAnyPairedSensor()
+        if (!anyPaired) {
+            tvTpmsSummary.text = "TPMS · Associer"
+            tvTpmsSummary.setTextColor(Color.parseColor(if (resolvedIsDay) "#475569" else "#94A3B8"))
+            return
+        }
+        val parts = TirePos.values().map { pos ->
+            val p = map[pos]?.pressureBar
+            if (p != null) String.format(Locale.US, "%.1f", p) else "—"
+        }
+        tvTpmsSummary.text = "${parts.joinToString(" · ")} bar"
+        val anyAlert = map.values.any { it.isAlert }
+        val hasLive = map.values.any { it.pressureBar != null }
+        val clr = when {
+            anyAlert -> Color.parseColor("#EF4444")
+            hasLive -> Color.parseColor("#10B981")
+            resolvedIsDay -> Color.parseColor("#475569")
+            else -> Color.parseColor("#94A3B8")
+        }
+        tvTpmsSummary.setTextColor(clr)
+    }
+
+    private fun showTpmsDialog() {
+        val snap = tpmsClient.snapshot()
+        val lines = TirePos.values().map { pos ->
+            val r = snap[pos]
+            val mac = r?.mac.orEmpty()
+            val bar = r?.pressureBar
+            val pStr = if (bar != null) {
+                val psi = (bar * 14.5038f).roundToInt()
+                String.format(Locale.US, "%.2f bar (%d PSI)", bar, psi)
+            } else {
+                if (mac.isBlank()) "Non associé" else "En attente signal BLE..."
+            }
+            val tempStr = r?.tempC?.let { " · $it°C" } ?: ""
+            val batStr = r?.batteryPct?.let { " · Bat $it%" } ?: ""
+            val alertStr = if (r?.isAlert == true) " ⚠" else ""
+            "${pos.fullLabel}\n   $pStr$tempStr$batStr$alertStr"
+        }
+
+        val b = AlertDialog.Builder(this)
+            .setTitle("Capteurs Pression Pneus (TPMS BLE)")
+            .setMessage(lines.joinToString("\n\n"))
+            .setPositiveButton("Scanner capteurs BLE") { _, _ ->
+                requestBtPermissionsAndRun { startTpmsScanPicker() }
+            }
+            .setNegativeButton("Fermer", null)
+        if (tpmsClient.hasAnyPairedSensor()) {
+            b.setNeutralButton("Effacer") { _, _ ->
+                tpmsClient.clearAllPairs()
+                applyTpmsReadings(tpmsClient.snapshot())
+                Toast.makeText(this, "Capteurs TPMS dissociés", Toast.LENGTH_SHORT).show()
+            }
+        }
+        b.show()
+    }
+
+    private fun startTpmsScanPicker() {
+        if (!hasBleScanLocationPermission()) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 104)
+            return
+        }
+        if (!isBluetoothEnabled()) {
+            openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
+            Toast.makeText(this, "Activez Bluetooth pour détecter vos valves TPMS BLE", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val beacons = mutableListOf<DetectedTpmsBeacon>()
+        val labels = mutableListOf<String>("Recherche capteurs TPMS BLE à proximité...")
+        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+
+        val ok = tpmsClient.startDiscoveryScan { found ->
+            runOnUiThread {
+                beacons.clear()
+                beacons.addAll(found)
+                labels.clear()
+                if (beacons.isEmpty()) {
+                    labels.add("En attente de trame TPMS BLE...")
+                } else {
+                    beacons.forEach { b ->
+                        val pTxt = b.pressureBar?.let { String.format(Locale.US, "%.2f bar", it) } ?: "Signal BLE"
+                        val posHint = b.suggestedPos?.let { " · ${it.shortLabel}" } ?: ""
+                        labels.add("${b.name}$posHint\n${b.mac} · $pTxt (${b.rssi} dBm)")
+                    }
+                }
+                adapter.notifyDataSetChanged()
+            }
+        }
+        if (!ok) {
+            Toast.makeText(this, "Scanner BLE indisponible sur cet appareil", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Associer un capteur TPMS BLE")
+            .setAdapter(adapter) { _, idx ->
+                if (idx >= beacons.size) return@setAdapter
+                val chosen = beacons[idx]
+                tpmsClient.stopScan()
+                val positions = TirePos.values()
+                val posLabels = positions.map { p ->
+                    val rec = if (chosen.suggestedPos == p) " (Détecté)" else ""
+                    "${p.fullLabel}$rec"
+                }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle("${chosen.name} (${chosen.mac})")
+                    .setItems(posLabels) { _, wIdx ->
+                        val targetPos = positions[wIdx]
+                        tpmsClient.pairSensor(targetPos, chosen.mac)
+                        tpmsClient.startBackgroundListenIfPaired()
+                        Toast.makeText(this, "Capteur associé : ${targetPos.shortLabel}", Toast.LENGTH_SHORT).show()
+                        showTpmsDialog()
+                    }
+                    .setNegativeButton("Annuler") { _, _ -> tpmsClient.startBackgroundListenIfPaired() }
+                    .show()
+            }
+            .setNegativeButton("Fermer") { _, _ ->
+                tpmsClient.stopScan()
+                tpmsClient.startBackgroundListenIfPaired()
+            }
+            .create()
+
+        dialog.setOnDismissListener {
+            tpmsClient.stopScan()
+            tpmsClient.startBackgroundListenIfPaired()
+        }
+        dialog.show()
+        uiHandler.postDelayed({
+            if (dialog.isShowing && beacons.isEmpty()) {
+                labels[0] = "Aucun capteur TPMS BLE détecté (vérifiez piles/valves)"
+                adapter.notifyDataSetChanged()
+            }
+        }, 12_000L)
     }
 
     // --- HORLOGE, CONNECTIVITÉ, BATTERIE, GPS ---
@@ -1892,6 +2061,7 @@ class MainActivity : Activity(), SensorEventListener {
                 pendingActionAfterBtPerm = null
             }
             103 -> showBleScannerDialog()
+            104 -> startTpmsScanPicker()
         }
     }
 

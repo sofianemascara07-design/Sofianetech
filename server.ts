@@ -4702,21 +4702,21 @@ const LAUNCHER_PACK_DEFINITIONS: LauncherPackDefinition[] = [
   {
     id: 'pack1_autoprodz',
     packNumber: 1,
-    title: 'Pack 1 · AutoProdz Launcher DZ v0.8 (Complet) + Maps + GPS Algérie + Multimédia & Coran DZ',
+    title: 'Pack 1 · AutoProdz Launcher DZ v0.9 (Complet) + Maps + GPS Algérie + Multimédia & Coran DZ',
     shortTitle: 'Pack 1 · AutoProdz Complet',
     zipFileName: 'Pack1_AutoProdzLauncher_Complet.zip',
     badge: 'Officiel DZ · Android 5.0–16',
     launcherSpec: {
       repo: 'sofianemascara07-design/Sofianetech',
       assetHint: 'AutoProdzLauncher',
-      label: 'AutoProdz Launcher DZ v0.8 (Thèmes 3D + OBD2 Pro)',
+      label: 'AutoProdz Launcher DZ v0.9 (Thèmes 3D + OBD2 Pro + TPMS)',
     },
     compatibility: {
       androidVersions: 'Android 5.0 à 16 (API 21+)',
-      hardwareTargets: 'Autoradios & tablettes 6"–14" + OBD2 BT Classic / BLE / Wi-Fi TCP',
+      hardwareTargets: 'Autoradios & tablettes 6"–14" + OBD2 BT/BLE/Wi-Fi + Capteurs Pneus BLE',
       ramMinimum: '1 Go RAM minimum',
       compatibilityMessage:
-        'Compatibilité Officielle AutoPro DZ v0.8 (Android 5.0 à 16) : Thèmes Cockpit 3D avec plateau showroom & inclinaison G-sensor + 9 couleurs d’ambiance + Mode Jour/Nuit Auto (capteur lumière) + téléchargement modèles réels & OBD2 Pro.',
+        'Compatibilité Officielle AutoPro DZ v0.9 (Android 5.0 à 16) : Thèmes Cockpit 3D + 9 couleurs + Mode Jour/Nuit Auto + capteur pression pneus TPMS BLE léger (Bar/PSI, alerte crevaison) + OBD2 Pro.',
     },
   },
   {
@@ -4729,7 +4729,7 @@ const LAUNCHER_PACK_DEFINITIONS: LauncherPackDefinition[] = [
     launcherSpec: {
       repo: 'sofianemascara07-design/Sofianetech',
       assetHint: 'AutoProdzLauncher',
-      label: 'AutoProdz Launcher DZ v0.8 (Thèmes 3D · Couleurs · Jour/Nuit)',
+      label: 'AutoProdz Launcher DZ v0.9 (3D · Couleurs · Jour/Nuit · TPMS)',
     },
     customApps: PACK_AUTOPRODZ_ESSENTIEL_APPS,
     compatibility: {
