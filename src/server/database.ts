@@ -1506,15 +1506,26 @@ export class AutoProDatabase {
     });
   }
 
-  public findActiveVaultFileForRepo(repo: string): { fileName: string; filePath: string } | null {
+  public findActiveVaultFileForRepo(repo: string): { fileName: string; filePath: string; sizeBytes?: number; version?: string } | null {
     const needle = repo.trim().toLowerCase();
+    const isAutoProdzRepo = needle === 'sofianemascara07-design/sofianetech';
     for (const item of this.vaultPackages) {
       if (!item.isActive) continue;
-      if ((item.notes || '').toLowerCase().includes(needle)) {
+      const notesMatch = (item.notes || '').toLowerCase().includes(needle);
+      const autoProdzApkMatch =
+        isAutoProdzRepo &&
+        item.extension === '.apk' &&
+        /autoprodz.*launcher/i.test(`${item.fileName} ${item.title}`);
+      if (notesMatch || autoProdzApkMatch) {
         try {
           const fp = this.resolveVaultFilePath(item.storedFileName);
           if (fs.existsSync(fp)) {
-            return { fileName: item.fileName, filePath: fp };
+            return {
+              fileName: item.fileName,
+              filePath: fp,
+              sizeBytes: item.sizeBytes,
+              version: item.version,
+            };
           }
         } catch {
           // Ignore invalid disk path

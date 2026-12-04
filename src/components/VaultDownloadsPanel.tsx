@@ -151,7 +151,7 @@ const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
       repo: 'sofianemascara07-design/Sofianetech',
       label: 'AutoProdz Launcher DZ v0.9 (Thèmes 3D + OBD2 Pro + TPMS)',
       fileName: 'AutoProdzLauncher.apk',
-      officialReleasesUrl: 'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
+      officialReleasesUrl: '',
     },
     {
       androidVersions: 'Android 5.0 à 16 (API 21+)',
@@ -168,7 +168,7 @@ const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
       repo: 'sofianemascara07-design/Sofianetech',
       label: 'AutoProdz Launcher DZ v0.9 (3D · Couleurs · Jour/Nuit · TPMS)',
       fileName: 'AutoProdzLauncher.apk',
-      officialReleasesUrl: 'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
+      officialReleasesUrl: '',
     },
     {
       androidVersions: 'Android 5.0 à 16 (API 21+)',
@@ -373,6 +373,12 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   const isOpenSource = licenseSession.tier === 'open_source';
   const canDownload = hasAppDownloadPermission(licenseSession, downloadsRequirePermission);
   const requiresPaidPass = !canDownload;
+  const isAutoProdzPaidLocked =
+    !isAdmin &&
+    (requiresPaidPass ||
+      !licenseSession.isValid ||
+      isDemo ||
+      isOpenSource);
 
   const [items, setItems] = useState<SubscriberVaultPackage[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -1022,9 +1028,17 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       }
 
       if (ticketRes.status === 404) {
-        if (!canDownload || !app.officialReleasesUrl) {
-          setErrorMsg(getDownloadLockedMessage(app.label));
-          onOpenLicenseModal?.();
+        const isPrivateAutoProdz =
+          app.repo.toLowerCase() === 'sofianemascara07-design/sofianetech';
+        if (isPrivateAutoProdz || !canDownload || !app.officialReleasesUrl) {
+          setErrorMsg(
+            isPrivateAutoProdz
+              ? 'AutoProdzLauncher.apk est protégé dans le Coffre privé et ne peut pas être téléchargé hors ligne.'
+              : getDownloadLockedMessage(app.label)
+          );
+          if (!isPrivateAutoProdz) {
+            onOpenLicenseModal?.();
+          }
           return;
         }
         triggerNativeBrowserDownload(app.officialReleasesUrl, undefined, true);
@@ -1044,8 +1058,10 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   const handleDownloadAutoProdzApk = async () => {
     setErrorMsg(null);
     setStatusMsg(null);
-    if (requiresPaidPass || !assertAppDownloadPermission('AutoProdzLauncher.apk')) {
-      setErrorMsg(getDownloadLockedMessage('AutoProdzLauncher.apk'));
+    if (isAutoProdzPaidLocked) {
+      setErrorMsg(
+        'AutoProdzLauncher.apk est réservé aux clients titulaires d’un Pass Payant actif (ou à l’Administrateur).'
+      );
       onOpenLicenseModal?.();
       return;
     }
@@ -1087,25 +1103,32 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
               }
             }
           }
+          const apkErr = await apkRes.json().catch(() => ({}));
+          if (apkErr?.error) {
+            setErrorMsg(apkErr.error);
+            return;
+          }
         }
       }
 
-      triggerNativeBrowserDownload(
-        'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
-        undefined,
-        true
+      const vaultApk = items.find(
+        (it) => it.extension === '.apk' && /autoprodz.*launcher/i.test(`${it.fileName} ${it.title}`)
       );
-      setStatusMsg(
-        'Ouverture de la page Release officielle AutoProdz Launcher sur GitHub (si la Release vient d’être poussée, attendez ~2 min la fin de GitHub Actions).'
+      if (vaultApk) {
+        await handleDownload(vaultApk);
+        return;
+      }
+
+      const errData = await ticketRes.json().catch(() => ({}));
+      setErrorMsg(
+        errData?.error ||
+          (isAdmin
+            ? 'AutoProdzLauncher.apk n’est pas encore présent dans le Coffre privé. Importez le fichier .APK ci-dessus (ou configurez GITHUB_TOKEN / VAULT_CI_UPLOAD_TOKEN sur Render).'
+            : 'AutoProdzLauncher.apk est en cours de synchronisation dans le Coffre privé. Contactez Sofiane si besoin.')
       );
-    } catch {
-      triggerNativeBrowserDownload(
-        'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
-        undefined,
-        true
-      );
-      setStatusMsg(
-        'Ouverture de la page officielle GitHub Releases pour télécharger AutoProdzLauncher.apk.'
+    } catch (err: any) {
+      setErrorMsg(
+        err?.message || 'Impossible de télécharger AutoProdzLauncher.apk depuis le Coffre privé.'
       );
     } finally {
       setDownloadingAutoProdzApk(false);
@@ -1401,6 +1424,10 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-950/90 text-cyan-300 border border-cyan-500/40">
                 Thèmes 3D · Couleurs · Jour/Nuit · TPMS + OBD2 Pro
               </span>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/50 flex items-center gap-1">
+                <Lock className="w-3 h-3" />
+                <span>{isAdmin ? 'Ouvert Admin' : 'Payant Clients · Ouvert Admin'}</span>
+              </span>
             </div>
 
             <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
@@ -1415,14 +1442,14 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 shrink-0">
-            {requiresPaidPass ? (
+            {isAutoProdzPaidLocked ? (
               <button
                 type="button"
                 onClick={() => onOpenLicenseModal?.()}
                 className="px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg"
               >
                 <Lock className="w-4 h-4" />
-                <span>Débloquer AutoProdzLauncher.apk</span>
+                <span>Pass Payant Requis · Débloquer APK</span>
               </button>
             ) : (
               <>
@@ -1591,7 +1618,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                   Stop ({pack4Progress.current}/{pack4Progress.total})
                 </span>
               </button>
-            ) : requiresPaidPass ? (
+            ) : (selectedPack.launcherRepo.toLowerCase() === 'sofianemascara07-design/sofianetech' ? isAutoProdzPaidLocked : requiresPaidPass) ? (
               <button
                 type="button"
                 onClick={() => onOpenLicenseModal?.()}
@@ -1696,7 +1723,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                     </div>
                   </div>
 
-                  {requiresPaidPass ? (
+                  {(app.repo.toLowerCase() === 'sofianemascara07-design/sofianetech' ? isAutoProdzPaidLocked : requiresPaidPass) ? (
                     <button
                       type="button"
                       onClick={() => onOpenLicenseModal?.()}

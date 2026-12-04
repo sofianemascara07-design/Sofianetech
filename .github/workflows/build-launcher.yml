@@ -43,16 +43,25 @@ jobs:
           name: autoprodz-launcher-apk
           path: AutoProdzLauncher/app/build/outputs/apk/debug/*.apk
 
-      - name: Publish GitHub Release APK
+      - name: Remove old public Release if present
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          gh release delete autoprodz-launcher-latest --repo "${{ github.repository }}" --yes --cleanup-tag >/dev/null 2>&1 || true
+
+      - name: Sync APK to AutoPro Protected Vault
+        env:
+          AUTOPRO_VAULT_UPLOAD_URL: ${{ secrets.AUTOPRO_VAULT_UPLOAD_URL }}
+          VAULT_CI_UPLOAD_TOKEN: ${{ secrets.VAULT_CI_UPLOAD_TOKEN }}
+        run: |
           cp app/build/outputs/apk/debug/app-debug.apk /tmp/AutoProdzLauncher.apk
-          if gh release view autoprodz-launcher-latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload autoprodz-launcher-latest /tmp/AutoProdzLauncher.apk --repo "${{ github.repository }}" --clobber
+          if [ -n "$AUTOPRO_VAULT_UPLOAD_URL" ] && [ -n "$VAULT_CI_UPLOAD_TOKEN" ]; then
+            curl -fsS -X POST "$AUTOPRO_VAULT_UPLOAD_URL" \
+              -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
+              -H "Content-Type: application/vnd.android.package-archive" \
+              --data-binary @/tmp/AutoProdzLauncher.apk
+            echo "APK synchronisé automatiquement dans le Coffre payant AutoPro."
           else
-            gh release create autoprodz-launcher-latest /tmp/AutoProdzLauncher.apk \
-              --repo "${{ github.repository }}" \
-              --title "AutoProdz Launcher DZ (APK Officiel)" \
-              --notes "Build automatique APK Android AutoProdz Launcher (minSdk 21 · Android 5.0 à 14)."
+            echo "Secrets Vault CI non configurés : l'APK reste uniquement en Artifact privé GitHub Actions."
           fi
+

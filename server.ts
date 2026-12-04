@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { saasDatabase, AuthTokenPayload, MAX_VAULT_FILE_BYTES } from './src/server/database';
 import { StreamingZipWriter } from './src/server/streamingZip';
@@ -3444,18 +3445,19 @@ app.post('/api/vault/download/:id', requireAuth, (req: AuthenticatedRequest, res
   return res.sendFile(check.filePath);
 });
 
+const AUTOPRODZ_REPO = 'sofianemascara07-design/Sofianetech';
+
 const OFFICIAL_GITHUB_REPOS: OfficialGithubRepoEntry[] = [
   {
-    repo: 'sofianemascara07-design/Sofianetech',
+    repo: AUTOPRODZ_REPO,
     owner: 'sofianemascara07-design',
     name: 'Sofianetech',
     displayName: 'AutoProdz Launcher DZ (Officiel Maison)',
     category: 'Autoradio & Média',
-    license: 'Officiel AutoPro DZ (Gratuit Abonnés)',
+    license: 'Propriétaire AutoPro DZ (Payant Clients · Ouvert Admin)',
     descriptionFr:
-      'Launcher cockpit officiel AutoProdz DZ (Android 5.0 à 14 · minSdk 21) : horloge, favoris défilables, grille auto 7"–12", Paramètres/Actualiser et détection auto des apps.',
-    officialHtmlUrl:
-      'https://github.com/sofianemascara07-design/Sofianetech/releases/tag/autoprodz-launcher-latest',
+      'Launcher cockpit officiel AutoProdz DZ (Android 5.0 à 16 · minSdk 21) : thèmes 3D, 9 couleurs, Mode Jour/Nuit Auto, TPMS BLE léger et OBD2 Pro. Distribution protégée exclusivement via le Coffre AutoPro.',
+    officialHtmlUrl: '',
     extensions: ['.apk'],
   },
   {
@@ -4297,11 +4299,16 @@ async function fetchOfficialGithubReleases(entry: OfficialGithubRepoEntry): Prom
 
   try {
     const apiEndpoint = `https://api.github.com/repos/${entry.owner}/${entry.name}/releases?per_page=4`;
+    const reqHeaders: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0',
+    };
+    const ghToken = (process.env.GITHUB_TOKEN || '').trim();
+    if (ghToken && entry.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase()) {
+      reqHeaders.Authorization = `Bearer ${ghToken}`;
+    }
     const ghRes = await fetch(apiEndpoint, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0',
-      },
+      headers: reqHeaders,
       signal: controller.signal,
     });
     clearTimeout(timeout);
@@ -4600,6 +4607,277 @@ app.post('/api/admin/vault/import-github', requireAdmin, async (req, res) => {
     }
   }
 });
+
+let autoProdzCiApkCache: {
+  artifactId: number;
+  apkBuffer: Buffer;
+  expiresAtMs: number;
+} | null = null;
+
+const isAllowedGithubArtifactHost = (rawUrl: string): boolean => {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'api.github.com' ||
+      host === 'github.com' ||
+      host === 'pipelines.actions.githubusercontent.com' ||
+      host.endsWith('.actions.githubusercontent.com') ||
+      host === 'objects.githubusercontent.com' ||
+      host.endsWith('.blob.core.windows.net')
+    );
+  } catch {
+    return false;
+  }
+};
+
+function extractApkFromZipBuffer(zipBuf: Buffer): Buffer | null {
+  if (!Buffer.isBuffer(zipBuf) || zipBuf.length < 22) return null;
+  const minScan = Math.max(0, zipBuf.length - 65557);
+  let eocdOffset = -1;
+  for (let i = zipBuf.length - 22; i >= minScan; i--) {
+    if (zipBuf.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) return null;
+
+  const cdSize = zipBuf.readUInt32LE(eocdOffset + 12);
+  const cdOffset = zipBuf.readUInt32LE(eocdOffset + 16);
+  if (cdOffset + cdSize > eocdOffset) return null;
+
+  const MAX_APK_BYTES = 100 * 1024 * 1024;
+  let pos = cdOffset;
+  const cdEnd = cdOffset + cdSize;
+
+  while (pos + 46 <= cdEnd) {
+    if (zipBuf.readUInt32LE(pos) !== 0x02014b50) break;
+    const method = zipBuf.readUInt16LE(pos + 10);
+    const compressedSize = zipBuf.readUInt32LE(pos + 20);
+    const uncompressedSize = zipBuf.readUInt32LE(pos + 24);
+    const fileNameLen = zipBuf.readUInt16LE(pos + 28);
+    const extraLen = zipBuf.readUInt16LE(pos + 30);
+    const commentLen = zipBuf.readUInt16LE(pos + 32);
+    const localHeaderOffset = zipBuf.readUInt32LE(pos + 42);
+    const nameEnd = pos + 46 + fileNameLen;
+    if (nameEnd > cdEnd) break;
+    const entryName = zipBuf.toString('utf8', pos + 46, nameEnd);
+    pos = nameEnd + extraLen + commentLen;
+
+    if (!entryName.toLowerCase().endsWith('.apk')) continue;
+    if (uncompressedSize <= 0 || uncompressedSize > MAX_APK_BYTES) continue;
+    if (localHeaderOffset + 30 > cdOffset) continue;
+    if (zipBuf.readUInt32LE(localHeaderOffset) !== 0x04034b50) continue;
+
+    const lfNameLen = zipBuf.readUInt16LE(localHeaderOffset + 26);
+    const lfExtraLen = zipBuf.readUInt16LE(localHeaderOffset + 28);
+    const dataStart = localHeaderOffset + 30 + lfNameLen + lfExtraLen;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > zipBuf.length) continue;
+
+    const payload = zipBuf.subarray(dataStart, dataEnd);
+    let apkBuf: Buffer | null = null;
+    if (method === 0) {
+      apkBuf = Buffer.from(payload);
+    } else if (method === 8) {
+      apkBuf = zlib.inflateRawSync(payload, { maxOutputLength: MAX_APK_BYTES });
+    }
+
+    if (
+      apkBuf &&
+      apkBuf.length >= 4096 &&
+      apkBuf[0] === 0x50 &&
+      apkBuf[1] === 0x4b &&
+      apkBuf[2] === 0x03 &&
+      apkBuf[3] === 0x04
+    ) {
+      return apkBuf;
+    }
+  }
+  return null;
+}
+
+async function fetchAutoProdzApkFromPrivateGithub(): Promise<Buffer | null> {
+  const token = (process.env.GITHUB_TOKEN || '').trim();
+  if (!token) return null;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
+
+  try {
+    const listRes = await fetch(
+      `https://api.github.com/repos/${AUTOPRODZ_REPO}/actions/artifacts?name=autoprodz-launcher-apk&per_page=1`,
+      {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${token}`,
+          'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0',
+        },
+        signal: controller.signal,
+      }
+    );
+    if (!listRes.ok) return null;
+    const listJson: any = await listRes.json();
+    const artifact = Array.isArray(listJson?.artifacts) ? listJson.artifacts[0] : null;
+    if (!artifact || artifact.expired || typeof artifact.archive_download_url !== 'string') {
+      return null;
+    }
+
+    const artifactId = Number(artifact.id) || 0;
+    if (
+      autoProdzCiApkCache &&
+      autoProdzCiApkCache.artifactId === artifactId &&
+      Date.now() < autoProdzCiApkCache.expiresAtMs
+    ) {
+      return autoProdzCiApkCache.apkBuffer;
+    }
+
+    let currentUrl: string = artifact.archive_download_url;
+    let downloadRes: Response | null = null;
+    for (let hop = 0; hop < 5; hop++) {
+      if (!isAllowedGithubArtifactHost(currentUrl)) return null;
+      const host = new URL(currentUrl).hostname.toLowerCase();
+      const headers: Record<string, string> = {
+        'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0',
+      };
+      if (host === 'api.github.com') {
+        headers.Accept = 'application/vnd.github+json';
+        headers.Authorization = `Bearer ${token}`;
+      }
+      const resp = await fetch(currentUrl, {
+        redirect: 'manual',
+        headers,
+        signal: controller.signal,
+      });
+      if (resp.status >= 300 && resp.status < 400) {
+        const loc = resp.headers.get('location');
+        if (!loc) return null;
+        currentUrl = new URL(loc, currentUrl).toString();
+        continue;
+      }
+      downloadRes = resp;
+      break;
+    }
+
+    if (!downloadRes || !downloadRes.ok || !downloadRes.body) return null;
+    const MAX_ZIP_BYTES = 80 * 1024 * 1024;
+    const declaredLen = Number(downloadRes.headers.get('content-length') || 0);
+    if (declaredLen > MAX_ZIP_BYTES) return null;
+
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    const reader = downloadRes.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_ZIP_BYTES) {
+          controller.abort();
+          return null;
+        }
+        chunks.push(Buffer.from(value));
+      }
+    }
+
+    const zipBuf = Buffer.concat(chunks, totalBytes);
+    const apkBuffer = extractApkFromZipBuffer(zipBuf);
+    if (!apkBuffer) return null;
+
+    autoProdzCiApkCache = {
+      artifactId,
+      apkBuffer,
+      expiresAtMs: Date.now() + 15 * 60_000,
+    };
+    return apkBuffer;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+app.post(
+  '/api/ci/vault/upload-launcher',
+  express.raw({
+    type: ['application/octet-stream', 'application/vnd.android.package-archive'],
+    limit: '45mb',
+  }),
+  (req, res) => {
+    const expectedToken = (process.env.VAULT_CI_UPLOAD_TOKEN || '').trim();
+    if (!expectedToken) {
+      return res.status(503).json({
+        success: false,
+        error: 'VAULT_CI_UPLOAD_TOKEN non configuré sur le serveur.',
+      });
+    }
+
+    const providedRaw = (req.header('x-autopro-ci-token') || '').trim();
+    const expectedBuf = Buffer.from(expectedToken, 'utf8');
+    const providedBuf = Buffer.from(providedRaw, 'utf8');
+    if (
+      expectedBuf.length !== providedBuf.length ||
+      !crypto.timingSafeEqual(expectedBuf, providedBuf)
+    ) {
+      return res.status(403).json({ success: false, error: 'Jeton CI invalide.' });
+    }
+
+    const body = req.body;
+    if (!Buffer.isBuffer(body) || body.length < 4096 || body.length > MAX_VAULT_FILE_BYTES) {
+      return res.status(400).json({ success: false, error: 'APK binaire invalide ou hors limites.' });
+    }
+    if (body[0] !== 0x50 || body[1] !== 0x4b || body[2] !== 0x03 || body[3] !== 0x04) {
+      return res.status(400).json({ success: false, error: 'Signature APK/ZIP invalide.' });
+    }
+
+    const tempPath = saasDatabase.resolveVaultChunkPath(crypto.randomUUID(), '.part');
+    try {
+      fs.writeFileSync(tempPath, body);
+      const saved = saasDatabase.saveVaultPackageFromFile({
+        title: 'AutoProdz Launcher DZ (Officiel)',
+        originalFileName: 'AutoProdzLauncher.apk',
+        version: 'v0.9',
+        category: 'APK Android',
+        allowedTiers: ['master', 'tablette_chinois', 'reprog', 'standard'],
+        notes: `Build officiel sécurisé (${AUTOPRODZ_REPO}) · Accès Payant Clients / Admin`,
+        sourceFilePath: tempPath,
+      });
+      if (!saved.ok) {
+        return res.status(400).json({ success: false, error: saved.error });
+      }
+
+      // Désactiver les anciennes versions CI AutoProdzLauncher pour garder un seul APK actif à jour
+      for (const existing of saasDatabase.listVaultPackages(false)) {
+        if (
+          existing.id !== saved.item.id &&
+          existing.extension === '.apk' &&
+          (existing.notes || '').toLowerCase().includes(AUTOPRODZ_REPO.toLowerCase())
+        ) {
+          saasDatabase.updateVaultPackage(existing.id, { isActive: false });
+        }
+      }
+
+      autoProdzCiApkCache = null;
+      return res.status(201).json({
+        success: true,
+        item: {
+          id: saved.item.id,
+          fileName: saved.item.fileName,
+          sizeBytes: saved.item.sizeBytes,
+          sha256: saved.item.sha256,
+        },
+      });
+    } finally {
+      try {
+        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+  }
+);
 
 interface PackAppSpec {
   repo: string;
@@ -5189,8 +5467,9 @@ const buildPackManifestItem = (spec: PackAppSpec) => {
   const entry = OFFICIAL_GITHUB_REPOS.find(
     (r) => r.repo.toLowerCase() === spec.repo.toLowerCase()
   );
+  const isAutoProdz = spec.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase();
   const localMatch = saasDatabase.findActiveVaultFileForRepo(spec.repo);
-  const cachedGh = entry ? githubReleasesCache.get(entry.repo) : undefined;
+  const cachedGh = !isAutoProdz && entry ? githubReleasesCache.get(entry.repo) : undefined;
   const cachedFdroid = spec.fdroidPackage ? fdroidPackageCache.get(spec.fdroidPackage) : undefined;
   const hint = (spec.assetHint || '').toLowerCase();
   const asset =
@@ -5204,7 +5483,7 @@ const buildPackManifestItem = (spec: PackAppSpec) => {
     spec.directFileName ||
     cachedFdroid?.fileName ||
     asset?.name ||
-    `${spec.fdroidPackage || spec.repo.split('/').pop()}.apk`;
+    (isAutoProdz ? 'AutoProdzLauncher.apk' : `${spec.fdroidPackage || spec.repo.split('/').pop()}.apk`);
 
   if (
     !localMatch &&
@@ -5217,21 +5496,26 @@ const buildPackManifestItem = (spec: PackAppSpec) => {
     displayFileName = `${entry?.name || spec.repo.split('/').pop()}_${asset.name}`;
   }
 
-  const officialReleasesUrl =
-    spec.directHtmlUrl ||
-    (spec.fdroidPackage
-      ? `https://f-droid.org/packages/${spec.fdroidPackage}/`
-      : entry?.officialHtmlUrl || `https://github.com/${spec.repo}/releases`);
+  const officialReleasesUrl = isAutoProdz
+    ? ''
+    : spec.directHtmlUrl ||
+      (spec.fdroidPackage
+        ? `https://f-droid.org/packages/${spec.fdroidPackage}/`
+        : entry?.officialHtmlUrl || `https://github.com/${spec.repo}/releases`);
 
   return {
     repo: spec.repo,
     label: spec.label,
     fileName: displayFileName,
-    sizeBytes: spec.sourceType === 'direct_map' ? 302_678_261 : asset?.sizeBytes || null,
+    sizeBytes:
+      spec.sourceType === 'direct_map'
+        ? 302_678_261
+        : localMatch?.sizeBytes || (isAutoProdz ? autoProdzCiApkCache?.apkBuffer.length || null : asset?.sizeBytes || null),
     version:
+      localMatch?.version ||
       cachedFdroid?.version ||
       asset?.releaseTag ||
-      (spec.sourceType === 'direct_map' ? 'DZ-Offline' : null),
+      (isAutoProdz ? 'v0.9' : spec.sourceType === 'direct_map' ? 'DZ-Offline' : null),
     cachedInVault: Boolean(localMatch),
     excludeFromZip: Boolean(spec.excludeFromZip),
     officialReleasesUrl,
@@ -5254,11 +5538,49 @@ const handleAdminImportPack = async (req: express.Request, res: express.Response
     if (spec.excludeFromZip) continue;
 
     const alreadyPresent = existingItems.some((item) => {
+      if (!item.isActive) return false;
       const notesLower = (item.notes || '').toLowerCase();
       return notesLower.includes(spec.repo.toLowerCase());
     });
     if (alreadyPresent) {
       skippedRepos.push(spec.repo);
+      continue;
+    }
+
+    if (spec.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase()) {
+      const privateApk = await fetchAutoProdzApkFromPrivateGithub();
+      if (!privateApk) {
+        failedRepos.push({
+          repo: spec.repo,
+          error: 'APK protégé non disponible (importez AutoProdzLauncher.apk manuellement ou configurez GITHUB_TOKEN).',
+        });
+        continue;
+      }
+      const tempCiPath = saasDatabase.resolveVaultChunkPath(crypto.randomUUID(), '.part');
+      try {
+        fs.writeFileSync(tempCiPath, privateApk);
+        const saved = saasDatabase.saveVaultPackageFromFile({
+          title: `[Pack ${pack.packNumber}] ${spec.label}`,
+          originalFileName: 'AutoProdzLauncher.apk',
+          version: 'v0.9',
+          category: 'APK Android',
+          allowedTiers,
+          notes: `[PACK4_STRADA_OS] [${pack.id.toUpperCase()}] Source (${spec.repo}) · Propriétaire AutoPro DZ`,
+          sourceFilePath: tempCiPath,
+        });
+        if (!saved.ok) {
+          failedRepos.push({ repo: spec.repo, error: saved.error });
+        } else {
+          importedItems.push(saved.item);
+          existingItems.unshift(saved.item as any);
+        }
+      } finally {
+        try {
+          if (fs.existsSync(tempCiPath)) fs.unlinkSync(tempCiPath);
+        } catch {
+          // Ignore cleanup failure
+        }
+      }
       continue;
     }
 
@@ -5531,6 +5853,22 @@ const handleDownloadPackSingleApk = async (req: express.Request, res: express.Re
     return res.sendFile(localMatch.filePath);
   }
 
+  if (spec.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase()) {
+    const privateApk = await fetchAutoProdzApkFromPrivateGithub();
+    if (privateApk) {
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader('Content-Disposition', 'attachment; filename="AutoProdzLauncher.apk"');
+      res.setHeader('Content-Length', String(privateApk.length));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.send(privateApk);
+    }
+    return res.status(503).json({
+      success: false,
+      error:
+        'AutoProdzLauncher.apk est protégé dans le Coffre privé. Importez l’APK depuis votre panneau Administrateur ou activez GITHUB_TOKEN / VAULT_CI_UPLOAD_TOKEN sur Render.',
+    });
+  }
+
   const resolved = await resolvePackAppAsset(spec);
   if (!resolved.ok) {
     return res.status(502).json({
@@ -5659,6 +5997,16 @@ const handleDownloadPackZip = async (req: express.Request, res: express.Response
           await zip.writeChunk(chunk as Buffer);
         }
         await zip.endFile();
+        continue;
+      }
+
+      if (spec.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase()) {
+        const privateApk = await fetchAutoProdzApkFromPrivateGithub();
+        if (privateApk) {
+          await zip.addBufferFile('AutoProdzLauncher.apk', privateApk);
+        } else {
+          errorsLog.push(`${spec.repo}: APK protégé non encore importé dans le Coffre privé`);
+        }
         continue;
       }
 
