@@ -34,14 +34,22 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build Standard & Pro Debug APKs
+        run: gradle assembleStandardDebug assembleProDebug --no-daemon
 
-      - name: Upload APK artifact
+      - name: Upload Pro APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: autoprodz-launcher-apk
-          path: AutoProdzLauncher/app/build/outputs/apk/debug/*.apk
+          name: autoprodz-launcher-pro-apk
+          path: AutoProdzLauncher/app/build/outputs/apk/pro/debug/*.apk
+          retention-days: 90
+
+      - name: Upload Standard APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoprodz-launcher-standard-apk
+          path: AutoProdzLauncher/app/build/outputs/apk/standard/debug/*.apk
+          retention-days: 90
 
       - name: Remove old public Release if present
         env:
@@ -49,19 +57,25 @@ jobs:
         run: |
           gh release delete autoprodz-launcher-latest --repo "${{ github.repository }}" --yes --cleanup-tag >/dev/null 2>&1 || true
 
-      - name: Sync APK to AutoPro Protected Vault
+      - name: Sync Standard & Pro APKs to AutoPro Protected Vault
         env:
           AUTOPRO_VAULT_UPLOAD_URL: ${{ secrets.AUTOPRO_VAULT_UPLOAD_URL }}
           VAULT_CI_UPLOAD_TOKEN: ${{ secrets.VAULT_CI_UPLOAD_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk /tmp/AutoProdzLauncher.apk
+          cp app/build/outputs/apk/standard/debug/app-standard-debug.apk /tmp/AutoProdzLauncher-Standard.apk
+          cp app/build/outputs/apk/pro/debug/app-pro-debug.apk /tmp/AutoProdzLauncher-Pro.apk
           if [ -n "$AUTOPRO_VAULT_UPLOAD_URL" ] && [ -n "$VAULT_CI_UPLOAD_TOKEN" ]; then
             curl -fsS -X POST "$AUTOPRO_VAULT_UPLOAD_URL" \
               -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
+              -H "X-AutoPro-Variant: standard" \
               -H "Content-Type: application/vnd.android.package-archive" \
-              --data-binary @/tmp/AutoProdzLauncher.apk
-            echo "APK synchronisé automatiquement dans le Coffre payant AutoPro."
+              --data-binary @/tmp/AutoProdzLauncher-Standard.apk
+            curl -fsS -X POST "$AUTOPRO_VAULT_UPLOAD_URL" \
+              -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
+              -H "X-AutoPro-Variant: pro" \
+              -H "Content-Type: application/vnd.android.package-archive" \
+              --data-binary @/tmp/AutoProdzLauncher-Pro.apk
+            echo "APKs Standard & Pro synchronisés automatiquement dans le Coffre AutoPro."
           else
-            echo "Secrets Vault CI non configurés : l'APK reste uniquement en Artifact privé GitHub Actions."
+            echo "Secrets Vault CI non configurés : les APKs restent uniquement en Artifacts privés GitHub Actions."
           fi
-

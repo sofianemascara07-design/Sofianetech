@@ -1511,12 +1511,43 @@ export class AutoProDatabase {
     const isAutoProdzRepo = needle === 'sofianemascara07-design/sofianetech';
     for (const item of this.vaultPackages) {
       if (!item.isActive) continue;
-      const notesMatch = (item.notes || '').toLowerCase().includes(needle);
+      const notesLower = (item.notes || '').toLowerCase();
+      const hay = `${item.fileName} ${item.title}`;
+      const isStandardEdition =
+        notesLower.includes('[autoprodz_standard]') || /autoprodz.*standard/i.test(hay);
+      if (isAutoProdzRepo && isStandardEdition) {
+        continue;
+      }
+      const notesMatch = notesLower.includes(needle);
       const autoProdzApkMatch =
         isAutoProdzRepo &&
         item.extension === '.apk' &&
-        /autoprodz.*launcher/i.test(`${item.fileName} ${item.title}`);
+        /autoprodz.*launcher/i.test(hay);
       if (notesMatch || autoProdzApkMatch) {
+        try {
+          const fp = this.resolveVaultFilePath(item.storedFileName);
+          if (fs.existsSync(fp)) {
+            return {
+              fileName: item.fileName,
+              filePath: fp,
+              sizeBytes: item.sizeBytes,
+              version: item.version,
+            };
+          }
+        } catch {
+          // Ignore invalid disk path
+        }
+      }
+    }
+    return null;
+  }
+
+  public findActiveAutoProdzStandardFile(): { fileName: string; filePath: string; sizeBytes?: number; version?: string } | null {
+    for (const item of this.vaultPackages) {
+      if (!item.isActive || item.extension !== '.apk') continue;
+      const notesLower = (item.notes || '').toLowerCase();
+      const hay = `${item.fileName} ${item.title}`;
+      if (notesLower.includes('[autoprodz_standard]') || /autoprodz.*standard/i.test(hay)) {
         try {
           const fp = this.resolveVaultFilePath(item.storedFileName);
           if (fs.existsSync(fp)) {

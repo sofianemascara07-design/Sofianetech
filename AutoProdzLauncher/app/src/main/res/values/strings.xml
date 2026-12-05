@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AutoProdz Launcher</string>
     <string name="brand_badge">AUTOPRO DZ</string>
     <string name="wifi_label">Wi-Fi</string>
     <string name="bt_label">Bluetooth</string>

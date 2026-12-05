@@ -4608,11 +4608,14 @@ app.post('/api/admin/vault/import-github', requireAdmin, async (req, res) => {
   }
 });
 
-let autoProdzCiApkCache: {
-  artifactId: number;
-  apkBuffer: Buffer;
-  expiresAtMs: number;
-} | null = null;
+const autoProdzCiApkCache = new Map<
+  'pro' | 'standard',
+  {
+    artifactId: number;
+    apkBuffer: Buffer;
+    expiresAtMs: number;
+  }
+>();
 
 const isAllowedGithubArtifactHost = (rawUrl: string): boolean => {
   try {
@@ -4699,16 +4702,18 @@ function extractApkFromZipBuffer(zipBuf: Buffer): Buffer | null {
   return null;
 }
 
-async function fetchAutoProdzApkFromPrivateGithub(): Promise<Buffer | null> {
+async function fetchAutoProdzApkFromPrivateGithub(
+  variant: 'pro' | 'standard' = 'pro'
+): Promise<Buffer | null> {
   const token = (process.env.GITHUB_TOKEN || '').trim();
   if (!token) return null;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30_000);
 
-  try {
+  const fetchLatestArtifactByName = async (artifactName: string) => {
     const listRes = await fetch(
-      `https://api.github.com/repos/${AUTOPRODZ_REPO}/actions/artifacts?name=autoprodz-launcher-apk&per_page=1`,
+      `https://api.github.com/repos/${AUTOPRODZ_REPO}/actions/artifacts?name=${encodeURIComponent(artifactName)}&per_page=1`,
       {
         headers: {
           Accept: 'application/vnd.github+json',
@@ -4720,18 +4725,27 @@ async function fetchAutoProdzApkFromPrivateGithub(): Promise<Buffer | null> {
     );
     if (!listRes.ok) return null;
     const listJson: any = await listRes.json();
-    const artifact = Array.isArray(listJson?.artifacts) ? listJson.artifacts[0] : null;
+    return Array.isArray(listJson?.artifacts) ? listJson.artifacts[0] : null;
+  };
+
+  try {
+    let artifact =
+      variant === 'standard'
+        ? await fetchLatestArtifactByName('autoprodz-launcher-standard-apk')
+        : await fetchLatestArtifactByName('autoprodz-launcher-pro-apk');
+
+    if (variant === 'pro' && (!artifact || artifact.expired)) {
+      artifact = await fetchLatestArtifactByName('autoprodz-launcher-apk');
+    }
+
     if (!artifact || artifact.expired || typeof artifact.archive_download_url !== 'string') {
       return null;
     }
 
     const artifactId = Number(artifact.id) || 0;
-    if (
-      autoProdzCiApkCache &&
-      autoProdzCiApkCache.artifactId === artifactId &&
-      Date.now() < autoProdzCiApkCache.expiresAtMs
-    ) {
-      return autoProdzCiApkCache.apkBuffer;
+    const cached = autoProdzCiApkCache.get(variant);
+    if (cached && cached.artifactId === artifactId && Date.now() < cached.expiresAtMs) {
+      return cached.apkBuffer;
     }
 
     let currentUrl: string = artifact.archive_download_url;
@@ -4786,11 +4800,11 @@ async function fetchAutoProdzApkFromPrivateGithub(): Promise<Buffer | null> {
     const apkBuffer = extractApkFromZipBuffer(zipBuf);
     if (!apkBuffer) return null;
 
-    autoProdzCiApkCache = {
+    autoProdzCiApkCache.set(variant, {
       artifactId,
       apkBuffer,
       expiresAtMs: Date.now() + 15 * 60_000,
-    };
+    });
     return apkBuffer;
   } catch {
     return null;
@@ -4824,6 +4838,9 @@ app.post(
       return res.status(403).json({ success: false, error: 'Jeton CI invalide.' });
     }
 
+    const rawVariant = (req.header('x-autopro-variant') || '').trim().toLowerCase();
+    const variant: 'standard' | 'pro' = rawVariant === 'standard' ? 'standard' : 'pro';
+
     const body = req.body;
     if (!Buffer.isBuffer(body) || body.length < 4096 || body.length > MAX_VAULT_FILE_BYTES) {
       return res.status(400).json({ success: false, error: 'APK binaire invalide ou hors limites.' });
@@ -4835,33 +4852,56 @@ app.post(
     const tempPath = saasDatabase.resolveVaultChunkPath(crypto.randomUUID(), '.part');
     try {
       fs.writeFileSync(tempPath, body);
-      const saved = saasDatabase.saveVaultPackageFromFile({
-        title: 'AutoProdz Launcher DZ (Officiel)',
-        originalFileName: 'AutoProdzLauncher.apk',
-        version: 'v0.9',
-        category: 'APK Android',
-        allowedTiers: ['master', 'tablette_chinois', 'reprog', 'standard'],
-        notes: `Build officiel sécurisé (${AUTOPRODZ_REPO}) · Accès Payant Clients / Admin`,
-        sourceFilePath: tempPath,
-      });
+      const saved =
+        variant === 'standard'
+          ? saasDatabase.saveVaultPackageFromFile({
+              title: 'AutoProdz Launcher Standard',
+              originalFileName: 'AutoProdzLauncher-Standard.apk',
+              version: 'v1.0-standard',
+              category: 'APK Android',
+              allowedTiers: ['master', 'tablette_chinois', 'reprog', 'standard'],
+              notes:
+                'Build officiel Standard (Sans 3D, Sans TPMS, Sans OBD2) · [AUTOPRODZ_STANDARD]',
+              sourceFilePath: tempPath,
+            })
+          : saasDatabase.saveVaultPackageFromFile({
+              title: 'AutoProdz Launcher Pro (Officiel)',
+              originalFileName: 'AutoProdzLauncher-Pro.apk',
+              version: 'v1.0-pro',
+              category: 'APK Android',
+              allowedTiers: ['master', 'tablette_chinois', 'reprog', 'standard'],
+              notes: `Build officiel PRO sécurisé (${AUTOPRODZ_REPO}) · [AUTOPRODZ_PRO] · Accès Payant Clients / Admin`,
+              sourceFilePath: tempPath,
+            });
       if (!saved.ok) {
         return res.status(400).json({ success: false, error: saved.error });
       }
 
-      // Désactiver les anciennes versions CI AutoProdzLauncher pour garder un seul APK actif à jour
+      // Désactiver uniquement les anciennes versions de la MÊME édition (Standard vs Pro isolés)
       for (const existing of saasDatabase.listVaultPackages(false)) {
-        if (
-          existing.id !== saved.item.id &&
-          existing.extension === '.apk' &&
-          (existing.notes || '').toLowerCase().includes(AUTOPRODZ_REPO.toLowerCase())
-        ) {
-          saasDatabase.updateVaultPackage(existing.id, { isActive: false });
+        if (existing.id === saved.item.id || existing.extension !== '.apk') continue;
+        const notesLower = (existing.notes || '').toLowerCase();
+        const hay = `${existing.fileName} ${existing.title}`;
+        const existingIsStandard =
+          notesLower.includes('[autoprodz_standard]') || /autoprodz.*standard/i.test(hay);
+        if (variant === 'standard') {
+          if (existingIsStandard) {
+            saasDatabase.updateVaultPackage(existing.id, { isActive: false });
+          }
+        } else {
+          const existingIsProRepo =
+            notesLower.includes(AUTOPRODZ_REPO.toLowerCase()) ||
+            notesLower.includes('[autoprodz_pro]');
+          if (!existingIsStandard && existingIsProRepo) {
+            saasDatabase.updateVaultPackage(existing.id, { isActive: false });
+          }
         }
       }
 
-      autoProdzCiApkCache = null;
+      autoProdzCiApkCache.delete(variant);
       return res.status(201).json({
         success: true,
+        variant,
         item: {
           id: saved.item.id,
           fileName: saved.item.fileName,
@@ -4878,6 +4918,31 @@ app.post(
     }
   }
 );
+
+app.get('/api/vault/launcher-standard/download', openAccessOrAuth, async (_req, res) => {
+  const localStd = saasDatabase.findActiveAutoProdzStandardFile();
+  if (localStd) {
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', 'attachment; filename="AutoProdzLauncher-Standard.apk"');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.sendFile(localStd.filePath);
+  }
+
+  const privateStdApk = await fetchAutoProdzApkFromPrivateGithub('standard');
+  if (privateStdApk) {
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', 'attachment; filename="AutoProdzLauncher-Standard.apk"');
+    res.setHeader('Content-Length', String(privateStdApk.length));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(privateStdApk);
+  }
+
+  return res.status(503).json({
+    success: false,
+    error:
+      'AutoProdzLauncher-Standard.apk est en cours de compilation ou n’est pas encore publié dans le Coffre.',
+  });
+});
 
 interface PackAppSpec {
   repo: string;
@@ -4980,34 +5045,34 @@ const LAUNCHER_PACK_DEFINITIONS: LauncherPackDefinition[] = [
   {
     id: 'pack1_autoprodz',
     packNumber: 1,
-    title: 'Pack 1 · AutoProdz Launcher DZ v0.9 (Complet) + Maps + GPS Algérie + Multimédia & Coran DZ',
-    shortTitle: 'Pack 1 · AutoProdz Complet',
-    zipFileName: 'Pack1_AutoProdzLauncher_Complet.zip',
-    badge: 'Officiel DZ · Android 5.0–16',
+    title: 'Pack 1 · AutoProdz Launcher Pro v1.0 (Complet) + Maps + GPS Algérie + Multimédia & Coran DZ',
+    shortTitle: 'Pack 1 · AutoProdz Pro',
+    zipFileName: 'Pack1_AutoProdzLauncher_Pro_Complet.zip',
+    badge: 'Officiel Pro · Android 5.0–16',
     launcherSpec: {
       repo: 'sofianemascara07-design/Sofianetech',
-      assetHint: 'AutoProdzLauncher',
-      label: 'AutoProdz Launcher DZ v0.9 (Thèmes 3D + OBD2 Pro + TPMS)',
+      assetHint: 'AutoProdzLauncher-Pro',
+      label: 'AutoProdz Launcher Pro v1.0 (Thèmes 3D + OBD2 Pro + TPMS)',
     },
     compatibility: {
       androidVersions: 'Android 5.0 à 16 (API 21+)',
       hardwareTargets: 'Autoradios & tablettes 6"–14" + OBD2 BT/BLE/Wi-Fi + Capteurs Pneus BLE',
       ramMinimum: '1 Go RAM minimum',
       compatibilityMessage:
-        'Compatibilité Officielle AutoPro DZ v0.9 (Android 5.0 à 16) : Thèmes Cockpit 3D + 9 couleurs + Mode Jour/Nuit Auto + capteur pression pneus TPMS BLE léger (Bar/PSI, alerte crevaison) + OBD2 Pro.',
+        'Compatibilité Officielle AutoPro DZ Pro v1.0 (Android 5.0 à 16) : Thèmes Cockpit 3D + 9 couleurs + Mode Jour/Nuit Auto + capteur pression pneus TPMS BLE léger (Bar/PSI, alerte crevaison) + OBD2 Pro.',
     },
   },
   {
     id: 'pack_autoprodz_essentiel',
     packNumber: 2,
-    title: 'Pack 2 · AutoProdz Launcher 3D + Maps + Radio Algérienne + YouTube Sans Pub + Jarvis + Equalizer + Lumière Ambiance',
+    title: 'Pack 2 · AutoProdz Launcher Pro 3D + Maps + Radio Algérienne + YouTube Sans Pub + Jarvis + Equalizer + Lumière Ambiance',
     shortTitle: 'Pack 2 · Essentiel DZ (12 Apps)',
-    zipFileName: 'Pack_AutoProdz_Essentiel_DZ.zip',
-    badge: 'Sur Mesure · 12 Apps Sélectionnées',
+    zipFileName: 'Pack_AutoProdz_Pro_Essentiel_DZ.zip',
+    badge: 'Sur Mesure Pro · 12 Apps',
     launcherSpec: {
       repo: 'sofianemascara07-design/Sofianetech',
-      assetHint: 'AutoProdzLauncher',
-      label: 'AutoProdz Launcher DZ v0.9 (3D · Couleurs · Jour/Nuit · TPMS)',
+      assetHint: 'AutoProdzLauncher-Pro',
+      label: 'AutoProdz Launcher Pro v1.0 (3D · Couleurs · Jour/Nuit · TPMS + OBD2)',
     },
     customApps: PACK_AUTOPRODZ_ESSENTIEL_APPS,
     compatibility: {
@@ -5015,7 +5080,7 @@ const LAUNCHER_PACK_DEFINITIONS: LauncherPackDefinition[] = [
       hardwareTargets: 'Autoradios Android, Tablettes voiture 6"–14" + Bandeau LED BLE/Wi-Fi + OBD2',
       ramMinimum: '1 Go RAM minimum',
       compatibilityMessage:
-        'Pack Essentiel Sur Mesure DZ (12 APK) : AutoProdz Launcher v0.8 (3D + Couleurs + Jour/Nuit) réuni avec Maps (Organic Maps / OsmAnd / GMaps), Radio Algérienne (RadioDroid), YouTube sans pub (SmartTube), Jarvis Vocal, Equalizer (allEQ / OpenEQ / Shizuku) et Lumière d’ambiance (ELK-BLEDOM / WLED).',
+        'Pack Essentiel Sur Mesure DZ (12 APK) : AutoProdz Launcher Pro v1.0 (3D + Couleurs + Jour/Nuit + OBD2 + TPMS) réuni avec Maps (Organic Maps / OsmAnd / GMaps), Radio Algérienne (RadioDroid), YouTube sans pub (SmartTube), Jarvis Vocal, Equalizer (allEQ / OpenEQ / Shizuku) et Lumière d’ambiance (ELK-BLEDOM / WLED).',
     },
   },
   {
@@ -5483,7 +5548,7 @@ const buildPackManifestItem = (spec: PackAppSpec) => {
     spec.directFileName ||
     cachedFdroid?.fileName ||
     asset?.name ||
-    (isAutoProdz ? 'AutoProdzLauncher.apk' : `${spec.fdroidPackage || spec.repo.split('/').pop()}.apk`);
+    (isAutoProdz ? 'AutoProdzLauncher-Pro.apk' : `${spec.fdroidPackage || spec.repo.split('/').pop()}.apk`);
 
   if (
     !localMatch &&
@@ -5510,12 +5575,13 @@ const buildPackManifestItem = (spec: PackAppSpec) => {
     sizeBytes:
       spec.sourceType === 'direct_map'
         ? 302_678_261
-        : localMatch?.sizeBytes || (isAutoProdz ? autoProdzCiApkCache?.apkBuffer.length || null : asset?.sizeBytes || null),
+        : localMatch?.sizeBytes ||
+          (isAutoProdz ? autoProdzCiApkCache.get('pro')?.apkBuffer.length || null : asset?.sizeBytes || null),
     version:
       localMatch?.version ||
       cachedFdroid?.version ||
       asset?.releaseTag ||
-      (isAutoProdz ? 'v0.9' : spec.sourceType === 'direct_map' ? 'DZ-Offline' : null),
+      (isAutoProdz ? 'v1.0-pro' : spec.sourceType === 'direct_map' ? 'DZ-Offline' : null),
     cachedInVault: Boolean(localMatch),
     excludeFromZip: Boolean(spec.excludeFromZip),
     officialReleasesUrl,
@@ -5540,6 +5606,7 @@ const handleAdminImportPack = async (req: express.Request, res: express.Response
     const alreadyPresent = existingItems.some((item) => {
       if (!item.isActive) return false;
       const notesLower = (item.notes || '').toLowerCase();
+      if (notesLower.includes('[autoprodz_standard]')) return false;
       return notesLower.includes(spec.repo.toLowerCase());
     });
     if (alreadyPresent) {
@@ -5548,11 +5615,11 @@ const handleAdminImportPack = async (req: express.Request, res: express.Response
     }
 
     if (spec.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase()) {
-      const privateApk = await fetchAutoProdzApkFromPrivateGithub();
+      const privateApk = await fetchAutoProdzApkFromPrivateGithub('pro');
       if (!privateApk) {
         failedRepos.push({
           repo: spec.repo,
-          error: 'APK protégé non disponible (importez AutoProdzLauncher.apk manuellement ou configurez GITHUB_TOKEN).',
+          error: 'APK Pro protégé non disponible (importez AutoProdzLauncher-Pro.apk manuellement ou configurez GITHUB_TOKEN).',
         });
         continue;
       }
@@ -5561,11 +5628,11 @@ const handleAdminImportPack = async (req: express.Request, res: express.Response
         fs.writeFileSync(tempCiPath, privateApk);
         const saved = saasDatabase.saveVaultPackageFromFile({
           title: `[Pack ${pack.packNumber}] ${spec.label}`,
-          originalFileName: 'AutoProdzLauncher.apk',
-          version: 'v0.9',
+          originalFileName: 'AutoProdzLauncher-Pro.apk',
+          version: 'v1.0-pro',
           category: 'APK Android',
           allowedTiers,
-          notes: `[PACK4_STRADA_OS] [${pack.id.toUpperCase()}] Source (${spec.repo}) · Propriétaire AutoPro DZ`,
+          notes: `[PACK4_STRADA_OS] [${pack.id.toUpperCase()}] [AUTOPRODZ_PRO] Source (${spec.repo}) · Propriétaire AutoPro DZ`,
           sourceFilePath: tempCiPath,
         });
         if (!saved.ok) {
@@ -5820,7 +5887,9 @@ const handleCreatePackTicket = (req: AuthenticatedRequest, res: express.Response
     ticket,
     downloadPath,
     fileName: targetSpec
-      ? targetSpec.directFileName || `${targetSpec.repo.split('/').pop()}.apk`
+      ? targetSpec.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase()
+        ? 'AutoProdzLauncher-Pro.apk'
+        : targetSpec.directFileName || `${targetSpec.repo.split('/').pop()}.apk`
       : pack.zipFileName,
   });
 };
@@ -5854,10 +5923,10 @@ const handleDownloadPackSingleApk = async (req: express.Request, res: express.Re
   }
 
   if (spec.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase()) {
-    const privateApk = await fetchAutoProdzApkFromPrivateGithub();
+    const privateApk = await fetchAutoProdzApkFromPrivateGithub('pro');
     if (privateApk) {
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-      res.setHeader('Content-Disposition', 'attachment; filename="AutoProdzLauncher.apk"');
+      res.setHeader('Content-Disposition', 'attachment; filename="AutoProdzLauncher-Pro.apk"');
       res.setHeader('Content-Length', String(privateApk.length));
       res.setHeader('Cache-Control', 'no-store');
       return res.send(privateApk);
@@ -5865,7 +5934,7 @@ const handleDownloadPackSingleApk = async (req: express.Request, res: express.Re
     return res.status(503).json({
       success: false,
       error:
-        'AutoProdzLauncher.apk est protégé dans le Coffre privé. Importez l’APK depuis votre panneau Administrateur ou activez GITHUB_TOKEN / VAULT_CI_UPLOAD_TOKEN sur Render.',
+        'AutoProdzLauncher-Pro.apk est protégé dans le Coffre privé. Importez l’APK depuis votre panneau Administrateur ou activez GITHUB_TOKEN / VAULT_CI_UPLOAD_TOKEN sur Render.',
     });
   }
 
@@ -6001,11 +6070,11 @@ const handleDownloadPackZip = async (req: express.Request, res: express.Response
       }
 
       if (spec.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase()) {
-        const privateApk = await fetchAutoProdzApkFromPrivateGithub();
+        const privateApk = await fetchAutoProdzApkFromPrivateGithub('pro');
         if (privateApk) {
-          await zip.addBufferFile('AutoProdzLauncher.apk', privateApk);
+          await zip.addBufferFile('AutoProdzLauncher-Pro.apk', privateApk);
         } else {
-          errorsLog.push(`${spec.repo}: APK protégé non encore importé dans le Coffre privé`);
+          errorsLog.push(`${spec.repo}: APK Pro protégé non encore importé dans le Coffre privé`);
         }
         continue;
       }

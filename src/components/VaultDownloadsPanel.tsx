@@ -145,36 +145,36 @@ function makeFallbackPack(
 const LAUNCHER_PACKS_FALLBACK: LauncherPackManifest[] = [
   makeFallbackPack(
     'pack1_autoprodz', 1,
-    'Pack 1 · AutoProdz Launcher DZ v0.9 (Complet) + Maps + GPS Algérie + Multimédia & Coran DZ',
-    'Pack 1 · AutoProdz Complet', 'Pack1_AutoProdzLauncher_Complet.zip', 'Officiel DZ · Android 5.0–16',
+    'Pack 1 · AutoProdz Launcher Pro v1.0 (Complet) + Maps + GPS Algérie + Multimédia & Coran DZ',
+    'Pack 1 · AutoProdz Pro', 'Pack1_AutoProdzLauncher_Pro_Complet.zip', 'Officiel Pro · Android 5.0–16',
     {
       repo: 'sofianemascara07-design/Sofianetech',
-      label: 'AutoProdz Launcher DZ v0.9 (Thèmes 3D + OBD2 Pro + TPMS)',
-      fileName: 'AutoProdzLauncher.apk',
+      label: 'AutoProdz Launcher Pro v1.0 (Thèmes 3D + OBD2 Pro + TPMS)',
+      fileName: 'AutoProdzLauncher-Pro.apk',
       officialReleasesUrl: '',
     },
     {
       androidVersions: 'Android 5.0 à 16 (API 21+)',
       hardwareTargets: 'Autoradios & tablettes 6"–14" + OBD2 BT/BLE/Wi-Fi + Capteurs Pneus BLE',
       ramMinimum: '1 Go RAM minimum',
-      compatibilityMessage: 'Compatibilité Officielle AutoPro DZ v0.9 (Android 5.0 à 16) : Thèmes Cockpit 3D + 9 couleurs + Mode Jour/Nuit Auto + capteur pression pneus TPMS BLE léger + OBD2 Pro.',
+      compatibilityMessage: 'Compatibilité Officielle AutoPro DZ Pro v1.0 (Android 5.0 à 16) : Thèmes Cockpit 3D + 9 couleurs + Mode Jour/Nuit Auto + capteur pression pneus TPMS BLE léger + OBD2 Pro.',
     }
   ),
   makeFallbackPack(
     'pack_autoprodz_essentiel', 2,
-    'Pack 2 · AutoProdz Launcher 3D + Maps + Radio Algérienne + YouTube Sans Pub + Jarvis + Equalizer + Lumière Ambiance',
-    'Pack 2 · Essentiel DZ (12 Apps)', 'Pack_AutoProdz_Essentiel_DZ.zip', 'Sur Mesure · 12 Apps Sélectionnées',
+    'Pack 2 · AutoProdz Launcher Pro 3D + Maps + Radio Algérienne + YouTube Sans Pub + Jarvis + Equalizer + Lumière Ambiance',
+    'Pack 2 · Essentiel DZ (12 Apps)', 'Pack_AutoProdz_Pro_Essentiel_DZ.zip', 'Sur Mesure Pro · 12 Apps',
     {
       repo: 'sofianemascara07-design/Sofianetech',
-      label: 'AutoProdz Launcher DZ v0.9 (3D · Couleurs · Jour/Nuit · TPMS)',
-      fileName: 'AutoProdzLauncher.apk',
+      label: 'AutoProdz Launcher Pro v1.0 (3D · Couleurs · Jour/Nuit · TPMS + OBD2)',
+      fileName: 'AutoProdzLauncher-Pro.apk',
       officialReleasesUrl: '',
     },
     {
       androidVersions: 'Android 5.0 à 16 (API 21+)',
       hardwareTargets: 'Autoradios Android, Tablettes voiture 6"–14" + Bandeau LED BLE/Wi-Fi + OBD2',
       ramMinimum: '1 Go RAM minimum',
-      compatibilityMessage: 'Pack Essentiel Sur Mesure DZ (12 APK) : AutoProdz Launcher v0.8 (3D + Couleurs + Jour/Nuit) + Maps + Radio Algérienne (RadioDroid) + YouTube Sans Pub (SmartTube) + Jarvis + Equalizer (allEQ/OpenEQ) + Lumière d’ambiance (ELK-BLEDOM/WLED).',
+      compatibilityMessage: 'Pack Essentiel Sur Mesure DZ (12 APK) : AutoProdz Launcher Pro v1.0 (3D + Couleurs + Jour/Nuit + OBD2 + TPMS) + Maps + Radio Algérienne (RadioDroid) + YouTube Sans Pub (SmartTube) + Jarvis + Equalizer (allEQ/OpenEQ) + Lumière d’ambiance (ELK-BLEDOM/WLED).',
     },
     PACK_AUTOPRODZ_ESSENTIEL_FALLBACK
   ),
@@ -398,6 +398,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   const [showPack4IndividualList, setShowPack4IndividualList] = useState<boolean>(false);
   const [pack4BusyRepo, setPack4BusyRepo] = useState<string | null>(null);
   const [downloadingAutoProdzApk, setDownloadingAutoProdzApk] = useState<boolean>(false);
+  const [downloadingStandardApk, setDownloadingStandardApk] = useState<boolean>(false);
   const [showCarModelsModal, setShowCarModelsModal] = useState<boolean>(false);
   const [pack4Progress, setPack4Progress] = useState<{
     active: boolean;
@@ -1033,7 +1034,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
         if (isPrivateAutoProdz || !canDownload || !app.officialReleasesUrl) {
           setErrorMsg(
             isPrivateAutoProdz
-              ? 'AutoProdzLauncher.apk est protégé dans le Coffre privé et ne peut pas être téléchargé hors ligne.'
+              ? 'AutoProdzLauncher-Pro.apk est protégé dans le Coffre privé et ne peut pas être téléchargé hors ligne.'
               : getDownloadLockedMessage(app.label)
           );
           if (!isPrivateAutoProdz) {
@@ -1055,12 +1056,59 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     }
   };
 
+  const handleDownloadStandardApk = async () => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setDownloadingStandardApk(true);
+    try {
+      const apkRes = await apiFetch('/api/vault/launcher-standard/download');
+      if (apkRes.ok) {
+        const contentType = (apkRes.headers.get('content-type') || '').toLowerCase();
+        if (!contentType.includes('application/json') && !contentType.includes('text/html')) {
+          const blob = await apkRes.blob();
+          if (blob.size > 1024) {
+            const url = URL.createObjectURL(blob);
+            triggerNativeBrowserDownload(url, 'AutoProdzLauncher-Standard.apk');
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            setStatusMsg(
+              'Téléchargement de "AutoProdzLauncher-Standard.apk" (sans thèmes 3D, sans TPMS, sans OBD2) terminé ! Ouvrez le fichier sur votre tablette ou autoradio Android.'
+            );
+            return;
+          }
+        }
+      }
+
+      const errData = await apkRes.json().catch(() => ({}));
+      const vaultStd = items.find(
+        (it) =>
+          it.extension === '.apk' &&
+          ((it.notes || '').toLowerCase().includes('[autoprodz_standard]') ||
+            /autoprodz.*standard/i.test(`${it.fileName} ${it.title}`))
+      );
+      if (vaultStd && !requiresPaidPass) {
+        await handleDownload(vaultStd);
+        return;
+      }
+
+      setErrorMsg(
+        errData?.error ||
+          (isAdmin
+            ? 'AutoProdzLauncher-Standard.apk n’est pas encore présent dans le Coffre. Lancez le build GitHub Actions ou importez le fichier .APK ci-dessus.'
+            : 'AutoProdzLauncher-Standard.apk est en cours de synchronisation dans le Coffre. Réessayez dans un instant.')
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Impossible de télécharger AutoProdzLauncher-Standard.apk.');
+    } finally {
+      setDownloadingStandardApk(false);
+    }
+  };
+
   const handleDownloadAutoProdzApk = async () => {
     setErrorMsg(null);
     setStatusMsg(null);
     if (isAutoProdzPaidLocked) {
       setErrorMsg(
-        'AutoProdzLauncher.apk est réservé aux clients titulaires d’un Pass Payant actif (ou à l’Administrateur).'
+        'AutoProdzLauncher-Pro.apk est réservé aux clients titulaires d’un Pass Payant actif (ou à l’Administrateur).'
       );
       onOpenLicenseModal?.();
       return;
@@ -1079,7 +1127,9 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
 
       if (ticketRes.status === 403 || ticketRes.status === 401) {
         const errData = await ticketRes.json().catch(() => ({}));
-        setErrorMsg(errData?.message || errData?.error || getDownloadLockedMessage('AutoProdzLauncher.apk'));
+        setErrorMsg(
+          errData?.message || errData?.error || getDownloadLockedMessage('AutoProdzLauncher-Pro.apk')
+        );
         onOpenLicenseModal?.();
         return;
       }
@@ -1094,10 +1144,10 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
               const blob = await apkRes.blob();
               if (blob.size > 1024) {
                 const url = URL.createObjectURL(blob);
-                triggerNativeBrowserDownload(url, 'AutoProdzLauncher.apk');
+                triggerNativeBrowserDownload(url, 'AutoProdzLauncher-Pro.apk');
                 setTimeout(() => URL.revokeObjectURL(url), 5000);
                 setStatusMsg(
-                  'Téléchargement de "AutoProdzLauncher.apk" terminé ! Ouvrez le fichier sur votre tablette / autoradio Android pour installer le launcher.'
+                  'Téléchargement de "AutoProdzLauncher-Pro.apk" terminé ! Ouvrez le fichier sur votre tablette / autoradio Android pour installer la version Pro.'
                 );
                 return;
               }
@@ -1112,7 +1162,11 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       }
 
       const vaultApk = items.find(
-        (it) => it.extension === '.apk' && /autoprodz.*launcher/i.test(`${it.fileName} ${it.title}`)
+        (it) =>
+          it.extension === '.apk' &&
+          !(it.notes || '').toLowerCase().includes('[autoprodz_standard]') &&
+          !/autoprodz.*standard/i.test(`${it.fileName} ${it.title}`) &&
+          /autoprodz.*launcher/i.test(`${it.fileName} ${it.title}`)
       );
       if (vaultApk) {
         await handleDownload(vaultApk);
@@ -1123,12 +1177,12 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       setErrorMsg(
         errData?.error ||
           (isAdmin
-            ? 'AutoProdzLauncher.apk n’est pas encore présent dans le Coffre privé. Importez le fichier .APK ci-dessus (ou configurez GITHUB_TOKEN / VAULT_CI_UPLOAD_TOKEN sur Render).'
-            : 'AutoProdzLauncher.apk est en cours de synchronisation dans le Coffre privé. Contactez Sofiane si besoin.')
+            ? 'AutoProdzLauncher-Pro.apk n’est pas encore présent dans le Coffre privé. Importez le fichier .APK ci-dessus (ou configurez GITHUB_TOKEN / VAULT_CI_UPLOAD_TOKEN sur Render).'
+            : 'AutoProdzLauncher-Pro.apk est en cours de synchronisation dans le Coffre privé. Contactez Sofiane si besoin.')
       );
     } catch (err: any) {
       setErrorMsg(
-        err?.message || 'Impossible de télécharger AutoProdzLauncher.apk depuis le Coffre privé.'
+        err?.message || 'Impossible de télécharger AutoProdzLauncher-Pro.apk depuis le Coffre privé.'
       );
     } finally {
       setDownloadingAutoProdzApk(false);
@@ -1409,115 +1463,168 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
         </form>
       )}
 
-      {/* CARTE VEDETTE BIEN APPARENTE · AUTOPRODZ LAUNCHER DZ OFFICIEL */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-cyan-950/85 via-slate-900 to-emerald-950/75 border-2 border-cyan-400/75 shadow-xl shadow-cyan-500/15 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-2">
+      {/* CARTE VEDETTE BIEN APPARENTE · AUTOPRODZ LAUNCHER DZ (2 ÉDITIONS : STANDARD & PRO) */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-cyan-950/85 via-slate-900 to-emerald-950/75 border-2 border-cyan-400/75 shadow-xl shadow-cyan-500/15 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-cyan-400 text-slate-950 flex items-center gap-1.5 shadow">
                 <Smartphone className="w-3.5 h-3.5" />
-                <span>NOUVEAU · LAUNCHER OFFICIEL AUTOPRO DZ</span>
+                <span>2 ÉDITIONS AUTOPRODZ LAUNCHER v1.0</span>
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">
                 Android 5.0 à 16 (API 21+)
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-950/90 text-cyan-300 border border-cyan-500/40">
-                Thèmes 3D · Couleurs · Jour/Nuit · TPMS + OBD2 Pro
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/50 flex items-center gap-1">
-                <Lock className="w-3 h-3" />
-                <span>{isAdmin ? 'Ouvert Admin' : 'Payant Clients · Ouvert Admin'}</span>
-              </span>
             </div>
-
             <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-              AutoProdz Launcher DZ v0.9 — Thèmes 3D, Jour/Nuit &amp; Pneus TPMS (.APK)
+              AutoProdz Launcher Standard (Ouverte) &amp; Pro (Complète Payante)
             </h2>
-            <p className="text-xs sm:text-sm text-slate-200 max-w-3xl leading-relaxed">
-              Cockpit <strong className="text-amber-300">3D avec plateau showroom</strong>,{' '}
-              <strong className="text-cyan-300">9 couleurs &amp; Mode Jour/Nuit Auto</strong>,{' '}
-              <strong className="text-emerald-300">capteurs pression pneus TPMS BLE léger</strong> (Bar/PSI &amp; alerte crevaison),{' '}
-              <strong className="text-cyan-300">modèles réels</strong> et <strong className="text-emerald-300">OBD2 Pro</strong>.
-            </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 shrink-0">
-            {isAutoProdzPaidLocked ? (
-              <button
-                type="button"
-                onClick={() => onOpenLicenseModal?.()}
-                className="px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg"
-              >
-                <Lock className="w-4 h-4" />
-                <span>Pass Payant Requis · Débloquer APK</span>
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={downloadingAutoProdzApk || pack4BusyRepo === '__ZIP__'}
-                  onClick={() => void handleDownloadAutoProdzApk()}
-                  className="px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-400 via-teal-400 to-emerald-400 hover:opacity-95 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-cyan-500/25"
-                >
-                  {downloadingAutoProdzApk ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Téléchargement APK...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Download className="w-4 h-4" />
-                      <span>Télécharger AutoProdzLauncher.apk</span>
-                    </>
-                  )}
-                </button>
+          {isAdmin && (
+            <a
+              href="https://github.com/sofianemascara07-design/Sofianetech/actions/workflows/build-launcher.yml"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] font-mono text-cyan-300 hover:text-cyan-200 underline shrink-0"
+            >
+              GitHub Actions · Build Standard &amp; Pro APK
+            </a>
+          )}
+        </div>
 
-                <button
-                  type="button"
-                  disabled={pack4BusyRepo === '__ZIP__' || downloadingAutoProdzApk}
-                  onClick={() => {
-                    const pEss = launcherPacks.find((p) => p.id === 'pack_autoprodz_essentiel');
-                    void handleDownloadPack4OneClick(pEss);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-400/60 text-emerald-200 text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow"
-                >
-                  <FileArchive className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Pack Essentiel DZ (.ZIP · Maps + Radio DZ + SmartTube + Jarvis + EQ + LED)</span>
-                </button>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* ÉDITION STANDARD (OUVERTE · SANS 3D, SANS TPMS, SANS OBD2) */}
+          <div className="p-4 sm:p-5 rounded-xl bg-slate-950/85 border border-emerald-500/45 flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 flex items-center gap-1">
+                  <Unlock className="w-3 h-3" />
+                  <span>Édition Standard · Gratuite / Ouverte</span>
+                </span>
+                <span className="text-[11px] font-mono text-slate-400">v1.0-standard</span>
+              </div>
+              <h3 className="text-base font-extrabold text-white">
+                AutoProdz Launcher Standard (.APK)
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Première version cockpit <strong className="text-emerald-300">2D rapide et légère</strong> pour tous autoradios &amp; tablettes : compteur vitesse GPS, heure/date, Wi-Fi/BT, sélecteur <code className="text-cyan-300">P R N D</code>, barre clim, dock &amp; tiroir d&apos;applications.{' '}
+                <strong className="text-slate-200">Sans thèmes 3D · Sans pression pneus TPMS · Sans OBD2.</strong>
+              </p>
+            </div>
 
-                <button
-                  type="button"
-                  disabled={pack4BusyRepo === '__ZIP__' || downloadingAutoProdzApk}
-                  onClick={() => {
-                    const p1 = launcherPacks.find((p) => p.id === 'pack1_autoprodz');
-                    void handleDownloadPack4OneClick(p1);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-cyan-400/50 text-cyan-200 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <FileArchive className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Pack 1 Complet (.ZIP · AutoProdz + 18 Apps DZ)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowCarModelsModal(true)}
-                  className="px-4 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-amber-400/50 text-amber-200 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Car className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Catalogue Modèles Réels (.PNG)</span>
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              disabled={downloadingStandardApk || pack4BusyRepo === '__ZIP__'}
+              onClick={() => void handleDownloadStandardApk()}
+              className="w-full px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/20"
+            >
+              {downloadingStandardApk ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Téléchargement Standard APK...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4" />
+                  <span>Télécharger Standard (.APK)</span>
+                </>
+              )}
+            </button>
+          </div>
 
-            {isAdmin && (
-              <a
-                href="https://github.com/sofianemascara07-design/Sofianetech/actions/workflows/build-launcher.yml"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[11px] font-mono text-cyan-300 hover:text-cyan-200 underline text-center"
-              >
-                GitHub Actions · Build AutoProdz APK
-              </a>
-            )}
+          {/* ÉDITION PRO (PAYANTE CLIENTS · OUVERTE ADMIN) */}
+          <div className="p-4 sm:p-5 rounded-xl bg-slate-950/85 border border-cyan-400/55 flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-400/50 flex items-center gap-1">
+                  <Lock className="w-3 h-3" />
+                  <span>{isAdmin ? 'Édition Pro · Ouverte Admin' : 'Édition Pro · Payante Clients'}</span>
+                </span>
+                <span className="text-[11px] font-mono text-cyan-300">v1.0-pro</span>
+              </div>
+              <h3 className="text-base font-extrabold text-white">
+                AutoProdz Launcher Pro (.APK)
+              </h3>
+              <p className="text-xs text-slate-200 leading-relaxed">
+                Cockpit <strong className="text-amber-300">3D avec plateau showroom</strong>,{' '}
+                <strong className="text-cyan-300">9 couleurs &amp; Mode Jour/Nuit Auto</strong>,{' '}
+                <strong className="text-emerald-300">pression pneus TPMS BLE</strong>,{' '}
+                <strong className="text-cyan-300">modèles réels HD</strong> et{' '}
+                <strong className="text-emerald-300">OBD2 Pro (BT/BLE/Wi-Fi + Codes DTC)</strong>.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              {isAutoProdzPaidLocked ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenLicenseModal?.()}
+                  className="w-full px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+                >
+                  <Lock className="w-4 h-4" />
+                  <span>Pass Payant Requis · Débloquer Pro APK</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={downloadingAutoProdzApk || pack4BusyRepo === '__ZIP__'}
+                    onClick={() => void handleDownloadAutoProdzApk()}
+                    className="w-full px-4 py-3 rounded-xl bg-gradient-to-r from-cyan-400 via-teal-400 to-emerald-400 hover:opacity-95 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-cyan-500/25"
+                  >
+                    {downloadingAutoProdzApk ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Téléchargement Pro APK...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="w-4 h-4" />
+                        <span>Télécharger Pro (.APK)</span>
+                      </>
+                    )}
+                  </button>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={pack4BusyRepo === '__ZIP__' || downloadingAutoProdzApk}
+                      onClick={() => {
+                        const pEss = launcherPacks.find((p) => p.id === 'pack_autoprodz_essentiel');
+                        void handleDownloadPack4OneClick(pEss);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-400/60 text-emerald-200 text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <FileArchive className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span>Pack Essentiel DZ (.ZIP)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={pack4BusyRepo === '__ZIP__' || downloadingAutoProdzApk}
+                      onClick={() => {
+                        const p1 = launcherPacks.find((p) => p.id === 'pack1_autoprodz');
+                        void handleDownloadPack4OneClick(p1);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-400/50 text-cyan-200 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <FileArchive className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span>Pack 1 Pro (.ZIP · 18 Apps)</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowCarModelsModal(true)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-400/50 text-amber-200 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Car className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Catalogue Modèles Réels (.PNG)</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>

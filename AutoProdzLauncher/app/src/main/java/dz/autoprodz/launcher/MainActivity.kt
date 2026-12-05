@@ -164,11 +164,13 @@ class MainActivity : Activity(), SensorEventListener {
 
     private var allApps: List<AppItem> = emptyList()
 
+    private val isPro: Boolean = BuildConfig.IS_PRO
+
     // Active Car Theme, Ambient Color, Day/Night, 3D & Tablet Screen Profile
     private var activeTheme: CockpitCarTheme = CockpitThemes.ALL_THEMES.first()
     private var activeColorId: String = "theme"
-    private var dayNightMode: DayNightMode = DayNightMode.AUTO
-    private var is3DMode: Boolean = true
+    private var dayNightMode: DayNightMode = if (BuildConfig.IS_PRO) DayNightMode.AUTO else DayNightMode.NIGHT
+    private var is3DMode: Boolean = BuildConfig.IS_PRO
     private var resolvedIsDay: Boolean = false
     private var activeProfile: TabletSizeProfile = TabletSizeProfile.AUTO
 
@@ -252,6 +254,7 @@ class MainActivity : Activity(), SensorEventListener {
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
 
         bindViews()
+        configureEditionUi()
         setupListeners()
         restoreState()
 
@@ -369,19 +372,26 @@ class MainActivity : Activity(), SensorEventListener {
         findViewById<LinearLayout>(R.id.btn_bt).setOnClickListener {
             openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
         }
-        btnObd.setOnClickListener { handleObdClick() }
+        btnObd.setOnClickListener { if (isPro) handleObdClick() }
         btnTheme.setOnClickListener { showThemeAndTabletDialog() }
-        btnDayNight.setOnClickListener { cycleDayNightMode() }
+        btnDayNight.setOnClickListener { if (isPro) cycleDayNightMode() }
         ivHeroCar.setOnClickListener { showThemeAndTabletDialog() }
         tvEcuBrandVin.setOnClickListener { showThemeAndTabletDialog() }
 
         cardHealth.setOnClickListener {
+            if (!isPro) return@setOnClickListener
             if (latestObd.connected) showAllSensorsDialog() else handleObdClick()
         }
         cardBattery.setOnClickListener {
-            if (latestObd.connected) showAllSensorsDialog() else handleObdClick()
+            if (!isPro) {
+                showAllSensorsDialog()
+            } else if (latestObd.connected) {
+                showAllSensorsDialog()
+            } else {
+                handleObdClick()
+            }
         }
-        cardTpms.setOnClickListener { showTpmsDialog() }
+        cardTpms.setOnClickListener { if (isPro) showTpmsDialog() }
         findViewById<ImageButton>(R.id.btn_top_settings).setOnClickListener {
             openSystemSettings(Settings.ACTION_SETTINGS)
         }
@@ -394,10 +404,28 @@ class MainActivity : Activity(), SensorEventListener {
         }
 
         btnCapteurs.setOnClickListener {
-            if (latestObd.connected) showAllSensorsDialog() else showObdProConnectorDialog()
+            if (!isPro) {
+                requestGpsIfNeeded()
+            } else if (latestObd.connected) {
+                showAllSensorsDialog()
+            } else {
+                showObdProConnectorDialog()
+            }
         }
-        btnScanDtc.setOnClickListener { triggerDtcScan() }
-        btnThemeGpsTile.setOnClickListener { showThemeAndTabletDialog() }
+        btnScanDtc.setOnClickListener {
+            if (!isPro) {
+                openSystemSettings(Settings.ACTION_SETTINGS)
+            } else {
+                triggerDtcScan()
+            }
+        }
+        btnThemeGpsTile.setOnClickListener {
+            if (!isPro) {
+                showTabletProfilePickerDialog()
+            } else {
+                showThemeAndTabletDialog()
+            }
+        }
         btnThemeGpsTile.setOnLongClickListener {
             tripMeters = 0f
             updateTripCounters()
@@ -471,13 +499,49 @@ class MainActivity : Activity(), SensorEventListener {
         findViewById<Button>(R.id.btn_drawer_refresh).setOnClickListener { loadApps() }
     }
 
+    private fun configureEditionUi() {
+        if (isPro) return
+        btnObd.visibility = View.GONE
+        btnDayNight.visibility = View.GONE
+        cardHealth.visibility = View.GONE
+        cardTpms.visibility = View.GONE
+
+        // Équilibrer la colonne droite sans OBD2 ni TPMS en Standard
+        cardBattery.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            0,
+            1.1f
+        ).apply {
+            bottomMargin = (6 * resources.displayMetrics.density).roundToInt()
+        }
+        cardBattery.orientation = LinearLayout.VERTICAL
+        cardBattery.gravity = Gravity.CENTER_VERTICAL
+
+        // Adapter la carte gauche sans carburant ECU
+        tvRangeValue.text = "Capteurs GPS & Sys"
+        (fuelFill.parent as? View)?.visibility = View.GONE
+
+        // Adapter les 3 tuiles bas-droite en mode Standard
+        (btnCapteurs.getChildAt(1) as? TextView)?.text = "GPS"
+        (btnScanDtc.getChildAt(1) as? TextView)?.text = "Réglages"
+        (btnThemeGpsTile.getChildAt(1) as? TextView)?.text = "Écran"
+    }
+
     private fun restoreState() {
-        activeTheme = CockpitThemes.byId(prefs.getString("car_theme_id", "suv_ice"))
-        activeColorId = prefs.getString("color_id", "theme") ?: "theme"
-        val savedDn = prefs.getString("day_night_mode", DayNightMode.AUTO.id)
-        dayNightMode = DayNightMode.values().find { it.id == savedDn } ?: DayNightMode.AUTO
-        is3DMode = prefs.getBoolean("cockpit_3d", true)
-        resolvedIsDay = CockpitThemes.resolveIsDay(dayNightMode, lightLux)
+        if (isPro) {
+            activeTheme = CockpitThemes.byId(prefs.getString("car_theme_id", "suv_ice"))
+            activeColorId = prefs.getString("color_id", "theme") ?: "theme"
+            val savedDn = prefs.getString("day_night_mode", DayNightMode.AUTO.id)
+            dayNightMode = DayNightMode.values().find { it.id == savedDn } ?: DayNightMode.AUTO
+            is3DMode = prefs.getBoolean("cockpit_3d", true)
+            resolvedIsDay = CockpitThemes.resolveIsDay(dayNightMode, lightLux)
+        } else {
+            activeTheme = CockpitThemes.ALL_THEMES.first()
+            activeColorId = "theme"
+            dayNightMode = DayNightMode.NIGHT
+            is3DMode = false
+            resolvedIsDay = false
+        }
 
         val savedProfileId = prefs.getString("tablet_profile", TabletSizeProfile.AUTO.id)
         activeProfile = TabletSizeProfile.values().find { it.id == savedProfileId } ?: TabletSizeProfile.AUTO
@@ -524,11 +588,13 @@ class MainActivity : Activity(), SensorEventListener {
         loadApps()
         startGpsIfPermitted()
         registerSystemSensors()
-        tryAutoConnectSavedObd()
-        if (hasBtPermissions() && hasBleScanLocationPermission() && isBluetoothEnabled()) {
-            tpmsClient.startBackgroundListenIfPaired()
+        if (isPro) {
+            tryAutoConnectSavedObd()
+            if (hasBtPermissions() && hasBleScanLocationPermission() && isBluetoothEnabled()) {
+                tpmsClient.startBackgroundListenIfPaired()
+            }
+            applyTpmsReadings(tpmsClient.snapshot())
         }
-        applyTpmsReadings(tpmsClient.snapshot())
     }
 
     override fun onPause() {
@@ -608,6 +674,38 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun showThemeAndTabletDialog() {
+        if (!isPro) {
+            AlertDialog.Builder(this)
+                .setTitle("AutoProdz Launcher Standard")
+                .setItems(
+                    arrayOf(
+                        "Adapter la taille d'écran (${activeProfile.label})",
+                        "Importer une photo de ma voiture (Galerie)",
+                        "Débloquer Version PRO (Thèmes 3D · OBD2 Pro · Pneus TPMS)"
+                    )
+                ) { _, which ->
+                    when (which) {
+                        0 -> showTabletProfilePickerDialog()
+                        1 -> openCarPhotoPicker()
+                        2 -> AlertDialog.Builder(this)
+                            .setTitle("AutoProdz Launcher PRO (Payante)")
+                            .setMessage(
+                                "La version PRO inclut :\n" +
+                                    "• Thèmes Cockpit 3D + 9 couleurs + Jour/Nuit Auto\n" +
+                                    "• Catalogue de modèles voitures réels HD\n" +
+                                    "• OBD2 Pro complet (Bluetooth, BLE, Wi-Fi + Scan DTC)\n" +
+                                    "• Capteur pression pneus TPMS BLE léger\n\n" +
+                                    "Contactez AutoPro DZ : 05 57 76 78 04 (autoprodz-a7071.web.app)."
+                            )
+                            .setPositiveButton("OK", null)
+                            .show()
+                    }
+                }
+                .setNegativeButton("Fermer", null)
+                .show()
+            return
+        }
+
         val colorObj = CockpitThemes.accentById(activeColorId)
         AlertDialog.Builder(this)
             .setTitle("Thèmes 3D, Couleurs & Jour/Nuit")
@@ -995,20 +1093,22 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun applyCarTheme(theme: CockpitCarTheme) {
         val density = resources.displayMetrics.density
-        resolvedIsDay = CockpitThemes.resolveIsDay(dayNightMode, lightLux)
-        val accentHex = currentAccentHex()
+        val effectiveTheme = if (isPro) theme else CockpitThemes.ALL_THEMES.first()
+        val effective3D = isPro && is3DMode
+        resolvedIsDay = if (isPro) CockpitThemes.resolveIsDay(dayNightMode, lightLux) else false
+        val accentHex = if (isPro) currentAccentHex() else "#22D3EE"
         val accent = Color.parseColor(accentHex)
 
-        rootCockpit.background = CockpitThemes.buildBackgroundDrawable(theme, accentHex, resolvedIsDay, is3DMode)
-        carFloorGlow.background = CockpitThemes.buildFloorGlowDrawable(accentHex, resolvedIsDay, is3DMode, density)
-        btnTheme.background = CockpitThemes.buildCardDrawable(theme, accentHex, 20f, density, resolvedIsDay, is3DMode)
+        rootCockpit.background = CockpitThemes.buildBackgroundDrawable(effectiveTheme, accentHex, resolvedIsDay, effective3D)
+        carFloorGlow.background = CockpitThemes.buildFloorGlowDrawable(accentHex, resolvedIsDay, effective3D, density)
+        btnTheme.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 20f, density, resolvedIsDay, effective3D)
         btnDayNight.background = CockpitThemes.buildCardDrawable(
-            theme,
+            effectiveTheme,
             accentHex,
             20f,
             density,
             resolvedIsDay,
-            is3DMode,
+            effective3D,
             active = dayNightMode != DayNightMode.AUTO
         )
         ivTheme.setColorFilter(accent)
@@ -1025,7 +1125,11 @@ class MainActivity : Activity(), SensorEventListener {
             TabletSizeProfile.LARGE -> "12\"+"
             TabletSizeProfile.AUTO -> "AUTO"
         }
-        tvThemeBadge.text = "${theme.badge.take(10)} · ${if (is3DMode) "3D" else "2D"} · $sizeTag"
+        tvThemeBadge.text = if (isPro) {
+            "${effectiveTheme.badge.take(10)} · ${if (effective3D) "3D" else "2D"} · $sizeTag"
+        } else {
+            "STANDARD · $sizeTag"
+        }
 
         // Voiture centrale : photo téléchargée/importée OU rendu studio photoréaliste du thème
         val customPath = prefs.getString("custom_car_file", null)
@@ -1046,10 +1150,10 @@ class MainActivity : Activity(), SensorEventListener {
             btnCapteurs, btnScanDtc, btnThemeGpsTile,
             dockSlot1, dockSlot2, dockCarplay, dockClimate, dockAndroidAuto, dockRadio, dockAllApps
         ).forEach { v ->
-            v.background = CockpitThemes.buildCardDrawable(theme, accentHex, 14f, density, resolvedIsDay, is3DMode)
+            v.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 14f, density, resolvedIsDay, effective3D)
         }
 
-        apply3DCockpitPerspective(is3DMode, density)
+        apply3DCockpitPerspective(effective3D, density)
         applyDayNightTextPalette(cockpitHome, resolvedIsDay)
 
         ivTileObd.setColorFilter(accent)
@@ -1058,12 +1162,12 @@ class MainActivity : Activity(), SensorEventListener {
         fuelFill.setBackgroundColor(accent)
         renderFanBars(prefs.getInt("climate_fan", 2))
 
-        if (latestObd.connected) {
-            btnObd.background = CockpitThemes.buildCardDrawable(theme, accentHex, 20f, density, resolvedIsDay, is3DMode, active = true)
+        if (isPro && latestObd.connected) {
+            btnObd.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 20f, density, resolvedIsDay, effective3D, active = true)
             ivObd.setColorFilter(accent)
             tvObdStatus.setTextColor(accent)
         } else {
-            btnObd.background = CockpitThemes.buildCardDrawable(theme, accentHex, 20f, density, resolvedIsDay, is3DMode, active = false)
+            btnObd.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 20f, density, resolvedIsDay, effective3D, active = false)
             val offClr = Color.parseColor(if (resolvedIsDay) "#475569" else "#94A3B8")
             ivObd.setColorFilter(offClr)
             tvObdStatus.setTextColor(offClr)
@@ -1071,7 +1175,9 @@ class MainActivity : Activity(), SensorEventListener {
 
         updateConnectivityStatus()
         updateBatteryInfo()
-        applyTpmsReadings(latestTpms)
+        if (isPro) {
+            applyTpmsReadings(latestTpms)
+        }
         selectGear(prefs.getString("gear", "P") ?: "P")
         renderClimatePill(btnAc, prefs.getBoolean("climate_ac", true))
         renderClimatePill(btnAuto, prefs.getBoolean("climate_auto", false))
@@ -1171,9 +1277,13 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun refreshBrandVinLabel() {
+        val customLabel = prefs.getString("custom_car_label", null)
+        if (!isPro) {
+            tvEcuBrandVin.text = if (!customLabel.isNullOrBlank()) customLabel else "AUTOPRODZ · STANDARD"
+            return
+        }
         val vin = latestObd.vin
         val brand = latestObd.vinBrand
-        val customLabel = prefs.getString("custom_car_label", null)
         tvEcuBrandVin.text = when {
             vin.isNotBlank() && brand.isNotBlank() -> "$brand · VIN $vin"
             vin.isNotBlank() -> "VIN $vin"
@@ -1207,7 +1317,7 @@ class MainActivity : Activity(), SensorEventListener {
                 val y = ev.values[1]
                 val z = ev.values[2]
                 gForce = sqrt(x * x + y * y + z * z) / 9.81f
-                if (is3DMode) {
+                if (isPro && is3DMode) {
                     ivHeroCar.rotationY = (x * 0.45f).coerceIn(-3.5f, 3.5f)
                 }
                 computeCompassHeading()
@@ -1219,7 +1329,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
             Sensor.TYPE_LIGHT -> {
                 lightLux = ev.values[0].roundToInt()
-                if (dayNightMode == DayNightMode.AUTO) {
+                if (isPro && dayNightMode == DayNightMode.AUTO) {
                     val nextIsDay = CockpitThemes.resolveIsDay(dayNightMode, lightLux)
                     if (nextIsDay != resolvedIsDay) {
                         applyCarTheme(activeTheme)
@@ -1685,12 +1795,18 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun refreshSpeedAndRpm() {
-        val spd = if (latestObd.connected && latestObd.speedKmh != null) {
+        val spd = if (isPro && latestObd.connected && latestObd.speedKmh != null) {
             latestObd.speedKmh
         } else {
             gpsSpeedKmh
         }
         tvSpeedValue.text = spd?.toString() ?: "—"
+
+        if (!isPro) {
+            val srcText = if (gpsSpeedKmh != null) "Vitesse GPS · Actif" else "Toucher pour activer GPS"
+            tvRpmValue.text = srcText
+            return
+        }
 
         val rpm = latestObd.rpm
         val rpmText = if (rpm != null) "$rpm tr/min" else "RPM : —"
@@ -1750,30 +1866,32 @@ class MainActivity : Activity(), SensorEventListener {
     private fun showAllSensorsDialog() {
         val t = latestObd
         val lines = mutableListOf<String>()
-        lines.add("=== CALCULATEUR MOTEUR (OBD2 PRO) ===")
-        lines.add("Interface : ${if (t.connected) "${t.deviceName} · ${t.transport.label} (${t.protocol})" else "Non connecté"}")
-        if (t.vin.isNotBlank()) {
-            lines.add("VIN / Châssis : ${t.vin} (${t.vinBrand})")
+        if (isPro) {
+            lines.add("=== CALCULATEUR MOTEUR (OBD2 PRO) ===")
+            lines.add("Interface : ${if (t.connected) "${t.deviceName} · ${t.transport.label} (${t.protocol})" else "Non connecté"}")
+            if (t.vin.isNotBlank()) {
+                lines.add("VIN / Châssis : ${t.vin} (${t.vinBrand})")
+            }
+            lines.add("Vitesse ECU : ${t.speedKmh?.let { "$it km/h" } ?: "—"}")
+            lines.add("Régime moteur : ${t.rpm?.let { "$it tr/min" } ?: "—"}")
+            lines.add("Batterie 12V ECU : ${t.batteryVoltageV?.let { String.format(Locale.US, "%.2f V", it) } ?: "—"}")
+            lines.add("Température LDR : ${t.coolantTempC?.let { "$it °C" } ?: "—"}")
+            lines.add("Température Huile : ${t.oilTempC?.let { "$it °C" } ?: "—"}")
+            lines.add("Air Admission (IAT) : ${t.intakeTempC?.let { "$it °C" } ?: "—"}")
+            lines.add("Charge Moteur : ${t.engineLoadPct?.let { "$it %" } ?: "—"}")
+            lines.add("Papillon Gaz (TPS) : ${t.throttlePct?.let { "$it %" } ?: "—"}")
+            lines.add("Pression Turbo / MAP : ${t.mapKpa?.let { "$it kPa" } ?: "—"}")
+            lines.add("Débitmètre Air (MAF) : ${t.mafGs?.let { String.format(Locale.US, "%.1f g/s", it) } ?: "—"}")
+            lines.add("Avance Allumage : ${t.timingAdvanceDeg?.let { String.format(Locale.US, "%.1f°", it) } ?: "—"}")
+            lines.add("Trim Court (STFT) : ${t.stftPct?.let { String.format(Locale.US, "%+.1f %%", it) } ?: "—"}")
+            lines.add("Trim Long (LTFT) : ${t.ltftPct?.let { String.format(Locale.US, "%+.1f %%", it) } ?: "—"}")
+            lines.add("Pression Rampe Carb. : ${t.fuelRailKpa?.let { "$it kPa" } ?: "—"}")
+            lines.add("Pression Baro ECU : ${t.baroKpa?.let { "$it kPa" } ?: "—"}")
+            lines.add("Niveau Carburant : ${t.fuelLevelPct?.let { "$it %" } ?: "—"}")
+            lines.add("Temp. Extérieure ECU : ${t.ambientTempC?.let { "$it °C" } ?: "—"}")
+            lines.add("Défauts DTC : ${t.dtcCount?.toString() ?: "—"} (MIL ${if (t.milOn) "ON" else "OFF"})")
+            lines.add("")
         }
-        lines.add("Vitesse ECU : ${t.speedKmh?.let { "$it km/h" } ?: "—"}")
-        lines.add("Régime moteur : ${t.rpm?.let { "$it tr/min" } ?: "—"}")
-        lines.add("Batterie 12V ECU : ${t.batteryVoltageV?.let { String.format(Locale.US, "%.2f V", it) } ?: "—"}")
-        lines.add("Température LDR : ${t.coolantTempC?.let { "$it °C" } ?: "—"}")
-        lines.add("Température Huile : ${t.oilTempC?.let { "$it °C" } ?: "—"}")
-        lines.add("Air Admission (IAT) : ${t.intakeTempC?.let { "$it °C" } ?: "—"}")
-        lines.add("Charge Moteur : ${t.engineLoadPct?.let { "$it %" } ?: "—"}")
-        lines.add("Papillon Gaz (TPS) : ${t.throttlePct?.let { "$it %" } ?: "—"}")
-        lines.add("Pression Turbo / MAP : ${t.mapKpa?.let { "$it kPa" } ?: "—"}")
-        lines.add("Débitmètre Air (MAF) : ${t.mafGs?.let { String.format(Locale.US, "%.1f g/s", it) } ?: "—"}")
-        lines.add("Avance Allumage : ${t.timingAdvanceDeg?.let { String.format(Locale.US, "%.1f°", it) } ?: "—"}")
-        lines.add("Trim Court (STFT) : ${t.stftPct?.let { String.format(Locale.US, "%+.1f %%", it) } ?: "—"}")
-        lines.add("Trim Long (LTFT) : ${t.ltftPct?.let { String.format(Locale.US, "%+.1f %%", it) } ?: "—"}")
-        lines.add("Pression Rampe Carb. : ${t.fuelRailKpa?.let { "$it kPa" } ?: "—"}")
-        lines.add("Pression Baro ECU : ${t.baroKpa?.let { "$it kPa" } ?: "—"}")
-        lines.add("Niveau Carburant : ${t.fuelLevelPct?.let { "$it %" } ?: "—"}")
-        lines.add("Temp. Extérieure ECU : ${t.ambientTempC?.let { "$it °C" } ?: "—"}")
-        lines.add("Défauts DTC : ${t.dtcCount?.toString() ?: "—"} (MIL ${if (t.milOn) "ON" else "OFF"})")
-        lines.add("")
         lines.add("=== CAPTEURS SYSTÈME ANDROID ===")
         lines.add("Vitesse GPS : ${gpsSpeedKmh?.let { "$it km/h" } ?: "Autoriser GPS"}")
         lines.add("Altitude GPS : ${gpsAltitudeM?.let { "$it m" } ?: "—"}")
@@ -1782,24 +1900,28 @@ class MainActivity : Activity(), SensorEventListener {
         lines.add("Luminosité : ${lightLux?.let { "$it lux" } ?: "—"}")
         lines.add("Pression Baro Tablet : ${pressureHpa?.let { "$it hPa" } ?: "Non équipé"}")
         lines.add("Batterie Appareil : ${deviceBatteryPct?.let { "$it%" } ?: "—"} · ${deviceBatteryVolt?.let { String.format(Locale.US, "%.2f V", it) } ?: "—"} (${deviceBatteryTempC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—"})")
-        lines.add("")
-        lines.add("=== PRESSION PNEUS (TPMS BLE) ===")
-        TirePos.values().forEach { pos ->
-            val r = latestTpms[pos]
-            val pTxt = r?.pressureBar?.let { String.format(Locale.US, "%.2f bar", it) } ?: "—"
-            val tTxt = r?.tempC?.let { " · $it °C" } ?: ""
-            val macTxt = if (!r?.mac.isNullOrBlank()) " [${r?.mac}]" else " [Non associé]"
-            lines.add("${pos.shortLabel} : $pTxt$tTxt$macTxt")
+        if (isPro) {
+            lines.add("")
+            lines.add("=== PRESSION PNEUS (TPMS BLE) ===")
+            TirePos.values().forEach { pos ->
+                val r = latestTpms[pos]
+                val pTxt = r?.pressureBar?.let { String.format(Locale.US, "%.2f bar", it) } ?: "—"
+                val tTxt = r?.tempC?.let { " · $it °C" } ?: ""
+                val macTxt = if (!r?.mac.isNullOrBlank()) " [${r?.mac}]" else " [Non associé]"
+                lines.add("${pos.shortLabel} : $pTxt$tTxt$macTxt")
+            }
         }
 
-        AlertDialog.Builder(this)
-            .setTitle("OBD2 Pro · Télémétrie & Capteurs")
+        val builder = AlertDialog.Builder(this)
+            .setTitle(if (isPro) "OBD2 Pro · Télémétrie & Capteurs" else "GPS & Capteurs Système")
             .setMessage(lines.joinToString("\n"))
             .setPositiveButton("OK", null)
-            .setNeutralButton(if (t.connected) "Scan DTC" else "Connecter OBD2 Pro") { _, _ ->
+        if (isPro) {
+            builder.setNeutralButton(if (t.connected) "Scan DTC" else "Connecter OBD2 Pro") { _, _ ->
                 if (t.connected) triggerDtcScan() else showObdProConnectorDialog()
             }
-            .show()
+        }
+        builder.show()
     }
 
     // --- CAPTEUR PRESSION PNEUS (TPMS BLE LÉGER) ---
