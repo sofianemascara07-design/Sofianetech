@@ -2668,7 +2668,7 @@ class MainActivity : Activity(), SensorEventListener {
                             voiceIsListening = false
                             voiceListeningUiUpdater?.invoke(false)
                             val text = results
-                                ?.getStringArrayList(SpeechRecognizer.EXTRA_RESULTS)
+                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                                 ?.firstOrNull()
                                 ?.trim()
                             if (!text.isNullOrEmpty()) {
@@ -2687,7 +2687,7 @@ class MainActivity : Activity(), SensorEventListener {
 
                         override fun onPartialResults(partialResults: Bundle?) {
                             val partial = partialResults
-                                ?.getStringArrayList(SpeechRecognizer.EXTRA_RESULTS)
+                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                                 ?.firstOrNull()
                             if (!partial.isNullOrBlank()) {
                                 voiceTranscriptSetter?.invoke(partial)

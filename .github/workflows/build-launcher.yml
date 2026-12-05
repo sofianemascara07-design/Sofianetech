@@ -46,6 +46,12 @@ jobs:
           echo '```text' >> "$GITHUB_STEP_SUMMARY"
           tail -n 100 /tmp/gradle-build.log >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+          python3 -c '
+          log = open("/tmp/gradle-build.log", errors="ignore").read()
+          lines = [l.strip() for l in log.splitlines() if any(k in l for k in ["e: ", "FAILURE:", "Execution failed", "AAPT:", "error:", "Unresolved reference"])]
+          msg = " | ".join(lines[:10]) if lines else " | ".join(log.splitlines()[-15:])
+          print("::error::" + msg[:1500])
+          ' || true
 
       - name: Upload Pro APK artifact
         uses: actions/upload-artifact@v4
