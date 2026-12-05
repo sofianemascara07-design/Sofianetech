@@ -475,6 +475,26 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     setStatusMsg(null);
 
     const lower = file.name.toLowerCase();
+    const isStdUpload =
+      /autoprodz.*standard/i.test(lower) || /app-standard-debug/i.test(lower);
+    const isProUpload =
+      /autoprodz.*pro/i.test(lower) || /app-pro-debug/i.test(lower);
+
+    if (isStdUpload) {
+      setUploadTitle('AutoProdz Launcher Standard');
+      setUploadVersion('v1.0-standard');
+      setUploadCategory('APK Android');
+      setUploadNotes('Build officiel Standard (Sans 3D, Sans TPMS, Sans OBD2) · [AUTOPRODZ_STANDARD]');
+      return;
+    }
+    if (isProUpload) {
+      setUploadTitle('AutoProdz Launcher Pro (Officiel)');
+      setUploadVersion('v1.0-pro');
+      setUploadCategory('APK Android');
+      setUploadNotes('Build officiel PRO sécurisé (sofianemascara07-design/Sofianetech) · [AUTOPRODZ_PRO] · Accès Payant Clients / Admin');
+      return;
+    }
+
     const baseTitle = file.name.replace(/\.(apk|bin|zip|eep|hex)$/i, '');
     setUploadTitle(baseTitle);
     if (lower.endsWith('.apk')) {

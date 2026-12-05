@@ -3252,15 +3252,54 @@ app.post(
       return res.status(400).json({ success: false, error: 'Nom de fichier manquant (X-Vault-File-Name).' });
     }
 
-    const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    let finalFileName = fileName;
+    let finalTitle = title;
+    let finalVersion = version;
+    let finalCategory = category;
+    let finalNotes = notes;
+    let finalBuffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+
+    const lowerName = fileName.toLowerCase();
+    const isStandardArtifactZip =
+      lowerName.endsWith('.zip') &&
+      (/autoprodz.*standard.*apk\.zip$/i.test(lowerName) ||
+        notes.toLowerCase().includes('[autoprodz_standard]'));
+    const isProArtifactZip =
+      lowerName.endsWith('.zip') &&
+      (/autoprodz.*pro.*apk\.zip$/i.test(lowerName) ||
+        notes.toLowerCase().includes('[autoprodz_pro]'));
+
+    if (isStandardArtifactZip || isProArtifactZip) {
+      const extractedApk = extractApkFromZipBuffer(finalBuffer);
+      if (extractedApk) {
+        finalBuffer = extractedApk;
+        finalCategory = 'APK Android';
+        if (isStandardArtifactZip) {
+          finalFileName = 'AutoProdzLauncher-Standard.apk';
+          finalTitle = finalTitle || 'AutoProdz Launcher Standard';
+          finalVersion = finalVersion || 'v1.0-standard';
+          if (!finalNotes.toLowerCase().includes('[autoprodz_standard]')) {
+            finalNotes = `${finalNotes ? `${finalNotes} · ` : ''}[AUTOPRODZ_STANDARD]`;
+          }
+        } else {
+          finalFileName = 'AutoProdzLauncher-Pro.apk';
+          finalTitle = finalTitle || 'AutoProdz Launcher Pro (Officiel)';
+          finalVersion = finalVersion || 'v1.0-pro';
+          if (!finalNotes.toLowerCase().includes('[autoprodz_pro]')) {
+            finalNotes = `${finalNotes ? `${finalNotes} · ` : ''}[AUTOPRODZ_PRO] (${AUTOPRODZ_REPO})`;
+          }
+        }
+      }
+    }
+
     const saved = saasDatabase.saveVaultPackageUpload({
-      title,
-      originalFileName: fileName,
-      version,
-      category,
+      title: finalTitle,
+      originalFileName: finalFileName,
+      version: finalVersion,
+      category: finalCategory,
       allowedTiers,
-      notes,
-      buffer,
+      notes: finalNotes,
+      buffer: finalBuffer,
     });
 
     if (!saved.ok) {
@@ -4919,7 +4958,32 @@ app.post(
   }
 );
 
-app.get('/api/vault/launcher-standard/download', openAccessOrAuth, async (_req, res) => {
+async function checkGithubArtifactCompiled(artifactName: string): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/${AUTOPRODZ_REPO}/actions/artifacts?name=${encodeURIComponent(artifactName)}&per_page=1`,
+      {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0',
+        },
+        signal: controller.signal,
+      }
+    );
+    if (!res.ok) return false;
+    const data: any = await res.json();
+    const artifact = Array.isArray(data?.artifacts) ? data.artifacts[0] : null;
+    return Boolean(artifact && !artifact.expired);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+app.get('/api/vault/launcher-standard/download', openAccessOrAuth, async (req: AuthenticatedRequest, res) => {
   const localStd = saasDatabase.findActiveAutoProdzStandardFile();
   if (localStd) {
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
@@ -4937,10 +5001,21 @@ app.get('/api/vault/launcher-standard/download', openAccessOrAuth, async (_req, 
     return res.send(privateStdApk);
   }
 
+  const isCompiledOnGh = await checkGithubArtifactCompiled('autoprodz-launcher-standard-apk');
+  const hasToken = Boolean((process.env.GITHUB_TOKEN || '').trim());
+  const isAdmin = req.authSession?.role === 'admin';
+
+  const errorMessage = isCompiledOnGh && !hasToken
+    ? isAdmin
+      ? 'APK Standard déjà compilé sur GitHub Actions ! Pour l’activer ici : ajoutez GITHUB_TOKEN sur Render (ou téléchargez autoprodz-launcher-standard-apk.zip via le lien GitHub Actions et importez-le juste en dessous dans Déposer un fichier).'
+      : 'AutoProdzLauncher-Standard.apk est compilé et en attente de publication finale dans le Coffre par l’administrateur.'
+    : 'AutoProdzLauncher-Standard.apk est en cours de compilation ou n’est pas encore publié dans le Coffre.';
+
   return res.status(503).json({
     success: false,
-    error:
-      'AutoProdzLauncher-Standard.apk est en cours de compilation ou n’est pas encore publié dans le Coffre.',
+    compiledOnGithub: isCompiledOnGh,
+    missingGithubToken: !hasToken,
+    error: errorMessage,
   });
 });
 

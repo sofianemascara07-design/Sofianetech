@@ -1522,7 +1522,7 @@ export class AutoProDatabase {
       const autoProdzApkMatch =
         isAutoProdzRepo &&
         item.extension === '.apk' &&
-        /autoprodz.*launcher/i.test(hay);
+        (/autoprodz.*launcher/i.test(hay) || /app-pro-debug\.apk/i.test(item.fileName));
       if (notesMatch || autoProdzApkMatch) {
         try {
           const fp = this.resolveVaultFilePath(item.storedFileName);
@@ -1547,7 +1547,11 @@ export class AutoProDatabase {
       if (!item.isActive || item.extension !== '.apk') continue;
       const notesLower = (item.notes || '').toLowerCase();
       const hay = `${item.fileName} ${item.title}`;
-      if (notesLower.includes('[autoprodz_standard]') || /autoprodz.*standard/i.test(hay)) {
+      if (
+        notesLower.includes('[autoprodz_standard]') ||
+        /autoprodz.*standard/i.test(hay) ||
+        /app-standard-debug\.apk/i.test(item.fileName)
+      ) {
         try {
           const fp = this.resolveVaultFilePath(item.storedFileName);
           if (fs.existsSync(fp)) {
