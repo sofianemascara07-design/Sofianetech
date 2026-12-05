@@ -3057,7 +3057,7 @@ class MainActivity : Activity(), SensorEventListener {
                 }
             }
         }
-        renderTasksRef.invoke()
+        renderTasksRef?.invoke()
         root.addView(tasksContainer)
 
         // Quick suggestion chips

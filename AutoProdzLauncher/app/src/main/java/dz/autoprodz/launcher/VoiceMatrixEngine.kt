@@ -312,7 +312,7 @@ object VoiceMatrixEngine {
         }
 
         if (actions.isEmpty()) return null
-        return VoiceMatrixResult(replies.join(" "), actions, usedRemoteAi = false)
+        return VoiceMatrixResult(replies.joinToString(" "), actions, usedRemoteAi = false)
     }
 
     fun parseOfflineMultilingual(
