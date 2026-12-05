@@ -108,6 +108,9 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var btnVoiceAi: LinearLayout
     private lateinit var ivVoice: ImageView
     private lateinit var tvVoiceBadge: TextView
+    private lateinit var btnHeroVoiceAi: LinearLayout
+    private lateinit var ivHeroVoice: ImageView
+    private lateinit var tvHeroVoiceBadge: TextView
     private lateinit var tvTripKm: TextView
     private lateinit var tvTotalKm: TextView
 
@@ -323,6 +326,9 @@ class MainActivity : Activity(), SensorEventListener {
         btnVoiceAi = findViewById(R.id.btn_voice_ai)
         ivVoice = findViewById(R.id.iv_voice)
         tvVoiceBadge = findViewById(R.id.tv_voice_badge)
+        btnHeroVoiceAi = findViewById(R.id.btn_hero_voice_ai)
+        ivHeroVoice = findViewById(R.id.iv_hero_voice)
+        tvHeroVoiceBadge = findViewById(R.id.tv_hero_voice_badge)
         tvTripKm = findViewById(R.id.tv_trip_km)
         tvTotalKm = findViewById(R.id.tv_total_km)
 
@@ -407,6 +413,15 @@ class MainActivity : Activity(), SensorEventListener {
         btnDayNight.setOnClickListener { if (isPro) cycleDayNightMode() }
         btnVoiceAi.setOnClickListener { if (isPro) showVoiceMatrixDialog(autoStartListening = false) }
         btnVoiceAi.setOnLongClickListener {
+            if (isPro) {
+                showVoiceMatrixDialog(autoStartListening = true)
+                true
+            } else {
+                false
+            }
+        }
+        btnHeroVoiceAi.setOnClickListener { if (isPro) showVoiceMatrixDialog(autoStartListening = false) }
+        btnHeroVoiceAi.setOnLongClickListener {
             if (isPro) {
                 showVoiceMatrixDialog(autoStartListening = true)
                 true
@@ -543,6 +558,7 @@ class MainActivity : Activity(), SensorEventListener {
         btnObd.visibility = View.GONE
         btnDayNight.visibility = View.GONE
         btnVoiceAi.visibility = View.GONE
+        btnHeroVoiceAi.visibility = View.GONE
         cardHealth.visibility = View.GONE
         cardTpms.visibility = View.GONE
 
@@ -1172,9 +1188,13 @@ class MainActivity : Activity(), SensorEventListener {
         )
         ivTheme.setColorFilter(accent)
         if (isPro) {
+            val matrixName = VoiceMatrixEngine.getMatrixName(prefs)
             btnVoiceAi.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 20f, density, resolvedIsDay, effective3D)
             ivVoice.setColorFilter(accent)
-            tvVoiceBadge.text = VoiceMatrixEngine.getMatrixName(prefs)
+            tvVoiceBadge.text = matrixName
+            btnHeroVoiceAi.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 20f, density, resolvedIsDay, effective3D)
+            ivHeroVoice.setColorFilter(accent)
+            tvHeroVoiceBadge.text = matrixName
         }
 
         tvDayNight.text = when (dayNightMode) {
@@ -1301,9 +1321,9 @@ class MainActivity : Activity(), SensorEventListener {
                 tvSpeedValue.textSize = 26f
                 tvRangeValue.textSize = 13f
                 dockClimateTemp.textSize = 17f
-                tvObdStatus.maxWidth = (88 * density).roundToInt()
-                tvThemeBadge.maxWidth = (86 * density).roundToInt()
-                tvVoiceBadge.maxWidth = (58 * density).roundToInt()
+                tvObdStatus.setMaxWidth((88 * density).roundToInt())
+                tvThemeBadge.setMaxWidth((86 * density).roundToInt())
+                tvVoiceBadge.setMaxWidth((58 * density).roundToInt())
                 dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
                     height = (48 * density).roundToInt()
                 }
@@ -1316,9 +1336,9 @@ class MainActivity : Activity(), SensorEventListener {
                 tvSpeedValue.textSize = 40f
                 tvRangeValue.textSize = 17f
                 dockClimateTemp.textSize = 23f
-                tvObdStatus.maxWidth = (150 * density).roundToInt()
-                tvThemeBadge.maxWidth = (140 * density).roundToInt()
-                tvVoiceBadge.maxWidth = (96 * density).roundToInt()
+                tvObdStatus.setMaxWidth((150 * density).roundToInt())
+                tvThemeBadge.setMaxWidth((140 * density).roundToInt())
+                tvVoiceBadge.setMaxWidth((96 * density).roundToInt())
                 dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
                     height = (66 * density).roundToInt()
                 }
@@ -1331,9 +1351,9 @@ class MainActivity : Activity(), SensorEventListener {
                 tvSpeedValue.textSize = 32f
                 tvRangeValue.textSize = 15f
                 dockClimateTemp.textSize = 20f
-                tvObdStatus.maxWidth = (135 * density).roundToInt()
-                tvThemeBadge.maxWidth = (120 * density).roundToInt()
-                tvVoiceBadge.maxWidth = (84 * density).roundToInt()
+                tvObdStatus.setMaxWidth((135 * density).roundToInt())
+                tvThemeBadge.setMaxWidth((120 * density).roundToInt())
+                tvVoiceBadge.setMaxWidth((84 * density).roundToInt())
                 dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
                     height = (56 * density).roundToInt()
                 }
@@ -2640,7 +2660,7 @@ class MainActivity : Activity(), SensorEventListener {
                             ) {
                                 uiHandler.postDelayed({
                                     if (voiceHandsFreeMode && voiceDialogOpen) startVoiceListening()
-                                }, 400)
+                                }, 400L)
                             }
                         }
 
@@ -2661,7 +2681,7 @@ class MainActivity : Activity(), SensorEventListener {
                             if (voiceHandsFreeMode && voiceDialogOpen) {
                                 uiHandler.postDelayed({
                                     if (voiceHandsFreeMode && voiceDialogOpen) startVoiceListening()
-                                }, 650)
+                                }, 650L)
                             }
                         }
 
@@ -2860,6 +2880,7 @@ class MainActivity : Activity(), SensorEventListener {
             val clean = VoiceMatrixEngine.saveMatrixName(prefs, newName)
             tvTitle.text = "Matrice Vocale IA : $clean"
             tvVoiceBadge.text = clean
+            tvHeroVoiceBadge.text = clean
             etCustomName.setText(clean)
             namePanel.visibility = View.GONE
             refreshLangAndHandsFreeUi()
@@ -2987,55 +3008,56 @@ class MainActivity : Activity(), SensorEventListener {
             setBackgroundColor(Color.parseColor("#060A13"))
             setPadding((8 * density).roundToInt(), (6 * density).roundToInt(), (8 * density).roundToInt(), (6 * density).roundToInt())
         }
-        fun renderTasks() {
+        var renderTasksRef: (() -> Unit)? = null
+        renderTasksRef = {
             tasksContainer.removeAllViews()
             val tasks = VoiceMatrixEngine.loadTasks(prefs)
             if (tasks.isEmpty()) {
                 tasksContainer.visibility = View.GONE
-                return
-            }
-            tasksContainer.visibility = View.VISIBLE
-            val hdr = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            hdr.addView(TextView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                text = "Tâches vocales (${tasks.size})"
-                setTextColor(Color.parseColor("#34D399"))
-                textSize = 11f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-            })
-            hdr.addView(Button(this).apply {
-                text = "Vider"
-                textSize = 10f
-                isAllCaps = false
-                setTextColor(Color.parseColor("#FB7185"))
-                setBackgroundColor(Color.TRANSPARENT)
-                setOnClickListener {
-                    VoiceMatrixEngine.saveTasks(prefs, emptyList())
-                    renderTasks()
+            } else {
+                tasksContainer.visibility = View.VISIBLE
+                val hdr = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
                 }
-            })
-            tasksContainer.addView(hdr)
-            tasks.forEach { t ->
-                val cb = CheckBox(this).apply {
-                    text = t.title
-                    isChecked = t.done
-                    setTextColor(if (t.done) Color.parseColor("#64748B") else Color.WHITE)
-                    textSize = 11.5f
-                    setOnCheckedChangeListener { _, checked ->
-                        val updated = VoiceMatrixEngine.loadTasks(prefs).map { item ->
-                            if (item.id == t.id) item.copy(done = checked) else item
-                        }
-                        VoiceMatrixEngine.saveTasks(prefs, updated)
-                        renderTasks()
+                hdr.addView(TextView(this@MainActivity).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    text = "Tâches vocales (${tasks.size})"
+                    setTextColor(Color.parseColor("#34D399"))
+                    textSize = 11f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                })
+                hdr.addView(Button(this@MainActivity).apply {
+                    text = "Vider"
+                    textSize = 10f
+                    isAllCaps = false
+                    setTextColor(Color.parseColor("#FB7185"))
+                    setBackgroundColor(Color.TRANSPARENT)
+                    setOnClickListener {
+                        VoiceMatrixEngine.saveTasks(prefs, emptyList())
+                        renderTasksRef?.invoke()
                     }
+                })
+                tasksContainer.addView(hdr)
+                tasks.forEach { t ->
+                    val cb = CheckBox(this@MainActivity).apply {
+                        text = t.title
+                        isChecked = t.done
+                        setTextColor(if (t.done) Color.parseColor("#64748B") else Color.WHITE)
+                        textSize = 11.5f
+                        setOnCheckedChangeListener { _, checked ->
+                            val updated = VoiceMatrixEngine.loadTasks(prefs).map { item ->
+                                if (item.id == t.id) item.copy(done = checked) else item
+                            }
+                            VoiceMatrixEngine.saveTasks(prefs, updated)
+                            renderTasksRef?.invoke()
+                        }
+                    }
+                    tasksContainer.addView(cb)
                 }
-                tasksContainer.addView(cb)
             }
         }
-        renderTasks()
+        renderTasksRef.invoke()
         root.addView(tasksContainer)
 
         // Quick suggestion chips
@@ -3156,7 +3178,7 @@ class MainActivity : Activity(), SensorEventListener {
                             val list = VoiceMatrixEngine.loadTasks(prefs)
                             list.add(0, VoiceTaskItem("${System.currentTimeMillis()}", title, false))
                             VoiceMatrixEngine.saveTasks(prefs, list)
-                            renderTasks()
+                            renderTasksRef?.invoke()
                             performed.add("Tâche: $title")
                         }
                     }
@@ -3339,7 +3361,7 @@ class MainActivity : Activity(), SensorEventListener {
         if (autoStartListening) {
             uiHandler.postDelayed({
                 if (voiceDialogOpen) startVoiceListening()
-            }, 220)
+            }, 220L)
         }
     }
 }
