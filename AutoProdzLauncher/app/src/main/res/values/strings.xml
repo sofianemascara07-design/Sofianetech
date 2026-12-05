@@ -9,6 +9,7 @@
     <string name="obd_connected">OBD2 Actif</string>
     <string name="theme_label">Thèmes 3D</string>
     <string name="day_night_auto">Auto</string>
+    <string name="voice_label">Matrice Vocale IA</string>
     <string name="status_offline">Hors ligne</string>
     <string name="status_disconnected">Non connecté</string>
     <string name="status_connected">Connecté</string>

@@ -1570,6 +1570,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 Cockpit <strong className="text-amber-300">3D avec plateau showroom</strong>,{' '}
                 <strong className="text-cyan-300">9 couleurs &amp; Mode Jour/Nuit Auto</strong>,{' '}
                 <strong className="text-emerald-300">pression pneus TPMS BLE</strong>,{' '}
+                <strong className="text-cyan-300">Matrice Vocale IA (Jarvis/Darija/AR/FR)</strong>,{' '}
                 <strong className="text-cyan-300">modèles réels HD</strong> et{' '}
                 <strong className="text-emerald-300">OBD2 Pro (BT/BLE/Wi-Fi + Codes DTC)</strong>.
               </p>

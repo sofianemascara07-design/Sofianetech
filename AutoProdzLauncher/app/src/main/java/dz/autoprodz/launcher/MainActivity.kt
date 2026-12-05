@@ -28,12 +28,17 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.text.InputType
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -44,6 +49,7 @@ import android.view.WindowInsetsController
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
@@ -58,6 +64,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -98,6 +105,9 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var tvThemeBadge: TextView
     private lateinit var btnDayNight: LinearLayout
     private lateinit var tvDayNight: TextView
+    private lateinit var btnVoiceAi: LinearLayout
+    private lateinit var ivVoice: ImageView
+    private lateinit var tvVoiceBadge: TextView
     private lateinit var tvTripKm: TextView
     private lateinit var tvTotalKm: TextView
 
@@ -198,6 +208,20 @@ class MainActivity : Activity(), SensorEventListener {
     private var pendingDtcPopup = false
     private var pendingActionAfterBtPerm: (() -> Unit)? = null
 
+    // Matrice Vocale IA (Pro uniquement)
+    private var voiceTts: TextToSpeech? = null
+    private var voiceTtsReady: Boolean = false
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var voiceHandsFreeMode: Boolean = false
+    private var voiceDialogOpen: Boolean = false
+    private var activeVoiceDialog: AlertDialog? = null
+    private var voiceIsListening: Boolean = false
+    private var pendingVoiceAutoListen: Boolean = false
+    private var voiceTranscriptSetter: ((String) -> Unit)? = null
+    private var voiceListeningUiUpdater: ((Boolean) -> Unit)? = null
+    private var voiceStatusSetter: ((String) -> Unit)? = null
+    private var voiceCommandDispatcher: ((String) -> Unit)? = null
+
     private val timeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             updateClock()
@@ -257,6 +281,9 @@ class MainActivity : Activity(), SensorEventListener {
         configureEditionUi()
         setupListeners()
         restoreState()
+        if (isPro) {
+            initVoiceTts()
+        }
 
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -293,6 +320,9 @@ class MainActivity : Activity(), SensorEventListener {
         tvThemeBadge = findViewById(R.id.tv_theme_badge)
         btnDayNight = findViewById(R.id.btn_day_night)
         tvDayNight = findViewById(R.id.tv_day_night)
+        btnVoiceAi = findViewById(R.id.btn_voice_ai)
+        ivVoice = findViewById(R.id.iv_voice)
+        tvVoiceBadge = findViewById(R.id.tv_voice_badge)
         tvTripKm = findViewById(R.id.tv_trip_km)
         tvTotalKm = findViewById(R.id.tv_total_km)
 
@@ -375,6 +405,15 @@ class MainActivity : Activity(), SensorEventListener {
         btnObd.setOnClickListener { if (isPro) handleObdClick() }
         btnTheme.setOnClickListener { showThemeAndTabletDialog() }
         btnDayNight.setOnClickListener { if (isPro) cycleDayNightMode() }
+        btnVoiceAi.setOnClickListener { if (isPro) showVoiceMatrixDialog(autoStartListening = false) }
+        btnVoiceAi.setOnLongClickListener {
+            if (isPro) {
+                showVoiceMatrixDialog(autoStartListening = true)
+                true
+            } else {
+                false
+            }
+        }
         ivHeroCar.setOnClickListener { showThemeAndTabletDialog() }
         tvEcuBrandVin.setOnClickListener { showThemeAndTabletDialog() }
 
@@ -503,6 +542,7 @@ class MainActivity : Activity(), SensorEventListener {
         if (isPro) return
         btnObd.visibility = View.GONE
         btnDayNight.visibility = View.GONE
+        btnVoiceAi.visibility = View.GONE
         cardHealth.visibility = View.GONE
         cardTpms.visibility = View.GONE
 
@@ -610,6 +650,16 @@ class MainActivity : Activity(), SensorEventListener {
         super.onDestroy()
         tpmsClient.stopScan()
         obdClient.disconnect()
+        stopVoiceListening()
+        try {
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {}
+        speechRecognizer = null
+        try {
+            voiceTts?.stop()
+            voiceTts?.shutdown()
+        } catch (_: Exception) {}
+        voiceTts = null
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -694,7 +744,8 @@ class MainActivity : Activity(), SensorEventListener {
                                     "• Thèmes Cockpit 3D + 9 couleurs + Jour/Nuit Auto\n" +
                                     "• Catalogue de modèles voitures réels HD\n" +
                                     "• OBD2 Pro complet (Bluetooth, BLE, Wi-Fi + Scan DTC)\n" +
-                                    "• Capteur pression pneus TPMS BLE léger\n\n" +
+                                    "• Capteur pression pneus TPMS BLE léger\n" +
+                                    "• Matrice Vocale IA (Jarvis / Darija DZ / Arabe / FR)\n\n" +
                                     "Contactez AutoPro DZ : 05 57 76 78 04 (autoprodz-a7071.web.app)."
                             )
                             .setPositiveButton("OK", null)
@@ -716,6 +767,7 @@ class MainActivity : Activity(), SensorEventListener {
                     "Couleur d'ambiance (${colorObj.name})",
                     "Mode Jour / Nuit (${dayNightMode.shortLabel})",
                     "Thèmes Cockpit par marque (${activeTheme.badge})",
+                    "Matrice Vocale IA (${VoiceMatrixEngine.getMatrixName(prefs)})",
                     "Importer une photo de ma voiture (Galerie)",
                     "Adapter la taille d'écran (${activeProfile.label})"
                 )
@@ -735,8 +787,9 @@ class MainActivity : Activity(), SensorEventListener {
                     2 -> showAccentColorPickerDialog()
                     3 -> showDayNightPickerDialog()
                     4 -> showCarThemePickerDialog()
-                    5 -> openCarPhotoPicker()
-                    6 -> showTabletProfilePickerDialog()
+                    5 -> showVoiceMatrixDialog(autoStartListening = false)
+                    6 -> openCarPhotoPicker()
+                    7 -> showTabletProfilePickerDialog()
                 }
             }
             .setNegativeButton("Fermer", null)
@@ -816,6 +869,12 @@ class MainActivity : Activity(), SensorEventListener {
                     }
                 }
             }.start()
+        } else if (requestCode == REQ_SPEECH_INTENT && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+            if (!spoken.isNullOrEmpty() && isPro) {
+                voiceTranscriptSetter?.invoke(spoken)
+                voiceCommandDispatcher?.invoke(spoken)
+            }
         }
     }
 
@@ -1112,6 +1171,11 @@ class MainActivity : Activity(), SensorEventListener {
             active = dayNightMode != DayNightMode.AUTO
         )
         ivTheme.setColorFilter(accent)
+        if (isPro) {
+            btnVoiceAi.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 20f, density, resolvedIsDay, effective3D)
+            ivVoice.setColorFilter(accent)
+            tvVoiceBadge.text = VoiceMatrixEngine.getMatrixName(prefs)
+        }
 
         tvDayNight.text = when (dayNightMode) {
             DayNightMode.DAY -> "☀ JOUR"
@@ -1237,6 +1301,9 @@ class MainActivity : Activity(), SensorEventListener {
                 tvSpeedValue.textSize = 26f
                 tvRangeValue.textSize = 13f
                 dockClimateTemp.textSize = 17f
+                tvObdStatus.maxWidth = (88 * density).roundToInt()
+                tvThemeBadge.maxWidth = (86 * density).roundToInt()
+                tvVoiceBadge.maxWidth = (58 * density).roundToInt()
                 dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
                     height = (48 * density).roundToInt()
                 }
@@ -1249,6 +1316,9 @@ class MainActivity : Activity(), SensorEventListener {
                 tvSpeedValue.textSize = 40f
                 tvRangeValue.textSize = 17f
                 dockClimateTemp.textSize = 23f
+                tvObdStatus.maxWidth = (150 * density).roundToInt()
+                tvThemeBadge.maxWidth = (140 * density).roundToInt()
+                tvVoiceBadge.maxWidth = (96 * density).roundToInt()
                 dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
                     height = (66 * density).roundToInt()
                 }
@@ -1261,6 +1331,9 @@ class MainActivity : Activity(), SensorEventListener {
                 tvSpeedValue.textSize = 32f
                 tvRangeValue.textSize = 15f
                 dockClimateTemp.textSize = 20f
+                tvObdStatus.maxWidth = (135 * density).roundToInt()
+                tvThemeBadge.maxWidth = (120 * density).roundToInt()
+                tvVoiceBadge.maxWidth = (84 * density).roundToInt()
                 dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
                     height = (56 * density).roundToInt()
                 }
@@ -2184,6 +2257,12 @@ class MainActivity : Activity(), SensorEventListener {
             }
             103 -> showBleScannerDialog()
             104 -> startTpmsScanPicker()
+            REQ_RECORD_AUDIO -> {
+                if (isPro && (pendingVoiceAutoListen || voiceDialogOpen)) {
+                    pendingVoiceAutoListen = false
+                    startVoiceListening()
+                }
+            }
         }
     }
 
@@ -2453,10 +2532,814 @@ class MainActivity : Activity(), SensorEventListener {
 
     companion object {
         private const val REQ_PICK_CAR_IMAGE = 201
+        private const val REQ_SPEECH_INTENT = 202
+        private const val REQ_RECORD_AUDIO = 105
         private val SLOT1_KEYWORDS = listOf("organicmaps", "osmand", "waze", "maps", "navi")
         private val SLOT2_KEYWORDS = listOf("smarttube", "newpipe", "youtube", "spotube", "outertune", "vlc", "chrome")
         private val CARPLAY_KEYWORDS = listOf("zlink", "carlink", "autokit", "carletter", "tlink", "speedplay", "carbit")
         private val AA_KEYWORDS = listOf("projection.gearhead", "gb.xxy.hr", "openheadunit", "zlink", "carlink")
         private val RADIO_KEYWORDS = listOf("radiodroid", "fmradio", "radio", "spotube", "spotify", "outertune", "music")
+    }
+
+    // --- MATRICE VOCALE IA (AUTOPRODZ LAUNCHER PRO UNIQUEMENT) ---
+
+    private fun initVoiceTts() {
+        try {
+            voiceTts = TextToSpeech(applicationContext) { status ->
+                voiceTtsReady = (status == TextToSpeech.SUCCESS)
+                if (voiceTtsReady) {
+                    applyTtsLocale(VoiceMatrixEngine.getVoiceLang(prefs))
+                }
+            }
+        } catch (_: Exception) {
+            voiceTtsReady = false
+        }
+    }
+
+    private fun applyTtsLocale(langCode: String) {
+        val tts = voiceTts ?: return
+        val locale = when (langCode) {
+            "en-US" -> Locale.US
+            "ar-SA" -> Locale("ar", "SA")
+            "ar-DZ" -> Locale("ar", "DZ")
+            else -> Locale.FRANCE
+        }
+        try {
+            val res = tts.setLanguage(locale)
+            if ((res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) && langCode == "ar-DZ") {
+                tts.setLanguage(Locale("ar"))
+            }
+            tts.setSpeechRate(1.02f)
+        } catch (_: Exception) {}
+    }
+
+    private fun speakVoiceReply(text: String) {
+        if (!isPro || !VoiceMatrixEngine.isSpeechEnabled(prefs) || !voiceTtsReady) return
+        val tts = voiceTts ?: return
+        try {
+            applyTtsLocale(VoiceMatrixEngine.getVoiceLang(prefs))
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "autopro_voice_${System.currentTimeMillis()}")
+        } catch (_: Exception) {}
+    }
+
+    private fun hasRecordAudioPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < 23) return true
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun startVoiceListening() {
+        if (!isPro) return
+        if (!hasRecordAudioPermission()) {
+            pendingVoiceAutoListen = true
+            if (Build.VERSION.SDK_INT >= 23) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD_AUDIO)
+            }
+            return
+        }
+
+        val langCode = VoiceMatrixEngine.getVoiceLang(prefs)
+        val recognizerIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, langCode)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langCode)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                "Matrice « ${VoiceMatrixEngine.getMatrixName(prefs)} » à l'écoute..."
+            )
+        }
+
+        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+            try {
+                speechRecognizer?.destroy()
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                    setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            voiceIsListening = true
+                            voiceListeningUiUpdater?.invoke(true)
+                            voiceStatusSetter?.invoke("Écoute active (${VoiceMatrixEngine.getVoiceLang(prefs)})...")
+                        }
+
+                        override fun onBeginningOfSpeech() {}
+                        override fun onRmsChanged(rmsdB: Float) {}
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() {
+                            voiceIsListening = false
+                            voiceListeningUiUpdater?.invoke(false)
+                        }
+
+                        override fun onError(error: Int) {
+                            voiceIsListening = false
+                            voiceListeningUiUpdater?.invoke(false)
+                            if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                                voiceStatusSetter?.invoke("Micro prêt (code $error) — utilisez le champ texte ou réessayez")
+                            }
+                            if (voiceHandsFreeMode && voiceDialogOpen &&
+                                (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                            ) {
+                                uiHandler.postDelayed({
+                                    if (voiceHandsFreeMode && voiceDialogOpen) startVoiceListening()
+                                }, 400)
+                            }
+                        }
+
+                        override fun onResults(results: Bundle?) {
+                            voiceIsListening = false
+                            voiceListeningUiUpdater?.invoke(false)
+                            val text = results
+                                ?.getStringArrayList(SpeechRecognizer.EXTRA_RESULTS)
+                                ?.firstOrNull()
+                                ?.trim()
+                            if (!text.isNullOrEmpty()) {
+                                val matrixName = VoiceMatrixEngine.getMatrixName(prefs)
+                                val (woke, stripped) = VoiceMatrixEngine.stripWakePrefix(text, matrixName)
+                                val commandText = if (woke) stripped.ifEmpty { matrixName } else text
+                                voiceTranscriptSetter?.invoke(text)
+                                voiceCommandDispatcher?.invoke(commandText)
+                            }
+                            if (voiceHandsFreeMode && voiceDialogOpen) {
+                                uiHandler.postDelayed({
+                                    if (voiceHandsFreeMode && voiceDialogOpen) startVoiceListening()
+                                }, 650)
+                            }
+                        }
+
+                        override fun onPartialResults(partialResults: Bundle?) {
+                            val partial = partialResults
+                                ?.getStringArrayList(SpeechRecognizer.EXTRA_RESULTS)
+                                ?.firstOrNull()
+                            if (!partial.isNullOrBlank()) {
+                                voiceTranscriptSetter?.invoke(partial)
+                            }
+                        }
+
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    })
+                }
+                speechRecognizer?.startListening(recognizerIntent)
+                return
+            } catch (_: Exception) {
+                voiceIsListening = false
+                voiceListeningUiUpdater?.invoke(false)
+            }
+        }
+
+        // Fallback via fenêtre micro système Android si service silencieux absent
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(recognizerIntent, REQ_SPEECH_INTENT)
+        } catch (_: Exception) {
+            voiceStatusSetter?.invoke("Reconnaissance vocale absente sur cet autoradio — utilisez le clavier ou les raccourcis ci-dessous.")
+        }
+    }
+
+    private fun stopVoiceListening() {
+        voiceIsListening = false
+        voiceListeningUiUpdater?.invoke(false)
+        try {
+            speechRecognizer?.stopListening()
+        } catch (_: Exception) {}
+    }
+
+    private fun findBestInstalledApp(keywords: List<String>): AppItem? {
+        for (kw in keywords) {
+            val k = kw.lowercase(Locale.US)
+            allApps.find {
+                it.pkg.lowercase(Locale.US).contains(k) || it.label.lowercase(Locale.US).contains(k)
+            }?.let { return it }
+        }
+        return null
+    }
+
+    private fun showVoiceMatrixDialog(autoStartListening: Boolean = false) {
+        if (!isPro) return
+        activeVoiceDialog?.dismiss()
+        voiceHandsFreeMode = false
+        voiceDialogOpen = true
+
+        val density = resources.displayMetrics.density
+        val pad = (14 * density).roundToInt()
+        val accentHex = currentAccentHex()
+        val accentColor = Color.parseColor(accentHex)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (10 * density).roundToInt(), pad, (10 * density).roundToInt())
+            setBackgroundColor(Color.parseColor("#0B111E"))
+        }
+
+        // Top Header: Matrix Name + Rename + TTS Toggle
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val tvTitle = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            text = "Matrice Vocale IA : ${VoiceMatrixEngine.getMatrixName(prefs)}"
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        val btnRename = Button(this).apply {
+            text = "⚙ Nom"
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(Color.parseColor("#22D3EE"))
+            setBackgroundColor(Color.parseColor("#162133"))
+        }
+        val btnTts = Button(this).apply {
+            val on = VoiceMatrixEngine.isSpeechEnabled(prefs)
+            text = if (on) "🔊 TTS" else "🔇 Muet"
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(if (on) Color.parseColor("#10B981") else Color.parseColor("#94A3B8"))
+            setBackgroundColor(Color.parseColor("#162133"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = (6 * density).roundToInt() }
+        }
+        headerRow.addView(tvTitle)
+        headerRow.addView(btnRename)
+        headerRow.addView(btnTts)
+        root.addView(headerRow)
+
+        val tvSubtitle = TextView(this).apply {
+            text = "Arabe · Darija DZ · Français · Anglais · Appels · Apps · OBD2 · Clim · Tâches"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 11f
+            setPadding(0, (3 * density).roundToInt(), 0, (8 * density).roundToInt())
+        }
+        root.addView(tvSubtitle)
+
+        // Language + Hands-free row
+        val langRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (8 * density).roundToInt())
+        }
+        val langButtons = mutableListOf<Pair<String, Button>>()
+        VoiceMatrixEngine.LANG_OPTIONS.forEach { opt ->
+            val b = Button(this).apply {
+                text = opt.label.substringBefore(" ·")
+                textSize = 11f
+                isAllCaps = false
+                setPadding((8 * density).roundToInt(), 0, (8 * density).roundToInt(), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    (34 * density).roundToInt()
+                ).apply { rightMargin = (5 * density).roundToInt() }
+            }
+            langButtons.add(opt.code to b)
+            langRow.addView(b)
+        }
+        val btnHandsFree = Button(this).apply {
+            text = "📻 Dis ${VoiceMatrixEngine.getMatrixName(prefs)}"
+            textSize = 11f
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(0, (34 * density).roundToInt(), 1f)
+        }
+        langRow.addView(btnHandsFree)
+        root.addView(langRow)
+
+        fun refreshLangAndHandsFreeUi() {
+            val activeLang = VoiceMatrixEngine.getVoiceLang(prefs)
+            langButtons.forEach { (code, b) ->
+                val sel = code == activeLang
+                b.setBackgroundColor(if (sel) accentColor else Color.parseColor("#162133"))
+                b.setTextColor(if (sel) Color.parseColor("#08101C") else Color.WHITE)
+            }
+            val mName = VoiceMatrixEngine.getMatrixName(prefs)
+            btnHandsFree.text = if (voiceHandsFreeMode) "📻 Mains-Libres « $mName » ACTIF" else "📻 Mode « Dis $mName »"
+            btnHandsFree.setBackgroundColor(if (voiceHandsFreeMode) Color.parseColor("#10B981") else Color.parseColor("#162133"))
+            btnHandsFree.setTextColor(if (voiceHandsFreeMode) Color.parseColor("#062118") else Color.parseColor("#34D399"))
+        }
+        refreshLangAndHandsFreeUi()
+
+        langButtons.forEach { (code, b) ->
+            b.setOnClickListener {
+                VoiceMatrixEngine.saveVoiceLang(prefs, code)
+                applyTtsLocale(code)
+                refreshLangAndHandsFreeUi()
+            }
+        }
+        btnTts.setOnClickListener {
+            val next = !VoiceMatrixEngine.isSpeechEnabled(prefs)
+            VoiceMatrixEngine.setSpeechEnabled(prefs, next)
+            btnTts.text = if (next) "🔊 TTS" else "🔇 Muet"
+            btnTts.setTextColor(if (next) Color.parseColor("#10B981") else Color.parseColor("#94A3B8"))
+            if (!next) try { voiceTts?.stop() } catch (_: Exception) {}
+        }
+
+        // Name selector panel (toggled by ⚙ Nom)
+        val namePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setBackgroundColor(Color.parseColor("#060A13"))
+            setPadding((10 * density).roundToInt(), (8 * density).roundToInt(), (10 * density).roundToInt(), (8 * density).roundToInt())
+        }
+        val presetRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val etCustomName = EditText(this).apply {
+            hint = "Nom personnalisé (ex: Jarvis, Falcon, Karim)..."
+            setText(VoiceMatrixEngine.getMatrixName(prefs))
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#64748B"))
+            textSize = 12f
+        }
+        val btnSaveName = Button(this).apply {
+            text = "Appliquer"
+            textSize = 11f
+            isAllCaps = false
+            setBackgroundColor(accentColor)
+            setTextColor(Color.parseColor("#08101C"))
+        }
+        fun applyNewMatrixName(newName: String) {
+            val clean = VoiceMatrixEngine.saveMatrixName(prefs, newName)
+            tvTitle.text = "Matrice Vocale IA : $clean"
+            tvVoiceBadge.text = clean
+            etCustomName.setText(clean)
+            namePanel.visibility = View.GONE
+            refreshLangAndHandsFreeUi()
+        }
+        VoiceMatrixEngine.PRESET_NAMES.take(5).forEach { preset ->
+            presetRow.addView(Button(this).apply {
+                text = preset
+                textSize = 10f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.parseColor("#162133"))
+                layoutParams = LinearLayout.LayoutParams(0, (32 * density).roundToInt(), 1f).apply {
+                    rightMargin = (4 * density).roundToInt()
+                }
+                setOnClickListener { applyNewMatrixName(preset) }
+            })
+        }
+        btnSaveName.setOnClickListener { applyNewMatrixName(etCustomName.text.toString()) }
+        namePanel.addView(presetRow)
+        namePanel.addView(etCustomName)
+        namePanel.addView(btnSaveName)
+        root.addView(namePanel)
+
+        btnRename.setOnClickListener {
+            namePanel.visibility = if (namePanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+
+        // Central Mic Button + Transcript + Reply Box
+        val btnMic = Button(this).apply {
+            text = "🎤 PARLER (${VoiceMatrixEngine.getVoiceLang(prefs)})"
+            textSize = 14f
+            isAllCaps = false
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setBackgroundColor(Color.parseColor("#162133"))
+            setTextColor(accentColor)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (48 * density).roundToInt()
+            ).apply { bottomMargin = (6 * density).roundToInt() }
+        }
+        root.addView(btnMic)
+
+        val tvVoiceStatus = TextView(this).apply {
+            text = "Parlez en Français, Darija, Arabe ou Anglais (ou écrivez ci-dessous)"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 11f
+        }
+        root.addView(tvVoiceStatus)
+
+        val tvTranscript = TextView(this).apply {
+            visibility = View.GONE
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#060A13"))
+            setPadding((10 * density).roundToInt(), (7 * density).roundToInt(), (10 * density).roundToInt(), (7 * density).roundToInt())
+            textSize = 12f
+        }
+        root.addView(tvTranscript)
+
+        val replyCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setBackgroundColor(Color.parseColor("#0F2438"))
+            setPadding((10 * density).roundToInt(), (8 * density).roundToInt(), (10 * density).roundToInt(), (8 * density).roundToInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (6 * density).roundToInt()
+                bottomMargin = (6 * density).roundToInt()
+            }
+        }
+        val tvReply = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 12.5f
+        }
+        val tvActionsPerformed = TextView(this).apply {
+            setTextColor(Color.parseColor("#34D399"))
+            textSize = 10.5f
+            setPadding(0, (4 * density).roundToInt(), 0, 0)
+        }
+        val btnReplay = Button(this).apply {
+            text = "🔊 Réécouter"
+            textSize = 10.5f
+            isAllCaps = false
+            setTextColor(accentColor)
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        val actionLaunchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (4 * density).roundToInt(), 0, 0)
+        }
+        replyCard.addView(tvReply)
+        replyCard.addView(tvActionsPerformed)
+        replyCard.addView(btnReplay)
+        replyCard.addView(actionLaunchRow)
+        root.addView(replyCard)
+
+        // Text fallback input + Send
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (4 * density).roundToInt(), 0, (6 * density).roundToInt())
+        }
+        val etCommand = EditText(this).apply {
+            hint = "Ex: Appelle 0557... / 7el WhatsApp / Fakerni vidange / Clim 20°..."
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#64748B"))
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btnSend = Button(this).apply {
+            text = "Envoyer"
+            textSize = 11.5f
+            isAllCaps = false
+            setBackgroundColor(accentColor)
+            setTextColor(Color.parseColor("#08101C"))
+        }
+        inputRow.addView(etCommand)
+        inputRow.addView(btnSend)
+        root.addView(inputRow)
+
+        // Tasks container
+        val tasksContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#060A13"))
+            setPadding((8 * density).roundToInt(), (6 * density).roundToInt(), (8 * density).roundToInt(), (6 * density).roundToInt())
+        }
+        fun renderTasks() {
+            tasksContainer.removeAllViews()
+            val tasks = VoiceMatrixEngine.loadTasks(prefs)
+            if (tasks.isEmpty()) {
+                tasksContainer.visibility = View.GONE
+                return
+            }
+            tasksContainer.visibility = View.VISIBLE
+            val hdr = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            hdr.addView(TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                text = "Tâches vocales (${tasks.size})"
+                setTextColor(Color.parseColor("#34D399"))
+                textSize = 11f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            hdr.addView(Button(this).apply {
+                text = "Vider"
+                textSize = 10f
+                isAllCaps = false
+                setTextColor(Color.parseColor("#FB7185"))
+                setBackgroundColor(Color.TRANSPARENT)
+                setOnClickListener {
+                    VoiceMatrixEngine.saveTasks(prefs, emptyList())
+                    renderTasks()
+                }
+            })
+            tasksContainer.addView(hdr)
+            tasks.forEach { t ->
+                val cb = CheckBox(this).apply {
+                    text = t.title
+                    isChecked = t.done
+                    setTextColor(if (t.done) Color.parseColor("#64748B") else Color.WHITE)
+                    textSize = 11.5f
+                    setOnCheckedChangeListener { _, checked ->
+                        val updated = VoiceMatrixEngine.loadTasks(prefs).map { item ->
+                            if (item.id == t.id) item.copy(done = checked) else item
+                        }
+                        VoiceMatrixEngine.saveTasks(prefs, updated)
+                        renderTasks()
+                    }
+                }
+                tasksContainer.addView(cb)
+            }
+        }
+        renderTasks()
+        root.addView(tasksContainer)
+
+        // Quick suggestion chips
+        val tvChipsTitle = TextView(this).apply {
+            text = "Raccourcis Vocaux (FR · Darija · AR · EN · Cockpit Pro) :"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 10f
+            setPadding(0, (8 * density).roundToInt(), 0, (4 * density).roundToInt())
+        }
+        root.addView(tvChipsTitle)
+
+        val chips = listOf(
+            "📞 Appelle 0557767804" to "Appelle 0557767804",
+            "💬 Ouvre WhatsApp" to "Ouvre WhatsApp",
+            "🌐 افتح فيسبوك" to "افتح فيسبوك",
+            "📝 Fakerni vidange" to "Fakerni vidange Coolray demain",
+            "❄️ Clim à 20°C" to "Mets la clim à 20 degrés",
+            "🔧 Scan OBD2" to "Scan défauts OBD2",
+            "🛞 Pneus TPMS" to "Pression pneus TPMS",
+            "🎨 Thèmes 3D" to "Ouvre thèmes 3D"
+        )
+        val chipGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        chips.chunked(2).forEach { pair ->
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = (4 * density).roundToInt() }
+            }
+            pair.forEach { (label, cmd) ->
+                r.addView(Button(this).apply {
+                    text = label
+                    textSize = 10.5f
+                    isAllCaps = false
+                    setTextColor(Color.WHITE)
+                    setBackgroundColor(Color.parseColor("#162133"))
+                    layoutParams = LinearLayout.LayoutParams(0, (34 * density).roundToInt(), 1f).apply {
+                        rightMargin = (4 * density).roundToInt()
+                    }
+                    setOnClickListener { voiceCommandDispatcher?.invoke(cmd) }
+                })
+            }
+            chipGrid.addView(r)
+        }
+        root.addView(chipGrid)
+
+        fun executeVoiceResult(result: VoiceMatrixResult) {
+            replyCard.visibility = View.VISIBLE
+            tvReply.text = result.speechReply
+            btnReplay.setOnClickListener { speakVoiceReply(result.speechReply) }
+            speakVoiceReply(result.speechReply)
+
+            actionLaunchRow.removeAllViews()
+            val performed = mutableListOf<String>()
+
+            result.actions.forEach { act ->
+                when (act.type) {
+                    "make_call" -> {
+                        val target = (act.params["target"] ?: "").trim()
+                        val digits = target.replace(Regex("[^\\d+]"), "")
+                        if (target.isNotEmpty()) {
+                            performed.add("Appel: $target")
+                            val dialUri = Uri.parse("tel:$digits")
+                            val dialIntent = Intent(Intent.ACTION_DIAL, dialUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            actionLaunchRow.addView(Button(this).apply {
+                                text = if (digits.length >= 4) "📞 Appeler $digits" else "📞 Ouvrir Téléphone ($target)"
+                                textSize = 11f
+                                isAllCaps = false
+                                setBackgroundColor(Color.parseColor("#10B981"))
+                                setTextColor(Color.parseColor("#062118"))
+                                setOnClickListener {
+                                    try { startActivity(dialIntent) } catch (_: Exception) {
+                                        Toast.makeText(this@MainActivity, "Composeur indisponible", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            })
+                            try { startActivity(dialIntent) } catch (_: Exception) {}
+                        }
+                    }
+                    "open_social" -> {
+                        val appKey = (act.params["app"] ?: "").lowercase(Locale.US)
+                        val info = VoiceMatrixEngine.SOCIAL_URLS[appKey]
+                        val kwList = VoiceMatrixEngine.APP_KEYWORD_MAP[appKey] ?: listOf(appKey)
+                        val installed = findBestInstalledApp(kwList)
+                        val label = installed?.label ?: info?.first ?: appKey
+                        performed.add("App: $label")
+                        if (installed != null) {
+                            activeVoiceDialog?.dismiss()
+                            startApp(installed)
+                        } else if (info != null) {
+                            actionLaunchRow.addView(Button(this).apply {
+                                text = "🌐 Ouvrir ${info.first}"
+                                textSize = 11f
+                                isAllCaps = false
+                                setBackgroundColor(Color.parseColor("#10B981"))
+                                setTextColor(Color.parseColor("#062118"))
+                                setOnClickListener {
+                                    try {
+                                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.second)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    } catch (_: Exception) {}
+                                }
+                            })
+                        }
+                    }
+                    "open_app_query" -> {
+                        val q = (act.params["query"] ?: "").trim()
+                        val installed = findBestInstalledApp(listOf(q))
+                        if (installed != null) {
+                            performed.add("App: ${installed.label}")
+                            activeVoiceDialog?.dismiss()
+                            startApp(installed)
+                        }
+                    }
+                    "create_task" -> {
+                        val title = (act.params["title"] ?: "").trim()
+                        if (title.isNotEmpty()) {
+                            val list = VoiceMatrixEngine.loadTasks(prefs)
+                            list.add(0, VoiceTaskItem("${System.currentTimeMillis()}", title, false))
+                            VoiceMatrixEngine.saveTasks(prefs, list)
+                            renderTasks()
+                            performed.add("Tâche: $title")
+                        }
+                    }
+                    "climate_set" -> {
+                        val t = act.params["tempDriver"]?.toFloatOrNull()?.roundToInt()?.coerceIn(16, 28) ?: 20
+                        prefs.edit()
+                            .putInt("climate_temp", t)
+                            .putBoolean("climate_ac", true)
+                            .apply()
+                        dockClimateTemp.text = "${t}°"
+                        renderClimatePill(btnAc, true)
+                        performed.add("Clim: ${t}°C")
+                    }
+                    "obd_connect" -> {
+                        performed.add("OBD2 Pro")
+                        activeVoiceDialog?.dismiss()
+                        handleObdClick()
+                    }
+                    "dtc_scan" -> {
+                        performed.add("Scan DTC")
+                        activeVoiceDialog?.dismiss()
+                        triggerDtcScan()
+                    }
+                    "tpms_open" -> {
+                        performed.add("TPMS Pneus")
+                        activeVoiceDialog?.dismiss()
+                        showTpmsDialog()
+                    }
+                    "theme_dialog" -> {
+                        performed.add("Thèmes 3D")
+                        activeVoiceDialog?.dismiss()
+                        showThemeAndTabletDialog()
+                    }
+                    "day_night_set" -> {
+                        val modeStr = act.params["mode"] ?: "auto"
+                        dayNightMode = when (modeStr) {
+                            "night" -> DayNightMode.NIGHT
+                            "day" -> DayNightMode.DAY
+                            else -> DayNightMode.AUTO
+                        }
+                        prefs.edit().putString("day_night_mode", dayNightMode.id).apply()
+                        applyCarTheme(activeTheme)
+                        performed.add("Mode ${dayNightMode.shortLabel}")
+                    }
+                    "open_carplay" -> {
+                        performed.add("CarPlay")
+                        activeVoiceDialog?.dismiss()
+                        launchDockSlot("dock_carplay", CARPLAY_KEYWORDS, "Apple CarPlay / ZLink")
+                    }
+                    "open_android_auto" -> {
+                        performed.add("Android Auto")
+                        activeVoiceDialog?.dismiss()
+                        launchDockSlot("dock_aa", AA_KEYWORDS, "Android Auto")
+                    }
+                    "open_radio" -> {
+                        performed.add("Radio / Médias")
+                        activeVoiceDialog?.dismiss()
+                        launchDockSlot("dock_radio", RADIO_KEYWORDS, "Radio / Médias")
+                    }
+                    "open_drawer" -> {
+                        performed.add("Applications")
+                        activeVoiceDialog?.dismiss()
+                        openDrawer()
+                    }
+                    "open_settings" -> {
+                        performed.add("Paramètres")
+                        activeVoiceDialog?.dismiss()
+                        openSystemSettings(Settings.ACTION_SETTINGS)
+                    }
+                    "switch_tab" -> {
+                        val tab = (act.params["tab"] ?: "").lowercase(Locale.US)
+                        when (tab) {
+                            "diagnostic" -> {
+                                performed.add("OBD2 / Diagnostic")
+                                activeVoiceDialog?.dismiss()
+                                handleObdClick()
+                            }
+                            "apps" -> {
+                                performed.add("Applications")
+                                activeVoiceDialog?.dismiss()
+                                openDrawer()
+                            }
+                            "aa_cp_deployer" -> {
+                                performed.add("CarPlay / Android Auto")
+                                activeVoiceDialog?.dismiss()
+                                launchDockSlot("dock_carplay", CARPLAY_KEYWORDS, "Apple CarPlay / ZLink")
+                            }
+                            else -> {
+                                performed.add("Cockpit: $tab")
+                            }
+                        }
+                    }
+                    else -> {
+                        performed.add(act.type)
+                    }
+                }
+            }
+
+            tvActionsPerformed.text = if (performed.isNotEmpty()) {
+                "Actions : ${performed.joinToString(" · ")}"
+            } else {
+                "Mode IA : ${if (result.usedRemoteAi) "AutoPro Cloud" else "Local DZ"} · Aucune action directe"
+            }
+        }
+
+        voiceTranscriptSetter = { txt ->
+            tvTranscript.visibility = View.VISIBLE
+            tvTranscript.text = "« $txt »"
+        }
+        voiceStatusSetter = { st -> tvVoiceStatus.text = st }
+        voiceListeningUiUpdater = { listening ->
+            btnMic.text = if (listening) {
+                "⏹ ÉCOUTE EN COURS... (Toucher pour valider)"
+            } else {
+                "🎤 PARLER (${VoiceMatrixEngine.getVoiceLang(prefs)})"
+            }
+            btnMic.setBackgroundColor(if (listening) accentColor else Color.parseColor("#162133"))
+            btnMic.setTextColor(if (listening) Color.parseColor("#08101C") else accentColor)
+        }
+        voiceCommandDispatcher = { rawText ->
+            val clean = rawText.trim()
+            if (clean.isNotEmpty()) {
+                tvVoiceStatus.text = "Analyse par ${VoiceMatrixEngine.getMatrixName(prefs)}..."
+                etCommand.setText("")
+                val matrixName = VoiceMatrixEngine.getMatrixName(prefs)
+                val lang = VoiceMatrixEngine.getVoiceLang(prefs)
+                val vehLabel = activeTheme.title
+                thread(start = true) {
+                    val result = VoiceMatrixEngine.processCommandBlocking(clean, matrixName, lang, vehLabel)
+                    runOnUiThread {
+                        if (voiceDialogOpen) {
+                            tvVoiceStatus.text = "Prêt — Touchez le micro pour parler"
+                            executeVoiceResult(result)
+                        }
+                    }
+                }
+            }
+        }
+
+        btnMic.setOnClickListener {
+            if (voiceIsListening) {
+                stopVoiceListening()
+            } else {
+                startVoiceListening()
+            }
+        }
+        btnSend.setOnClickListener {
+            voiceCommandDispatcher?.invoke(etCommand.text.toString())
+        }
+        btnHandsFree.setOnClickListener {
+            voiceHandsFreeMode = !voiceHandsFreeMode
+            refreshLangAndHandsFreeUi()
+            if (voiceHandsFreeMode) {
+                startVoiceListening()
+            } else {
+                stopVoiceListening()
+            }
+        }
+
+        val scroll = ScrollView(this).apply { addView(root) }
+        val dialog = AlertDialog.Builder(this)
+            .setView(scroll)
+            .setNegativeButton("Fermer") { d, _ -> d.dismiss() }
+            .create()
+
+        dialog.setOnDismissListener {
+            voiceDialogOpen = false
+            voiceHandsFreeMode = false
+            stopVoiceListening()
+            voiceTranscriptSetter = null
+            voiceListeningUiUpdater = null
+            voiceStatusSetter = null
+            voiceCommandDispatcher = null
+            if (activeVoiceDialog === dialog) activeVoiceDialog = null
+        }
+
+        activeVoiceDialog = dialog
+        dialog.show()
+
+        if (autoStartListening) {
+            uiHandler.postDelayed({
+                if (voiceDialogOpen) startVoiceListening()
+            }, 220)
+        }
     }
 }
