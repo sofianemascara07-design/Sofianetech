@@ -307,4 +307,31 @@ object CockpitThemes {
             }
         }
     }
+
+    data class GaugeStyle(
+        val id: String,
+        val name: String,
+        val dialBgHex: String,
+        val ringHex: String,
+        val redlineHex: String,
+        val needleHex: String,
+        val majorTicks: Int,
+        val showInnerArc: Boolean,
+        val digitalEmphasis: Boolean
+    )
+
+    val GAUGE_STYLES = listOf(
+        GaugeStyle("sport_chrono", "Sport Chronographe", "#0B111E", "#1E293B", "#EF4444", "#F8FAFC", 9, true, false),
+        GaugeStyle("supercar_v12", "Supercar V12", "#09070C", "#2B1E36", "#FB7185", "#FACC15", 10, true, false),
+        GaugeStyle("cyber_hud", "Digital Cyber HUD", "#040B14", "#0F2942", "#F43F5E", "#38BDF8", 12, false, true),
+        GaugeStyle("circuit_gt", "Circuit GT Minimal", "#0D0F12", "#262A33", "#DC2626", "#FFFFFF", 8, false, false),
+        GaugeStyle("rallye_tactique", "Rallye Tactique", "#10120E", "#2C3026", "#F97316", "#FBBF24", 9, true, true),
+        GaugeStyle("ev_futur", "Électrique Futur", "#061014", "#12343B", "#06B6D4", "#A7F3D0", 6, true, true),
+        GaugeStyle("retro_gold", "Rétro Aiguille Or", "#141009", "#3B2E18", "#EF4444", "#F59E0B", 9, false, false),
+        GaugeStyle("track_telemetry", "Track Telemetry Pro", "#080C12", "#1A2433", "#E11D48", "#34D399", 10, true, true)
+    )
+
+    fun gaugeStyleById(id: String?): GaugeStyle =
+        GAUGE_STYLES.find { it.id == id } ?: GAUGE_STYLES.first()
 }
+

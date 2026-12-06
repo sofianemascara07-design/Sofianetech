@@ -230,6 +230,7 @@ class MainActivity : Activity(), SensorEventListener {
     private var pendingVoiceCallTarget: String? = null
     private var pendingVoiceCallCallback: ((String) -> Unit)? = null
     private var activeRadioDialog: AlertDialog? = null
+    private val engineSound by lazy { EngineSoundHolder.get(applicationContext) }
 
     private val timeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -246,6 +247,7 @@ class MainActivity : Activity(), SensorEventListener {
     private val gpsListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             gpsSpeedKmh = if (location.hasSpeed()) (location.speed * 3.6f).roundToInt().coerceAtLeast(0) else 0
+            feedEngine()
             if (location.hasAltitude()) {
                 gpsAltitudeM = location.altitude.roundToInt()
             }
@@ -559,6 +561,25 @@ class MainActivity : Activity(), SensorEventListener {
         findViewById<Button>(R.id.btn_drawer_refresh).setOnClickListener { loadApps() }
     }
 
+    /** Envoie vitesse, régime et pédale au son moteur : OBD2 si connecté, sinon GPS. */
+    private fun feedEngine() {
+        if (!isPro) return
+        val o = latestObd
+        engineSound.update(
+            if (o.connected && o.speedKmh != null) o.speedKmh else gpsSpeedKmh,
+            if (o.connected) o.rpm else null,
+            if (o.connected) o.throttlePct else null
+        )
+    }
+
+    private fun requestEngineBgNotificationPermIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_POST_NOTIF)
+        }
+    }
+
     private fun configureEditionUi() {
         if (isPro) return
         btnObd.visibility = View.GONE
@@ -597,6 +618,13 @@ class MainActivity : Activity(), SensorEventListener {
             dayNightMode = DayNightMode.values().find { it.id == savedDn } ?: DayNightMode.AUTO
             is3DMode = prefs.getBoolean("cockpit_3d", true)
             resolvedIsDay = CockpitThemes.resolveIsDay(dayNightMode, lightLux)
+            val savedStyle = DrivingStyle.values().find { it.id == prefs.getString("engine_style", "sport") } ?: DrivingStyle.SPORT
+            engineSound.configure(
+                prefs.getInt("engine_profile", 5),
+                prefs.getInt("engine_vol", 40) / 100f,
+                prefs.getBoolean("engine_pops", true),
+                savedStyle
+            )
         } else {
             activeTheme = CockpitThemes.ALL_THEMES.first()
             activeColorId = "theme"
@@ -621,6 +649,12 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
+        if (isPro && prefs.getBoolean("engine_on", false)) {
+            engineSound.start()
+            if (prefs.getBoolean("engine_bg", false)) {
+                EngineSoundService.start(this)
+            }
+        }
         val timeFilter = IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
@@ -661,6 +695,9 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
+        if (!prefs.getBoolean("engine_bg", false) && !engineSound.isDemoActive()) {
+            engineSound.stop()
+        }
         try { unregisterReceiver(timeReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(packageReceiver) } catch (_: Exception) {}
         try { locationManager?.removeUpdates(gpsListener) } catch (_: Exception) {}
@@ -783,7 +820,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         val colorObj = CockpitThemes.accentById(activeColorId)
         AlertDialog.Builder(this)
-            .setTitle("Thèmes 3D, Couleurs & Jour/Nuit")
+            .setTitle("Thèmes 3D, Couleurs & Fonctions Pro")
             .setItems(
                 arrayOf(
                     "Catalogue Modèles Réels (Télécharger / Importer)",
@@ -793,7 +830,10 @@ class MainActivity : Activity(), SensorEventListener {
                     "Thèmes Cockpit par marque (${activeTheme.badge})",
                     "Matrice Vocale IA (${VoiceMatrixEngine.getMatrixName(prefs)})",
                     "Importer une photo de ma voiture (Galerie)",
-                    "Adapter la taille d'écran (${activeProfile.label})"
+                    "Adapter la taille d'écran (${activeProfile.label})",
+                    "Son moteur (${if (prefs.getBoolean("engine_on", false)) "Activé" else "Désactivé"})",
+                    "Jauges Sport & Force-G (Canvas)",
+                    "Caméras (Wi-Fi / RTSP / USB / Interne)"
                 )
             ) { _, which ->
                 when (which) {
@@ -814,6 +854,14 @@ class MainActivity : Activity(), SensorEventListener {
                     5 -> showVoiceMatrixDialog(autoStartListening = false)
                     6 -> openCarPhotoPicker()
                     7 -> showTabletProfilePickerDialog()
+                    8 -> EngineSoundDialog.show(
+                        this,
+                        engineSound,
+                        prefs,
+                        onBackgroundPermRequest = { requestEngineBgNotificationPermIfNeeded() }
+                    ) {}
+                    9 -> startActivity(Intent(this, GaugeClusterActivity::class.java))
+                    10 -> startActivity(Intent(this, CameraActivity::class.java))
                 }
             }
             .setNegativeButton("Fermer", null)
@@ -1757,6 +1805,8 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun applyObdTelemetry(t: ObdTelemetry) {
         latestObd = t
+        ObdTelemetryBus.post(t)
+        feedEngine()
         val density = resources.displayMetrics.density
         val accentHex = currentAccentHex()
         val accent = Color.parseColor(accentHex)
@@ -2583,6 +2633,7 @@ class MainActivity : Activity(), SensorEventListener {
         private const val REQ_SPEECH_INTENT = 202
         private const val REQ_RECORD_AUDIO = 105
         private const val REQ_CALL_AND_CONTACTS = 106
+        private const val REQ_POST_NOTIF = 107
         private val SLOT1_KEYWORDS = listOf("organicmaps", "osmand", "waze", "maps", "navi")
         private val SLOT2_KEYWORDS = listOf("smarttube", "newpipe", "youtube", "spotube", "outertune", "vlc", "chrome")
         private val CARPLAY_KEYWORDS = listOf("zlink", "carlink", "autokit", "carletter", "tlink", "speedplay", "carbit")

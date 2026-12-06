@@ -37,7 +37,7 @@ jobs:
       - name: Build Standard & Pro Debug APKs
         run: |
           set -o pipefail
-          gradle assembleStandardDebug assembleProDebug --no-daemon 2>&1 | tee /tmp/gradle-build.log
+          gradle testProDebugUnitTest assembleStandardDebug assembleProDebug --no-daemon 2>&1 | tee /tmp/gradle-build.log
 
       - name: Publish Gradle Failure Summary
         if: failure()

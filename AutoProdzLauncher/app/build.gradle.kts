@@ -46,3 +46,11 @@ android {
         jvmTarget = "1.8"
     }
 }
+
+dependencies {
+    implementation("androidx.media3:media3-exoplayer:1.3.1")
+    implementation("androidx.media3:media3-exoplayer-rtsp:1.3.1")
+    implementation("org.uvccamera:lib:0.0.13")
+    testImplementation("junit:junit:4.13.2")
+}
+
