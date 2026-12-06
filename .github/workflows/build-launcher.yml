@@ -48,8 +48,8 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           python3 -c '
           log = open("/tmp/gradle-build.log", errors="ignore").read()
-          lines = [l.strip() for l in log.splitlines() if any(k in l for k in ["e: ", "FAILURE:", "Execution failed", "AAPT:", "error:", "Unresolved reference"])]
-          msg = " | ".join(lines[:10]) if lines else " | ".join(log.splitlines()[-15:])
+          lines = [l.strip() for l in log.splitlines() if any(k in l for k in ["e: ", "FAILURE:", "Execution failed", "AAPT:", "error:", "Unresolved reference", "> ", "useAndroidX", "AAR metadata"])]
+          msg = " | ".join(lines[:15]) if lines else " | ".join(log.splitlines()[-15:])
           print("::error::" + msg[:1500])
           ' || true
 
