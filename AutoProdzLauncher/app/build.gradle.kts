@@ -54,6 +54,9 @@ android {
                 storePassword = ksStorePass
                 keyAlias = ksAlias
                 keyPassword = ksKeyPass
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
@@ -61,13 +64,15 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = true
-            isShrinkResources = true
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
+            } else if (project.findProperty("requireReleaseSigning")?.toString() == "true") {
+                throw GradleException("Release keystore missing: cannot build unsigned APK.")
             }
         }
         getByName("debug") {

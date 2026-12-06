@@ -71,7 +71,20 @@ jobs:
           LICENSE_API_BASE: ${{ secrets.LICENSE_API_BASE }}
         run: |
           set -o pipefail
-          gradle testProDebugUnitTest assembleStandardRelease assembleProRelease --no-daemon 2>&1 | tee /tmp/gradle-build.log
+          gradle testProDebugUnitTest assembleStandardRelease assembleProRelease \
+            -PrequireReleaseSigning=true \
+            -PANDROID_KEYSTORE_PATH="$ANDROID_KEYSTORE_PATH" \
+            -PANDROID_KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
+            -PANDROID_KEY_ALIAS="$ANDROID_KEY_ALIAS" \
+            -PANDROID_KEY_PASSWORD="$ANDROID_KEY_PASSWORD" \
+            --no-daemon 2>&1 | tee /tmp/gradle-build.log
+          test -f app/build/outputs/apk/pro/release/app-pro-release.apk
+          test -f app/build/outputs/apk/standard/release/app-standard-release.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/pro/release/app-pro-release.apk
+            "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/standard/release/app-standard-release.apk
+          fi
 
       - name: Publish Gradle Failure Summary
         if: failure()
@@ -91,14 +104,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: autoprodz-launcher-pro-apk
-          path: AutoProdzLauncher/app/build/outputs/apk/pro/release/*.apk
+          path: AutoProdzLauncher/app/build/outputs/apk/pro/release/app-pro-release.apk
           retention-days: 90
 
       - name: Upload Standard Release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: autoprodz-launcher-standard-apk
-          path: AutoProdzLauncher/app/build/outputs/apk/standard/release/*.apk
+          path: AutoProdzLauncher/app/build/outputs/apk/standard/release/app-standard-release.apk
           retention-days: 90
 
       - name: Remove old public Release if present
@@ -115,21 +128,26 @@ jobs:
           cp app/build/outputs/apk/standard/release/app-standard-release.apk /tmp/AutoProdzLauncher-Standard.apk
           cp app/build/outputs/apk/pro/release/app-pro-release.apk /tmp/AutoProdzLauncher-Pro.apk
           if [ -n "$AUTOPRO_VAULT_UPLOAD_URL" ] && [ -n "$VAULT_CI_UPLOAD_TOKEN" ]; then
-            curl -fsS -X POST "$AUTOPRO_VAULT_UPLOAD_URL" \
+            SYNC_OK=1
+            curl -fsS --connect-timeout 25 --max-time 90 --retry 2 --retry-delay 8 -X POST "$AUTOPRO_VAULT_UPLOAD_URL" \
               -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
               -H "X-AutoPro-Variant: standard" \
               -H "X-AutoPro-Version-Code: 11" \
               -H "X-AutoPro-Version-Name: 1.1" \
               -H "Content-Type: application/vnd.android.package-archive" \
-              --data-binary @/tmp/AutoProdzLauncher-Standard.apk
-            curl -fsS -X POST "$AUTOPRO_VAULT_UPLOAD_URL" \
+              --data-binary @/tmp/AutoProdzLauncher-Standard.apk || SYNC_OK=0
+            curl -fsS --connect-timeout 25 --max-time 90 --retry 2 --retry-delay 8 -X POST "$AUTOPRO_VAULT_UPLOAD_URL" \
               -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
               -H "X-AutoPro-Variant: pro" \
               -H "X-AutoPro-Version-Code: 11" \
               -H "X-AutoPro-Version-Name: 1.1" \
               -H "Content-Type: application/vnd.android.package-archive" \
-              --data-binary @/tmp/AutoProdzLauncher-Pro.apk
-            echo "APKs Release Standard & Pro synchronisés automatiquement dans le Coffre AutoPro."
+              --data-binary @/tmp/AutoProdzLauncher-Pro.apk || SYNC_OK=0
+            if [ "$SYNC_OK" -eq 1 ]; then
+              echo "APKs Release Standard & Pro synchronisés automatiquement dans le Coffre AutoPro."
+            else
+              echo "::warning::Serveur Vault Render en veille ou indisponible : les APKs Release sont bien disponibles en Artifacts GitHub."
+            fi
           else
             echo "Secrets Vault CI non configurés : les APKs Release restent uniquement en Artifacts privés GitHub Actions."
           fi

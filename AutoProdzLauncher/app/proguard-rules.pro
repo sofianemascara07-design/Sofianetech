@@ -18,8 +18,9 @@
 -keep interface androidx.media3.** { *; }
 -dontwarn androidx.media3.**
 
-# Keep FileProvider
+# Keep FileProvider & CoreComponentFactory
 -keep class androidx.core.content.FileProvider { *; }
+-keep class androidx.core.app.CoreComponentFactory { *; }
 
 # Guava / Media3 compile-time annotations warnings
 -dontwarn com.google.errorprone.annotations.**
