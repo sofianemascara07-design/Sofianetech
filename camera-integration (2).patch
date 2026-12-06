@@ -1,0 +1,49 @@
+--- a/AutoProdzLauncher/app/src/main/java/dz/autoprodz/launcher/MainActivity.kt	2026-12-06 10:23:36.485403508 +0000
++++ b/AutoProdzLauncher/app/src/main/java/dz/autoprodz/launcher/MainActivity.kt	2026-12-06 10:30:23.672801167 +0000
+@@ -734,7 +734,8 @@
+                     "Thèmes Cockpit par marque (${activeTheme.badge})",
+                     "Importer une photo de ma voiture (Galerie)",
+                     "Adapter la taille d'écran (${activeProfile.label})",
+-                    "Son moteur (${if (prefs.getBoolean("engine_on", false)) "Activé" else "Désactivé"})"
++                    "Son moteur (${if (prefs.getBoolean("engine_on", false)) "Activé" else "Désactivé"})",
++                    "Caméra Wi-Fi (dashcam / recul)"
+                 )
+             ) { _, which ->
+                 when (which) {
+@@ -755,6 +756,7 @@
+                     5 -> openCarPhotoPicker()
+                     6 -> showTabletProfilePickerDialog()
+                     7 -> EngineSoundDialog.show(this, engineSound, prefs) { }
++                    8 -> startActivity(Intent(this, CameraActivity::class.java))
+                 }
+             }
+             .setNegativeButton("Fermer", null)
+--- a/AutoProdzLauncher/app/src/main/AndroidManifest.xml	2026-12-06 10:23:36.458907331 +0000
++++ b/AutoProdzLauncher/app/src/main/AndroidManifest.xml	2026-12-06 10:30:23.673000119 +0000
+@@ -4,6 +4,7 @@
+     <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
++    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+     <uses-permission
+         android:name="android.permission.BLUETOOTH"
+         android:maxSdkVersion="30" />
+@@ -26,6 +27,7 @@
+ 
+     <application
+         android:allowBackup="false"
++        android:usesCleartextTraffic="true"
+         android:icon="@mipmap/ic_launcher"
+         android:roundIcon="@mipmap/ic_launcher_round"
+         android:label="@string/app_name"
+@@ -48,5 +50,10 @@
+                 <category android:name="android.intent.category.LAUNCHER" />
+             </intent-filter>
+         </activity>
++        <activity
++            android:name=".CameraActivity"
++            android:exported="false"
++            android:screenOrientation="sensorLandscape"
++            android:configChanges="orientation|screenSize|keyboardHidden" />
+     </application>
+ </manifest>
