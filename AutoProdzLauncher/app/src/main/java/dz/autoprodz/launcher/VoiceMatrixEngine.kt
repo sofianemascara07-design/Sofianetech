@@ -156,7 +156,12 @@ object VoiceMatrixEngine {
             return localCockpit
         }
 
-        // Try online AutoPro AI Backend (/api/ai/voice-command) first, matching autoprodz-a7071.web.app
+        val directCommand = parseDirectActionCommand(transcript, matrixName, voiceLang)
+        if (directCommand != null) {
+            return directCommand
+        }
+
+        // Try online AutoPro AI Backend (/api/ai/voice-command) for free-form / cabin commands
         try {
             val remote = queryRemoteVoiceApi(transcript, matrixName, voiceLang, vehicleLabel)
             if (remote != null) {
@@ -222,6 +227,13 @@ object VoiceMatrixEngine {
                         while (keys.hasNext()) {
                             val k = keys.next()
                             pMap[k] = pObj.opt(k)?.toString() ?: ""
+                        }
+                    }
+                    if (type == "open_social" && pMap["query"].isNullOrBlank()) {
+                        val appKey = (pMap["app"] ?: "").lowercase(Locale.US)
+                        if (appKey == "youtube" || appKey == "maps" || appKey == "waze") {
+                            val q = extractSocialQuery(transcript, appKey)
+                            if (q.isNotEmpty()) pMap["query"] = q
                         }
                     }
                     actions.add(VoiceAction(type, pMap))
@@ -292,15 +304,43 @@ object VoiceMatrixEngine {
             replies.add(localized(voiceLang, "Ouverture du sélecteur de thèmes 3D et modèles.", "فتح قائمة الثيمات ثلاثية الأبعاد.", "Opening 3D themes selector."))
         }
 
+        val mentionsYoutubeOrSocial = lower.contains("youtube") || lower.contains("يوتيوب") ||
+            lower.contains("tiktok") || lower.contains("تيكتوك") || lower.contains("spotify")
+        val matchedStation = if (!mentionsYoutubeOrSocial) {
+            AlgerianRadioEngine.findStationByQuery(transcript)
+        } else {
+            null
+        }
+        val stopRadio = lower.contains("stop radio") || lower.contains("arrête la radio") ||
+            lower.contains("arrete la radio") || lower.contains("coupe la radio") ||
+            lower.contains("ferme la radio") || lower.contains("طفي الراديو") ||
+            lower.contains("أوقف الراديو") || lower.contains("stop the radio")
+
         if (lower.contains("carplay") || lower.contains("zlink")) {
             actions.add(VoiceAction("open_carplay"))
             replies.add(localized(voiceLang, "Ouverture d'Apple CarPlay.", "تشغيل CarPlay.", "Opening Apple CarPlay."))
         } else if (lower.contains("android auto")) {
             actions.add(VoiceAction("open_android_auto"))
             replies.add(localized(voiceLang, "Ouverture d'Android Auto.", "تشغيل Android Auto.", "Opening Android Auto."))
-        } else if (lower.contains("radio") || lower.contains("راديو") || lower.contains("musique")) {
-            actions.add(VoiceAction("open_radio"))
-            replies.add(localized(voiceLang, "Ouverture de la Radio / Médias.", "تشغيل الراديو.", "Opening Radio / Media."))
+        } else if (stopRadio) {
+            actions.add(VoiceAction("stop_radio"))
+            replies.add(localized(voiceLang, "Radio Algérienne arrêtée.", "تم إيقاف الإذاعة.", "Algerian radio stopped."))
+        } else if (matchedStation != null ||
+            (!mentionsYoutubeOrSocial && (lower.contains("radio") || lower.contains("راديو") ||
+                lower.contains("إذاعة") || lower.contains("اذاعة")))
+        ) {
+            val params = if (matchedStation != null) {
+                mapOf("station" to matchedStation.id, "stationName" to matchedStation.name)
+            } else {
+                emptyMap()
+            }
+            actions.add(VoiceAction("open_radio", params))
+            val replyText = if (matchedStation != null) {
+                localized(voiceLang, "Lecture de ${matchedStation.name}.", "تشغيل ${matchedStation.name}.", "Playing ${matchedStation.name}.")
+            } else {
+                localized(voiceLang, "Ouverture de la Radio Algérienne.", "تشغيل الإذاعة الجزائرية.", "Opening Algerian Radio.")
+            }
+            replies.add(replyText)
         } else if (lower.contains("paramètre") || lower.contains("parametre") || lower.contains("réglage") ||
             lower.contains("reglage") || lower.contains("settings") || lower.contains("الاعدادات")
         ) {
@@ -315,6 +355,48 @@ object VoiceMatrixEngine {
         return VoiceMatrixResult(replies.joinToString(" "), actions, usedRemoteAi = false)
     }
 
+    private fun parseDirectActionCommand(
+        transcript: String,
+        matrixName: String,
+        voiceLang: String
+    ): VoiceMatrixResult? {
+        val parsed = parseOfflineMultilingual(transcript, matrixName, voiceLang)
+        val hasDirect = parsed.actions.any {
+            it.type == "make_call" || it.type == "open_social" || it.type == "create_task"
+        }
+        return if (hasDirect) parsed else null
+    }
+
+    fun extractSocialQuery(transcript: String, appKey: String): String {
+        var q = transcript.trim()
+        // Remove common app markers & surrounding French/Arabic/English prepositions
+        val appPatterns = when (appKey) {
+            "youtube" -> listOf(
+                "(?:et\\s+)?(?:mets|met|mettre|joue|jouer|cherche|chercher|recherche|rechercher|regarde|regarder|lance|lancer|ouvre|ouvrir|écoute|ecoute|écouter|شغل|ابحث عن|ابحث|دور على|افتح|play|search|watch)\\s+",
+                "(?:sur|dans|avec|de|en|on|in|via|في|على|بـ?)\\s+(?:youtube|smarttube|newpipe|يوتيوب)",
+                "\\b(?:youtube|smarttube|newpipe)\\b",
+                "يوتيوب",
+                "^(?:et|puis|pour|و)\\s+",
+                "(?:(?:la|le|un|une)\\s+)?(?:vidéo|video|chanson|clip)\\s+(?:de\\s+|d'|du\\s+|sur\\s+)?",
+                "\\s+(?:svp|s'il te plaît|s'il vous plaît|merci|please)$"
+            )
+            "waze", "maps" -> listOf(
+                "(?:ouvre|ouvrir|lance|lancer|démarre|mets|met|navigue|itinéraire|route|direction|vers|à|a|pour|aller à|aller|7el|افتح|شغل|روح لـ?|اتجه إلى|إلى|open|navigate to|directions to|go to)\\s+",
+                "(?:sur|dans|avec|avec le|via|on|in|في|على)\\s+(?:waze|google maps|maps|gps|ويز|مابس|خرائط)",
+                "\\b(?:waze|google maps|maps|gps|navigation)\\b",
+                "خرائط|مابس|ويز"
+            )
+            else -> return ""
+        }
+        for (pat in appPatterns) {
+            q = q.replace(Regex(pat, RegexOption.IGNORE_CASE), " ")
+        }
+        q = q.replace(Regex("\\s+"), " ").trim(' ', ',', '.', ';', ':', '-', '!', '?')
+        // Guard against leftover single filler words
+        val fillerOnly = setOf("et", "sur", "dans", "en", "le", "la", "les", "de", "du", "un", "une", "و", "في", "على")
+        return if (q.lowercase(Locale.getDefault()) in fillerOnly || q.length < 2) "" else q
+    }
+
     fun parseOfflineMultilingual(
         transcript: String,
         matrixName: String,
@@ -327,19 +409,22 @@ object VoiceMatrixEngine {
 
         // 1. Calls (FR / AR / Darija / EN)
         val callRegex = Regex(
-            "(?:appelle|appeler|téléphone à|telephone a|sonne à|3ayet l|3ayat l|عيط لـ?|اتصل بـ?|كلم|call|dial)\\s+([^,.;]+)",
+            "(?:appelle[- ]moi|appelle|appeler|passe un appel à|passe un appel a|téléphone à|telephone a|sonne à|3ayet l|3ayat l|عيط لـ?|اتصل بـ?|كلم|call|dial)\\s+([^,.;]+)",
             RegexOption.IGNORE_CASE
         )
         callRegex.find(cleanText)?.let { m ->
-            val target = m.groupValues[1].trim()
+            val target = m.groupValues[1]
+                .replace(Regex("^(?:à|au|aux|le|la|les|chez)\\s+", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\s+(?:au téléphone|au telephone|sur son numéro|sur son numero|sur mobile|sur portable|svp|s'il te plaît|s'il vous plaît|merci|please)$", RegexOption.IGNORE_CASE), "")
+                .trim()
             if (target.isNotEmpty()) {
                 actions.add(VoiceAction("make_call", mapOf("target" to target)))
                 replies.add(
                     localized(
                         voiceLang,
-                        "Préparation de l'appel vers $target.",
-                        "جاري تحضير الاتصال بـ $target.",
-                        "Preparing call to $target."
+                        "Appel vers $target.",
+                        "جاري الاتصال بـ $target.",
+                        "Calling $target."
                     )
                 )
             }
@@ -359,14 +444,33 @@ object VoiceMatrixEngine {
         )
         for ((kws, appKey, label) in socialKeywords) {
             if (kws.any { lower.contains(it) }) {
-                actions.add(VoiceAction("open_social", mapOf("app" to appKey, "label" to label)))
+                val query = if (appKey == "youtube" || appKey == "waze" || appKey == "maps") {
+                    extractSocialQuery(cleanText, appKey)
+                } else {
+                    ""
+                }
+                val params = if (query.isNotEmpty()) {
+                    mapOf("app" to appKey, "label" to label, "query" to query)
+                } else {
+                    mapOf("app" to appKey, "label" to label)
+                }
+                actions.add(VoiceAction("open_social", params))
                 replies.add(
-                    localized(
-                        voiceLang,
-                        "Ouverture de $label.",
-                        "جاري فتح $label.",
-                        "Opening $label."
-                    )
+                    if (query.isNotEmpty()) {
+                        localized(
+                            voiceLang,
+                            "Recherche $label : $query.",
+                            "جاري البحث في $label عن $query.",
+                            "Searching $label for $query."
+                        )
+                    } else {
+                        localized(
+                            voiceLang,
+                            "Ouverture de $label.",
+                            "جاري فتح $label.",
+                            "Opening $label."
+                        )
+                    }
                 )
             }
         }

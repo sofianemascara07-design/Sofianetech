@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.SearchManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.le.BluetoothLeScanner
@@ -34,6 +35,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -61,6 +63,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import java.io.File
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -224,6 +227,9 @@ class MainActivity : Activity(), SensorEventListener {
     private var voiceListeningUiUpdater: ((Boolean) -> Unit)? = null
     private var voiceStatusSetter: ((String) -> Unit)? = null
     private var voiceCommandDispatcher: ((String) -> Unit)? = null
+    private var pendingVoiceCallTarget: String? = null
+    private var pendingVoiceCallCallback: ((String) -> Unit)? = null
+    private var activeRadioDialog: AlertDialog? = null
 
     private val timeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -538,7 +544,7 @@ class MainActivity : Activity(), SensorEventListener {
         }
 
         dockRadio.apply {
-            setOnClickListener { launchDockSlot("dock_radio", RADIO_KEYWORDS, "Radio / Médias") }
+            setOnClickListener { showAlgerianRadioDialog(autoPlayIfIdle = false) }
             setOnLongClickListener {
                 showAppPicker("dock_radio", "Associer Radio / Lecteur Média")
                 true
@@ -666,6 +672,8 @@ class MainActivity : Activity(), SensorEventListener {
         super.onDestroy()
         tpmsClient.stopScan()
         obdClient.disconnect()
+        AlgerianRadioEngine.setStateListener(null)
+        AlgerianRadioEngine.stop()
         stopVoiceListening()
         try {
             speechRecognizer?.destroy()
@@ -2268,6 +2276,19 @@ class MainActivity : Activity(), SensorEventListener {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_CALL_AND_CONTACTS) {
+            val target = pendingVoiceCallTarget
+            pendingVoiceCallTarget = null
+            if (!target.isNullOrEmpty() && isPro) {
+                val cb = pendingVoiceCallCallback
+                if (voiceDialogOpen && cb != null) {
+                    cb.invoke(target)
+                } else {
+                    launchDirectVoiceCall(target, allowPermPrompt = false, actionRow = null, onReplyUpdate = null)
+                }
+            }
+            return
+        }
         if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) return
         when (requestCode) {
             101 -> startGpsIfPermitted()
@@ -2372,12 +2393,19 @@ class MainActivity : Activity(), SensorEventListener {
     private fun resolveSlotApp(prefKey: String, keywords: List<String>): AppItem? {
         val savedPkg = prefs.getString(prefKey, null)
         if (!savedPkg.isNullOrBlank()) {
-            allApps.find { it.pkg == savedPkg }?.let { return it }
+            // Nettoie si dock_radio avait été lié par erreur à TikTok (com.zhiliaoapp.musically)
+            if (prefKey == "dock_radio" && (savedPkg.contains("musically", ignoreCase = true) || savedPkg.contains("tiktok", ignoreCase = true))) {
+                prefs.edit().remove("dock_radio").apply()
+            } else {
+                allApps.find { it.pkg == savedPkg }?.let { return it }
+            }
         }
         for (kw in keywords) {
             allApps.find {
-                it.pkg.lowercase(Locale.US).contains(kw) ||
-                    it.label.lowercase(Locale.US).contains(kw)
+                val p = it.pkg.lowercase(Locale.US)
+                val l = it.label.lowercase(Locale.US)
+                val excluded = prefKey == "dock_radio" && (p.contains("musically") || p.contains("tiktok"))
+                !excluded && (p.contains(kw) || l.contains(kw))
             }?.let { return it }
         }
         return null
@@ -2554,11 +2582,12 @@ class MainActivity : Activity(), SensorEventListener {
         private const val REQ_PICK_CAR_IMAGE = 201
         private const val REQ_SPEECH_INTENT = 202
         private const val REQ_RECORD_AUDIO = 105
+        private const val REQ_CALL_AND_CONTACTS = 106
         private val SLOT1_KEYWORDS = listOf("organicmaps", "osmand", "waze", "maps", "navi")
         private val SLOT2_KEYWORDS = listOf("smarttube", "newpipe", "youtube", "spotube", "outertune", "vlc", "chrome")
         private val CARPLAY_KEYWORDS = listOf("zlink", "carlink", "autokit", "carletter", "tlink", "speedplay", "carbit")
         private val AA_KEYWORDS = listOf("projection.gearhead", "gb.xxy.hr", "openheadunit", "zlink", "carlink")
-        private val RADIO_KEYWORDS = listOf("radiodroid", "fmradio", "radio", "spotube", "spotify", "outertune", "music")
+        private val RADIO_KEYWORDS = listOf("radiodroid", "fmradio", "com.android.fmradio", "radio", "tunein")
     }
 
     // --- MATRICE VOCALE IA (AUTOPRODZ LAUNCHER PRO UNIQUEMENT) ---
@@ -2632,6 +2661,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
             try {
+                AlgerianRadioEngine.setDucked(true)
                 speechRecognizer?.destroy()
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
                     setRecognitionListener(object : RecognitionListener {
@@ -2647,11 +2677,13 @@ class MainActivity : Activity(), SensorEventListener {
                         override fun onEndOfSpeech() {
                             voiceIsListening = false
                             voiceListeningUiUpdater?.invoke(false)
+                            AlgerianRadioEngine.setDucked(false)
                         }
 
                         override fun onError(error: Int) {
                             voiceIsListening = false
                             voiceListeningUiUpdater?.invoke(false)
+                            AlgerianRadioEngine.setDucked(false)
                             if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
                                 voiceStatusSetter?.invoke("Micro prêt (code $error) — utilisez le champ texte ou réessayez")
                             }
@@ -2667,6 +2699,7 @@ class MainActivity : Activity(), SensorEventListener {
                         override fun onResults(results: Bundle?) {
                             voiceIsListening = false
                             voiceListeningUiUpdater?.invoke(false)
+                            AlgerianRadioEngine.setDucked(false)
                             val text = results
                                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                                 ?.firstOrNull()
@@ -2702,6 +2735,7 @@ class MainActivity : Activity(), SensorEventListener {
             } catch (_: Exception) {
                 voiceIsListening = false
                 voiceListeningUiUpdater?.invoke(false)
+                AlgerianRadioEngine.setDucked(false)
             }
         }
 
@@ -2717,6 +2751,7 @@ class MainActivity : Activity(), SensorEventListener {
     private fun stopVoiceListening() {
         voiceIsListening = false
         voiceListeningUiUpdater?.invoke(false)
+        AlgerianRadioEngine.setDucked(false)
         try {
             speechRecognizer?.stopListening()
         } catch (_: Exception) {}
@@ -2730,6 +2765,355 @@ class MainActivity : Activity(), SensorEventListener {
             }?.let { return it }
         }
         return null
+    }
+
+    private fun hasPerm(permission: String): Boolean {
+        if (Build.VERSION.SDK_INT < 23) return true
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun normalizeSearchText(input: String): String {
+        val decomposed = Normalizer.normalize(input.lowercase(Locale.getDefault()), Normalizer.Form.NFD)
+        return decomposed.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "").trim()
+    }
+
+    private fun findPhoneContactsByName(queryName: String): List<Pair<String, String>> {
+        if (!hasPerm(Manifest.permission.READ_CONTACTS)) return emptyList()
+        val normQ = normalizeSearchText(queryName)
+        if (normQ.isBlank()) return emptyList()
+
+        val scored = mutableListOf<Triple<Int, String, String>>()
+        val seenDigits = HashSet<String>()
+        try {
+            contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx)?.trim() ?: "" else ""
+                    val num = if (numIdx >= 0) cursor.getString(numIdx)?.trim() ?: "" else ""
+                    if (name.isEmpty() || num.isEmpty()) continue
+                    val cleanDigits = num.replace(Regex("[^\\d+]"), "")
+                    if (cleanDigits.length < 3) continue
+                    val normName = normalizeSearchText(name)
+                    val score = when {
+                        normName == normQ -> 3
+                        normName.startsWith(normQ) || normName.split(" ").any { it.startsWith(normQ) } -> 2
+                        normName.contains(normQ) || (normName.length >= 2 && normQ.contains(normName)) -> 1
+                        else -> 0
+                    }
+                    if (score > 0 && seenDigits.add(cleanDigits)) {
+                        scored.add(Triple(score, name, cleanDigits))
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        return scored.sortedByDescending { it.first }
+            .take(5)
+            .map { it.second to it.third }
+    }
+
+    private fun placePhoneCallOrDial(number: String, displayLabel: String) {
+        val cleanNum = number.replace(Regex("[^\\d+*#]"), "")
+        if (cleanNum.isEmpty()) return
+        val telUri = Uri.parse("tel:$cleanNum")
+        if (hasPerm(Manifest.permission.CALL_PHONE)) {
+            try {
+                startActivity(Intent(Intent.ACTION_CALL, telUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                Toast.makeText(this, "Appel vers $displayLabel ($cleanNum)", Toast.LENGTH_SHORT).show()
+                return
+            } catch (_: Exception) {}
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_DIAL, telUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Application Téléphone indisponible", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun launchDirectVoiceCall(
+        target: String,
+        allowPermPrompt: Boolean,
+        actionRow: LinearLayout?,
+        onReplyUpdate: ((String) -> Unit)?
+    ): String {
+        val cleanTarget = target.trim()
+        val rawDigits = cleanTarget.replace(Regex("[^\\d+]"), "")
+        val isPhoneNumber = rawDigits.length >= 6
+
+        if (isPhoneNumber) {
+            if (!hasPerm(Manifest.permission.CALL_PHONE) && allowPermPrompt && Build.VERSION.SDK_INT >= 23) {
+                pendingVoiceCallTarget = rawDigits
+                requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQ_CALL_AND_CONTACTS)
+                return "Autorisez l'appel direct pour appeler $rawDigits"
+            }
+            actionRow?.addView(Button(this).apply {
+                text = "📞 Appeler $rawDigits"
+                textSize = 11f
+                isAllCaps = false
+                setBackgroundColor(Color.parseColor("#10B981"))
+                setTextColor(Color.parseColor("#062118"))
+                setOnClickListener { placePhoneCallOrDial(rawDigits, rawDigits) }
+            })
+            placePhoneCallOrDial(rawDigits, rawDigits)
+            return "Appel : $rawDigits"
+        }
+
+        // Recherche dans le répertoire téléphonique
+        if (!hasPerm(Manifest.permission.READ_CONTACTS)) {
+            if (allowPermPrompt && Build.VERSION.SDK_INT >= 23) {
+                pendingVoiceCallTarget = cleanTarget
+                requestPermissions(
+                    arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE),
+                    REQ_CALL_AND_CONTACTS
+                )
+                return "Autorisation Répertoire demandée pour appeler $cleanTarget"
+            }
+            val msg = "Accès au répertoire refusé. Ouvrez le composeur."
+            onReplyUpdate?.invoke(msg)
+            actionRow?.addView(Button(this).apply {
+                text = "📞 Ouvrir Téléphone"
+                textSize = 11f
+                isAllCaps = false
+                setBackgroundColor(Color.parseColor("#10B981"))
+                setTextColor(Color.parseColor("#062118"))
+                setOnClickListener {
+                    try { startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                }
+            })
+            return "Répertoire bloqué"
+        }
+
+        val matches = findPhoneContactsByName(cleanTarget)
+        if (matches.isEmpty()) {
+            val msg = "Contact « $cleanTarget » introuvable dans votre répertoire."
+            onReplyUpdate?.invoke(msg)
+            speakVoiceReply(msg)
+            actionRow?.addView(Button(this).apply {
+                text = "📞 Chercher dans Téléphone"
+                textSize = 11f
+                isAllCaps = false
+                setBackgroundColor(Color.parseColor("#162133"))
+                setTextColor(Color.WHITE)
+                setOnClickListener {
+                    try { startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                }
+            })
+            return "Introuvable : $cleanTarget"
+        }
+
+        if (matches.size == 1 || normalizeSearchText(matches[0].first) == normalizeSearchText(cleanTarget)) {
+            val (name, num) = matches[0]
+            if (!hasPerm(Manifest.permission.CALL_PHONE) && allowPermPrompt && Build.VERSION.SDK_INT >= 23) {
+                pendingVoiceCallTarget = num
+                requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQ_CALL_AND_CONTACTS)
+                return "Autorisez les appels directs pour $name"
+            }
+            val msg = "Appel de $name ($num) en cours."
+            onReplyUpdate?.invoke(msg)
+            actionRow?.addView(Button(this).apply {
+                text = "📞 $name · $num"
+                textSize = 11f
+                isAllCaps = false
+                setBackgroundColor(Color.parseColor("#10B981"))
+                setTextColor(Color.parseColor("#062118"))
+                setOnClickListener { placePhoneCallOrDial(num, name) }
+            })
+            placePhoneCallOrDial(num, name)
+            return "Appel : $name"
+        }
+
+        // Plusieurs contacts proches trouvés : proposer un bouton direct par contact
+        val msg = "Plusieurs contacts trouvés pour $cleanTarget. Touchez celui à appeler :"
+        onReplyUpdate?.invoke(msg)
+        speakVoiceReply("Plusieurs contacts trouvés pour $cleanTarget.")
+        matches.take(3).forEach { (name, num) ->
+            actionRow?.addView(Button(this).apply {
+                text = "📞 $name"
+                textSize = 10.5f
+                isAllCaps = false
+                setBackgroundColor(Color.parseColor("#10B981"))
+                setTextColor(Color.parseColor("#062118"))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = (6 * resources.displayMetrics.density).roundToInt() }
+                setOnClickListener { placePhoneCallOrDial(num, name) }
+            })
+        }
+        return "Choix contact : $cleanTarget"
+    }
+
+    private fun openYoutubeWithQuery(query: String, installed: AppItem?) {
+        val searchUrl = "https://www.youtube.com/results?search_query=${Uri.encode(query)}"
+        if (installed != null) {
+            try {
+                val viewInApp = Intent(Intent.ACTION_VIEW, Uri.parse(searchUrl)).apply {
+                    setPackage(installed.pkg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(viewInApp)
+                return
+            } catch (_: Exception) {}
+            try {
+                val searchInApp = Intent(Intent.ACTION_SEARCH).apply {
+                    setPackage(installed.pkg)
+                    putExtra(SearchManager.QUERY, query)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(searchInApp)
+                return
+            } catch (_: Exception) {}
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(searchUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            if (installed != null) startApp(installed)
+        }
+    }
+
+    private fun showAlgerianRadioDialog(autoPlayIfIdle: Boolean = false, initialStation: AlgerianStation? = null) {
+        activeRadioDialog?.dismiss()
+        val density = resources.displayMetrics.density
+        val pad = (14 * density).roundToInt()
+        val accentHex = currentAccentHex()
+        val accentColor = Color.parseColor(accentHex)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (10 * density).roundToInt(), pad, (10 * density).roundToInt())
+            setBackgroundColor(Color.parseColor("#0B111E"))
+        }
+
+        val tvHeader = TextView(this).apply {
+            text = "🇩🇿 Radio Algérienne en Direct (TDA)"
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        root.addView(tvHeader)
+
+        val tvStatus = TextView(this).apply {
+            text = AlgerianRadioEngine.statusText
+            setTextColor(accentColor)
+            textSize = 12f
+            setPadding(0, (4 * density).roundToInt(), 0, (8 * density).roundToInt())
+        }
+        root.addView(tvStatus)
+
+        val ctrlRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, (8 * density).roundToInt())
+        }
+        val btnPlayPause = Button(this).apply {
+            textSize = 11.5f
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(0, (38 * density).roundToInt(), 1f).apply {
+                rightMargin = (6 * density).roundToInt()
+            }
+        }
+        val btnExternalApp = Button(this).apply {
+            text = "📻 App FM Externe"
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#162133"))
+            layoutParams = LinearLayout.LayoutParams(0, (38 * density).roundToInt(), 1f)
+        }
+        ctrlRow.addView(btnPlayPause)
+        ctrlRow.addView(btnExternalApp)
+        root.addView(ctrlRow)
+
+        val listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val stationButtons = mutableListOf<Pair<AlgerianStation, Button>>()
+        AlgerianRadioEngine.STATIONS.forEach { st ->
+            val b = Button(this).apply {
+                text = "${st.name}\n${st.subtitle}"
+                textSize = 11.5f
+                isAllCaps = false
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setPadding((10 * density).roundToInt(), (7 * density).roundToInt(), (10 * density).roundToInt(), (7 * density).roundToInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = (5 * density).roundToInt() }
+                setOnClickListener {
+                    AlgerianRadioEngine.playStation(this@MainActivity, prefs, st)
+                }
+            }
+            stationButtons.add(st to b)
+            listContainer.addView(b)
+        }
+
+        val scrollStations = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (270 * density).roundToInt()
+            )
+            addView(listContainer)
+        }
+        root.addView(scrollStations)
+
+        fun refreshRadioUi() {
+            val active = AlgerianRadioEngine.currentStation
+            val playing = AlgerianRadioEngine.isPlaying || AlgerianRadioEngine.isBuffering
+            tvStatus.text = AlgerianRadioEngine.statusText
+            btnPlayPause.text = if (playing) "⏹ Arrêter la Radio" else "▶ Écouter ${(active ?: AlgerianRadioEngine.getLastStation(prefs)).name}"
+            btnPlayPause.setBackgroundColor(if (playing) Color.parseColor("#EF4444") else accentColor)
+            btnPlayPause.setTextColor(if (playing) Color.WHITE else Color.parseColor("#08101C"))
+            stationButtons.forEach { (st, b) ->
+                val isCurrent = active?.id == st.id && playing
+                b.setBackgroundColor(if (isCurrent) accentColor else Color.parseColor("#162133"))
+                b.setTextColor(if (isCurrent) Color.parseColor("#08101C") else Color.WHITE)
+            }
+        }
+
+        btnPlayPause.setOnClickListener {
+            if (AlgerianRadioEngine.isPlaying || AlgerianRadioEngine.isBuffering) {
+                AlgerianRadioEngine.stop()
+            } else {
+                val targetSt = AlgerianRadioEngine.currentStation ?: AlgerianRadioEngine.getLastStation(prefs)
+                AlgerianRadioEngine.playStation(this, prefs, targetSt)
+            }
+        }
+        btnExternalApp.setOnClickListener {
+            activeRadioDialog?.dismiss()
+            launchDockSlot("dock_radio", RADIO_KEYWORDS, "Radio FM / Lecteur Média")
+        }
+
+        AlgerianRadioEngine.setStateListener {
+            if (activeRadioDialog?.isShowing == true) {
+                refreshRadioUi()
+            }
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(root)
+            .setNegativeButton("Fermer") { d, _ -> d.dismiss() }
+            .create()
+        dialog.setOnDismissListener {
+            if (activeRadioDialog === dialog) activeRadioDialog = null
+        }
+        activeRadioDialog = dialog
+        refreshRadioUi()
+        dialog.show()
+
+        if (initialStation != null) {
+            AlgerianRadioEngine.playStation(this, prefs, initialStation)
+        } else if (autoPlayIfIdle && !AlgerianRadioEngine.isPlaying && !AlgerianRadioEngine.isBuffering) {
+            AlgerianRadioEngine.playStation(this, prefs, AlgerianRadioEngine.getLastStation(prefs))
+        }
     }
 
     private fun showVoiceMatrixDialog(autoStartListening: Boolean = false) {
@@ -3071,8 +3455,8 @@ class MainActivity : Activity(), SensorEventListener {
 
         val chips = listOf(
             "📞 Appelle 0557767804" to "Appelle 0557767804",
-            "💬 Ouvre WhatsApp" to "Ouvre WhatsApp",
-            "🌐 افتح فيسبوك" to "افتح فيسبوك",
+            "▶ YouTube Cheb Hasni" to "Ouvre YouTube et mets Cheb Hasni",
+            "🇩🇿 Radio Jil FM" to "Mets radio Jil FM",
             "📝 Fakerni vidange" to "Fakerni vidange Coolray demain",
             "❄️ Clim à 20°C" to "Mets la clim à 20 degrés",
             "🔧 Scan OBD2" to "Scan défauts OBD2",
@@ -3105,6 +3489,17 @@ class MainActivity : Activity(), SensorEventListener {
         }
         root.addView(chipGrid)
 
+        pendingVoiceCallCallback = { resolvedTarget ->
+            if (voiceDialogOpen) {
+                replyCard.visibility = View.VISIBLE
+                actionLaunchRow.removeAllViews()
+                val resText = launchDirectVoiceCall(resolvedTarget, allowPermPrompt = false, actionRow = actionLaunchRow) { msg ->
+                    tvReply.text = msg
+                }
+                tvActionsPerformed.text = "Actions : $resText"
+            }
+        }
+
         fun executeVoiceResult(result: VoiceMatrixResult) {
             replyCard.visibility = View.VISIBLE
             tvReply.text = result.speechReply
@@ -3118,49 +3513,74 @@ class MainActivity : Activity(), SensorEventListener {
                 when (act.type) {
                     "make_call" -> {
                         val target = (act.params["target"] ?: "").trim()
-                        val digits = target.replace(Regex("[^\\d+]"), "")
                         if (target.isNotEmpty()) {
-                            performed.add("Appel: $target")
-                            val dialUri = Uri.parse("tel:$digits")
-                            val dialIntent = Intent(Intent.ACTION_DIAL, dialUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            actionLaunchRow.addView(Button(this).apply {
-                                text = if (digits.length >= 4) "📞 Appeler $digits" else "📞 Ouvrir Téléphone ($target)"
-                                textSize = 11f
-                                isAllCaps = false
-                                setBackgroundColor(Color.parseColor("#10B981"))
-                                setTextColor(Color.parseColor("#062118"))
-                                setOnClickListener {
-                                    try { startActivity(dialIntent) } catch (_: Exception) {
-                                        Toast.makeText(this@MainActivity, "Composeur indisponible", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            })
-                            try { startActivity(dialIntent) } catch (_: Exception) {}
+                            val label = launchDirectVoiceCall(
+                                target = target,
+                                allowPermPrompt = true,
+                                actionRow = actionLaunchRow,
+                                onReplyUpdate = { newMsg -> tvReply.text = newMsg }
+                            )
+                            performed.add(label)
                         }
                     }
                     "open_social" -> {
                         val appKey = (act.params["app"] ?: "").lowercase(Locale.US)
+                        val query = (act.params["query"] ?: "").trim()
                         val info = VoiceMatrixEngine.SOCIAL_URLS[appKey]
                         val kwList = VoiceMatrixEngine.APP_KEYWORD_MAP[appKey] ?: listOf(appKey)
                         val installed = findBestInstalledApp(kwList)
                         val label = installed?.label ?: info?.first ?: appKey
-                        performed.add("App: $label")
-                        if (installed != null) {
-                            activeVoiceDialog?.dismiss()
-                            startApp(installed)
-                        } else if (info != null) {
+
+                        if (appKey == "youtube" && query.isNotEmpty()) {
+                            performed.add("YouTube: $query")
                             actionLaunchRow.addView(Button(this).apply {
-                                text = "🌐 Ouvrir ${info.first}"
+                                text = "▶ YouTube : $query"
                                 textSize = 11f
                                 isAllCaps = false
-                                setBackgroundColor(Color.parseColor("#10B981"))
-                                setTextColor(Color.parseColor("#062118"))
-                                setOnClickListener {
-                                    try {
-                                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.second)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                    } catch (_: Exception) {}
-                                }
+                                setBackgroundColor(Color.parseColor("#EF4444"))
+                                setTextColor(Color.WHITE)
+                                setOnClickListener { openYoutubeWithQuery(query, installed) }
                             })
+                            activeVoiceDialog?.dismiss()
+                            openYoutubeWithQuery(query, installed)
+                        } else if ((appKey == "waze" || appKey == "maps") && query.isNotEmpty()) {
+                            val navUrl = if (appKey == "waze") {
+                                "https://waze.com/ul?q=${Uri.encode(query)}&navigate=yes"
+                            } else {
+                                "geo:0,0?q=${Uri.encode(query)}"
+                            }
+                            performed.add("$label: $query")
+                            activeVoiceDialog?.dismiss()
+                            try {
+                                val navIntent = Intent(Intent.ACTION_VIEW, Uri.parse(navUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                if (installed != null) navIntent.setPackage(installed.pkg)
+                                startActivity(navIntent)
+                            } catch (_: Exception) {
+                                try {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(navUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                } catch (_: Exception) {
+                                    if (installed != null) startApp(installed)
+                                }
+                            }
+                        } else {
+                            performed.add("App: $label")
+                            if (installed != null) {
+                                activeVoiceDialog?.dismiss()
+                                startApp(installed)
+                            } else if (info != null) {
+                                actionLaunchRow.addView(Button(this).apply {
+                                    text = "🌐 Ouvrir ${info.first}"
+                                    textSize = 11f
+                                    isAllCaps = false
+                                    setBackgroundColor(Color.parseColor("#10B981"))
+                                    setTextColor(Color.parseColor("#062118"))
+                                    setOnClickListener {
+                                        try {
+                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.second)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        } catch (_: Exception) {}
+                                    }
+                                })
+                            }
                         }
                     }
                     "open_app_query" -> {
@@ -3234,9 +3654,16 @@ class MainActivity : Activity(), SensorEventListener {
                         launchDockSlot("dock_aa", AA_KEYWORDS, "Android Auto")
                     }
                     "open_radio" -> {
-                        performed.add("Radio / Médias")
+                        val stId = (act.params["station"] ?: "").trim()
+                        val station = AlgerianRadioEngine.STATIONS.find { it.id == stId }
+                            ?: AlgerianRadioEngine.getLastStation(prefs)
+                        performed.add("Radio DZ: ${station.name}")
                         activeVoiceDialog?.dismiss()
-                        launchDockSlot("dock_radio", RADIO_KEYWORDS, "Radio / Médias")
+                        showAlgerianRadioDialog(autoPlayIfIdle = true, initialStation = station)
+                    }
+                    "stop_radio" -> {
+                        performed.add("Radio arrêtée")
+                        AlgerianRadioEngine.stop()
                     }
                     "open_drawer" -> {
                         performed.add("Applications")
@@ -3352,6 +3779,7 @@ class MainActivity : Activity(), SensorEventListener {
             voiceListeningUiUpdater = null
             voiceStatusSetter = null
             voiceCommandDispatcher = null
+            pendingVoiceCallCallback = null
             if (activeVoiceDialog === dialog) activeVoiceDialog = null
         }
 

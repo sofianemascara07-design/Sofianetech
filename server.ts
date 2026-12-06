@@ -2165,7 +2165,7 @@ Analyse la commande et produis un objet JSON strict :
 
 Règles de mapping multi-langues (FR / AR / Darija / EN) :
 - Appels téléphoniques ("appelle ...", "اتصل بـ ...", "3ayet l ...", "sonner ...", "call ...") -> type: "make_call", params: { target: "nom ou numéro extrait" }
-- Réseaux sociaux & applis ("ouvre whatsapp/facebook/instagram/tiktok/youtube/telegram/messenger/waze/maps", "افتح واتساب / فيسبوك / تيكتوك / يوتيوب", "7el whatsapp / fb / insta / tiktok") -> type: "open_social", params: { app: "whatsapp" | "facebook" | "instagram" | "tiktok" | "youtube" | "telegram" | "messenger" | "waze" | "maps" }
+- Réseaux sociaux & applis ("ouvre whatsapp/facebook/instagram/tiktok/youtube/telegram/messenger/waze/maps", "افتح واتساب / فيسبوك / تيكتوك / يوتيوب", "7el whatsapp / fb / insta / tiktok") -> type: "open_social", params: { app: "whatsapp" | "facebook" | "instagram" | "tiktok" | "youtube" | "telegram" | "messenger" | "waze" | "maps", query?: "terme de recherche YouTube ou destination GPS si précisés" }
 - Tâches / rappels ("rappelle-moi ...", "ajoute tâche ...", "فكرني ...", "دير مهمة ...", "fakerni ...", "remind me ...") -> type: "create_task", params: { title: "texte de la tâche" }
 - Habitacle :
   * Verrouiller portes / fermer voiture / ghlaq lbiban / غلق البيبان / اغلق الابواب / lock doors -> type: "doors_lock"
@@ -2249,17 +2249,17 @@ Ne réponds qu'avec le JSON valide, sans balises markdown ni texte supplémentai
 
     // 1. Calls (FR / AR / Darija / EN)
     const callMatch = cleanText.match(
-      /(?:appelle|appeler|téléphone à|telephone a|sonne à|3ayet l|3ayat l|عيط لـ?|اتصل بـ?|كلم|call|dial)\s+([^,.;]+)/i
+      /(?:appelle[- ]moi|appelle|appeler|passe un appel à|téléphone à|telephone a|sonne à|3ayet l|3ayat l|عيط لـ?|اتصل بـ?|كلم|call|dial)\s+([^,.;]+)/i
     );
     if (callMatch && callMatch[1]) {
       const target = callMatch[1].trim();
       actions.push({ type: 'make_call', params: { target } });
       replies.push(
         safeVoiceLang === 'en-US'
-          ? `Preparing call to ${target}.`
+          ? `Calling ${target}.`
           : safeVoiceLang === 'ar-SA' || safeVoiceLang === 'ar-DZ'
-          ? `جاري تحضير الاتصال بـ ${target}.`
-          : `Préparation de l'appel vers ${target}.`
+          ? `جاري الاتصال بـ ${target}.`
+          : `Appel vers ${target}.`
       );
     }
 
@@ -2277,9 +2277,23 @@ Ne réponds qu'avec le JSON valide, sans balises markdown ni texte supplémentai
     ];
     for (const s of socialMap) {
       if (s.keywords.some((kw) => lower.includes(kw))) {
-        actions.push({ type: 'open_social', params: { app: s.app, label: s.label } });
+        let query = '';
+        if (s.app === 'youtube') {
+          query = cleanText
+            .replace(/(?:et\s+)?(?:mets|met|mettre|joue|jouer|cherche|chercher|recherche|regarde|lance|lancer|ouvre|ouvrir|شغل|ابحث عن|ابحث|افتح|play|search|watch)\s+/gi, ' ')
+            .replace(/(?:sur|dans|on|via|في|على)\s+(?:youtube|يوتيوب)/gi, ' ')
+            .replace(/\byoutube\b|يوتيوب/gi, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        }
+        actions.push({
+          type: 'open_social',
+          params: query ? { app: s.app, label: s.label, query } : { app: s.app, label: s.label },
+        });
         replies.push(
-          safeVoiceLang === 'en-US'
+          query
+            ? `Recherche ${s.label} : ${query}.`
+            : safeVoiceLang === 'en-US'
             ? `Opening ${s.label}.`
             : safeVoiceLang === 'ar-SA' || safeVoiceLang === 'ar-DZ'
             ? `جاري فتح ${s.label}.`
