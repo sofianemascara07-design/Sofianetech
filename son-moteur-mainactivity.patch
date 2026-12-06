@@ -1,0 +1,90 @@
+--- a/AutoProdzLauncher/app/src/main/java/dz/autoprodz/launcher/MainActivity.kt	2026-12-05 16:51:03.854397887 +0000
++++ b/AutoProdzLauncher/app/src/main/java/dz/autoprodz/launcher/MainActivity.kt	2026-12-06 10:23:36.485403508 +0000
+@@ -184,6 +184,7 @@
+     private var lastLocation: Location? = null
+     private var tripMeters: Float = 0f
+     private var gpsSpeedKmh: Int? = null
++    private val engineSound by lazy { EngineSound(applicationContext) }
+     private var gpsAltitudeM: Int? = null
+ 
+     private var accelVals: FloatArray? = null
+@@ -213,6 +214,7 @@
+     private val gpsListener = object : LocationListener {
+         override fun onLocationChanged(location: Location) {
+             gpsSpeedKmh = if (location.hasSpeed()) (location.speed * 3.6f).roundToInt().coerceAtLeast(0) else 0
++            feedEngine()
+             if (location.hasAltitude()) {
+                 gpsAltitudeM = location.altitude.roundToInt()
+             }
+@@ -245,6 +247,11 @@
+         if (isPro) {
+             dayNightMode = DayNightMode.AUTO
+             is3DMode = true
++            engineSound.configure(
++                prefs.getInt("engine_profile", 5),
++                prefs.getInt("engine_vol", 60) / 100f,
++                prefs.getBoolean("engine_pops", true)
++            )
+         }
+ 
+         obdClient = Obd2ProClient(applicationContext) { telemetry ->
+@@ -506,6 +513,17 @@
+         findViewById<Button>(R.id.btn_drawer_refresh).setOnClickListener { loadApps() }
+     }
+ 
++    /** Envoie vitesse, régime et pédale au son moteur : OBD2 si connecté, sinon GPS. */
++    private fun feedEngine() {
++        if (!isPro) return
++        val o = latestObd
++        engineSound.update(
++            if (o.connected && o.speedKmh != null) o.speedKmh else gpsSpeedKmh,
++            if (o.connected) o.rpm else null,
++            if (o.connected) o.throttlePct else null
++        )
++    }
++
+     private fun configureEditionUi() {
+         if (isPro) return
+         btnObd.visibility = View.GONE
+@@ -566,6 +584,7 @@
+ 
+     override fun onResume() {
+         super.onResume()
++        if (isPro && prefs.getBoolean("engine_on", false)) engineSound.start()
+         val timeFilter = IntentFilter().apply {
+             addAction(Intent.ACTION_TIME_TICK)
+             addAction(Intent.ACTION_TIME_CHANGED)
+@@ -606,6 +625,7 @@
+ 
+     override fun onPause() {
+         super.onPause()
++        engineSound.stop()   // le son ne joue que lorsque le launcher est à l'écran
+         try { unregisterReceiver(timeReceiver) } catch (_: Exception) {}
+         try { unregisterReceiver(packageReceiver) } catch (_: Exception) {}
+         try { locationManager?.removeUpdates(gpsListener) } catch (_: Exception) {}
+@@ -713,7 +733,8 @@
+                     "Mode Jour / Nuit (${dayNightMode.shortLabel})",
+                     "Thèmes Cockpit par marque (${activeTheme.badge})",
+                     "Importer une photo de ma voiture (Galerie)",
+-                    "Adapter la taille d'écran (${activeProfile.label})"
++                    "Adapter la taille d'écran (${activeProfile.label})",
++                    "Son moteur (${if (prefs.getBoolean("engine_on", false)) "Activé" else "Désactivé"})"
+                 )
+             ) { _, which ->
+                 when (which) {
+@@ -733,6 +754,7 @@
+                     4 -> showCarThemePickerDialog()
+                     5 -> openCarPhotoPicker()
+                     6 -> showTabletProfilePickerDialog()
++                    7 -> EngineSoundDialog.show(this, engineSound, prefs) { }
+                 }
+             }
+             .setNegativeButton("Fermer", null)
+@@ -1652,6 +1674,7 @@
+ 
+     private fun applyObdTelemetry(t: ObdTelemetry) {
+         latestObd = t
++        feedEngine()
+         val density = resources.displayMetrics.density
+         val accentHex = currentAccentHex()
+         val accent = Color.parseColor(accentHex)
