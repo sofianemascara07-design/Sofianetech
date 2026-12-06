@@ -34,10 +34,44 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
-      - name: Build Standard & Pro Debug APKs
+      - name: Prepare Release Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KS_FILE="$RUNNER_TEMP/autoprodz-release.jks"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS_FILE"
+            echo "ANDROID_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "Keystore officiel chargé depuis GitHub Secrets."
+          else
+            # Fallback CI keystore pour signer un APK Release installable (ajoutez ANDROID_KEYSTORE_BASE64 en secret pour pérenniser les mises à jour OTA)
+            CI_PASS="autoprodz_ci_release_key"
+            keytool -genkeypair -v \
+              -keystore "$KS_FILE" \
+              -alias autoprodz \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -storepass "$CI_PASS" -keypass "$CI_PASS" \
+              -dname "CN=AutoPro DZ, O=AutoProdz, C=DZ" >/dev/null 2>&1
+            echo "ANDROID_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=autoprodz" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+            echo "Keystore CI temporaire généré (pensez à configurer ANDROID_KEYSTORE_BASE64 dans GitHub Secrets)."
+          fi
+
+      - name: Run Unit Tests & Build Signed Release APKs
+        env:
+          LAUNCHER_LICENSE_PUBLIC_KEY: ${{ secrets.LAUNCHER_LICENSE_PUBLIC_KEY }}
+          LICENSE_API_BASE: ${{ secrets.LICENSE_API_BASE }}
         run: |
           set -o pipefail
-          gradle testProDebugUnitTest assembleStandardDebug assembleProDebug --no-daemon 2>&1 | tee /tmp/gradle-build.log
+          gradle testProDebugUnitTest assembleStandardRelease assembleProRelease --no-daemon 2>&1 | tee /tmp/gradle-build.log
 
       - name: Publish Gradle Failure Summary
         if: failure()
@@ -53,18 +87,18 @@ jobs:
           print("::error::" + msg[:1500])
           ' || true
 
-      - name: Upload Pro APK artifact
+      - name: Upload Pro Release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: autoprodz-launcher-pro-apk
-          path: AutoProdzLauncher/app/build/outputs/apk/pro/debug/*.apk
+          path: AutoProdzLauncher/app/build/outputs/apk/pro/release/*.apk
           retention-days: 90
 
-      - name: Upload Standard APK artifact
+      - name: Upload Standard Release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: autoprodz-launcher-standard-apk
-          path: AutoProdzLauncher/app/build/outputs/apk/standard/debug/*.apk
+          path: AutoProdzLauncher/app/build/outputs/apk/standard/release/*.apk
           retention-days: 90
 
       - name: Remove old public Release if present
@@ -73,25 +107,29 @@ jobs:
         run: |
           gh release delete autoprodz-launcher-latest --repo "${{ github.repository }}" --yes --cleanup-tag >/dev/null 2>&1 || true
 
-      - name: Sync Standard & Pro APKs to AutoPro Protected Vault
+      - name: Sync Standard & Pro Release APKs to AutoPro Protected Vault
         env:
           AUTOPRO_VAULT_UPLOAD_URL: ${{ secrets.AUTOPRO_VAULT_UPLOAD_URL }}
           VAULT_CI_UPLOAD_TOKEN: ${{ secrets.VAULT_CI_UPLOAD_TOKEN }}
         run: |
-          cp app/build/outputs/apk/standard/debug/app-standard-debug.apk /tmp/AutoProdzLauncher-Standard.apk
-          cp app/build/outputs/apk/pro/debug/app-pro-debug.apk /tmp/AutoProdzLauncher-Pro.apk
+          cp app/build/outputs/apk/standard/release/app-standard-release.apk /tmp/AutoProdzLauncher-Standard.apk
+          cp app/build/outputs/apk/pro/release/app-pro-release.apk /tmp/AutoProdzLauncher-Pro.apk
           if [ -n "$AUTOPRO_VAULT_UPLOAD_URL" ] && [ -n "$VAULT_CI_UPLOAD_TOKEN" ]; then
             curl -fsS -X POST "$AUTOPRO_VAULT_UPLOAD_URL" \
               -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
               -H "X-AutoPro-Variant: standard" \
+              -H "X-AutoPro-Version-Code: 11" \
+              -H "X-AutoPro-Version-Name: 1.1" \
               -H "Content-Type: application/vnd.android.package-archive" \
               --data-binary @/tmp/AutoProdzLauncher-Standard.apk
             curl -fsS -X POST "$AUTOPRO_VAULT_UPLOAD_URL" \
               -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
               -H "X-AutoPro-Variant: pro" \
+              -H "X-AutoPro-Version-Code: 11" \
+              -H "X-AutoPro-Version-Name: 1.1" \
               -H "Content-Type: application/vnd.android.package-archive" \
               --data-binary @/tmp/AutoProdzLauncher-Pro.apk
-            echo "APKs Standard & Pro synchronisés automatiquement dans le Coffre AutoPro."
+            echo "APKs Release Standard & Pro synchronisés automatiquement dans le Coffre AutoPro."
           else
-            echo "Secrets Vault CI non configurés : les APKs restent uniquement en Artifacts privés GitHub Actions."
+            echo "Secrets Vault CI non configurés : les APKs Release restent uniquement en Artifacts privés GitHub Actions."
           fi

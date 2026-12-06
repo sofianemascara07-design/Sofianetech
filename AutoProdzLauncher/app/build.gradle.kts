@@ -1,7 +1,36 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+    ?: project.findProperty("ANDROID_KEYSTORE_PATH")?.toString()
+    ?: ""
+val ksStorePass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    ?: project.findProperty("ANDROID_KEYSTORE_PASSWORD")?.toString()
+    ?: ""
+val ksAlias = System.getenv("ANDROID_KEYSTORE_ALIAS")
+    ?: project.findProperty("ANDROID_KEYSTORE_ALIAS")?.toString()
+    ?: ""
+val ksKeyPass = System.getenv("ANDROID_KEY_PASSWORD")
+    ?: project.findProperty("ANDROID_KEY_PASSWORD")?.toString()
+    ?: ksStorePass
+
+val hasReleaseKeystore = ksPath.isNotBlank() && File(ksPath).exists() && ksStorePass.isNotBlank() && ksAlias.isNotBlank()
+
+val licenseApiBase = (System.getenv("LICENSE_API_BASE")
+    ?: project.findProperty("LICENSE_API_BASE")?.toString()
+    ?: "https://autopro-suitebacken.onrender.com")
+    .trimEnd('/')
+    .replace("\"", "\\\"")
+
+val launcherPublicKey = (System.getenv("LAUNCHER_LICENSE_PUBLIC_KEY")
+    ?: project.findProperty("LAUNCHER_LICENSE_PUBLIC_KEY")?.toString()
+    ?: "")
+    .trim()
+    .replace("\"", "\\\"")
 
 android {
     namespace = "dz.autoprodz.launcher"
@@ -11,9 +40,39 @@ android {
         applicationId = "dz.autoprodz.launcher"
         minSdk = 21
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.0"
+        versionCode = 11
+        versionName = "1.1"
         multiDexEnabled = false
+        buildConfigField("String", "LICENSE_API_BASE", "\"$licenseApiBase\"")
+        buildConfigField("String", "LAUNCHER_PUBLIC_KEY", "\"$launcherPublicKey\"")
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = File(ksPath)
+                storePassword = ksStorePass
+                keyAlias = ksAlias
+                keyPassword = ksKeyPass
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+        getByName("debug") {
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {
@@ -48,9 +107,9 @@ android {
 }
 
 dependencies {
+    implementation("androidx.core:core:1.8.0")
     implementation("androidx.media3:media3-exoplayer:1.3.1")
     implementation("androidx.media3:media3-exoplayer-rtsp:1.3.1")
     implementation("org.uvccamera:lib:0.0.13")
     testImplementation("junit:junit:4.13.2")
 }
-

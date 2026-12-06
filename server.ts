@@ -2875,6 +2875,55 @@ app.post('/api/admin/bootstrap', (req, res) => {
   });
 });
 
+// Launcher ECDSA P-256 Signing Helpers (private key strictly server-side; public SPKI safe for APK)
+let cachedLauncherEcdsa: { privateKey: crypto.KeyObject; publicKey: crypto.KeyObject; publicSpkiB64: string } | null = null;
+
+function getLauncherEcdsaKeys(): { privateKey: crypto.KeyObject; publicKey: crypto.KeyObject; publicSpkiB64: string } {
+  if (cachedLauncherEcdsa) return cachedLauncherEcdsa;
+  const rawEnv = (process.env.LAUNCHER_LICENSE_PRIVATE_KEY || '').trim();
+  let priv: crypto.KeyObject | null = null;
+  if (rawEnv) {
+    try {
+      const normalizedPem = rawEnv.includes('BEGIN ') ? rawEnv.replace(/\\n/g, '\n') : Buffer.from(rawEnv, 'base64');
+      priv = crypto.createPrivateKey(
+        typeof normalizedPem === 'string'
+          ? normalizedPem
+          : { key: normalizedPem, format: 'der', type: 'pkcs8' }
+      );
+    } catch {
+      priv = null;
+    }
+  }
+  if (priv) {
+    const pub = crypto.createPublicKey(priv);
+    const spkiDer = pub.export({ type: 'spki', format: 'der' }) as Buffer;
+    cachedLauncherEcdsa = { privateKey: priv, publicKey: pub, publicSpkiB64: spkiDer.toString('base64') };
+    return cachedLauncherEcdsa;
+  }
+  const pair = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const spkiDer = pair.publicKey.export({ type: 'spki', format: 'der' }) as Buffer;
+  cachedLauncherEcdsa = { privateKey: pair.privateKey, publicKey: pair.publicKey, publicSpkiB64: spkiDer.toString('base64') };
+  return cachedLauncherEcdsa;
+}
+
+function signLauncherOfflineKey(params: { deviceId: string; tier?: string; expEpochSec?: number }): string {
+  const { privateKey } = getLauncherEcdsaKeys();
+  const cleanId = params.deviceId.trim().toUpperCase();
+  const tier = (params.tier || 'pro').trim().toLowerCase();
+  const exp = Number.isFinite(params.expEpochSec) ? Math.max(0, Math.floor(params.expEpochSec!)) : 0;
+  const payload = `${cleanId}|${tier}|${exp}`;
+  const payloadB64u = Buffer.from(payload, 'utf8').toString('base64url');
+  const sig = crypto.sign('sha256', Buffer.from(payload, 'utf8'), { key: privateKey, dsaEncoding: 'der' });
+  return `AP2-${payloadB64u}.${sig.toString('base64url')}`;
+}
+
+function parseLauncherVersionCode(versionLabel?: string): number {
+  if (!versionLabel) return 10;
+  const vcMatch = versionLabel.match(/\bbc[:=]?(\d+)\b/i) || versionLabel.match(/\bv\d+\.\d+\.(\d+)\b/i);
+  if (vcMatch) return Math.max(10, Number(vcMatch[1]) || 10);
+  return 10;
+}
+
 // API: Cryptographic License & Admin Verification (Strict Subscriber Whitelist + Limited Demo)
 app.post('/api/license/verify', async (req, res) => {
   const { key, clientName, hwid, adminPasscode, mode } = req.body || {};
@@ -2935,9 +2984,14 @@ app.post('/api/license/verify', async (req, res) => {
       durationMinutes: 1,
     });
 
+    const offlineProof = resolvedAdminHwid
+      ? signLauncherOfflineKey({ deviceId: resolvedAdminHwid, tier: 'pro', expEpochSec: 0 })
+      : null;
+
     return res.json({
       valid: true,
       token,
+      offlineProof,
       message: 'Accès Administrateur authentifié.',
       license: buildAdminLicenseSessionPayload(resolvedAdminHwid),
     });
@@ -3019,9 +3073,15 @@ app.post('/api/license/verify', async (req, res) => {
     durationMinutes: 1,
   });
 
+  const offlineProof =
+    resolvedHwid && tier !== 'demo'
+      ? signLauncherOfflineKey({ deviceId: resolvedHwid, tier: 'pro', expEpochSec: 0 })
+      : null;
+
   return res.json({
     valid: true,
     token,
+    offlineProof,
     message: check.message,
     license: {
       maskedKey,
@@ -3108,6 +3168,45 @@ app.get('/api/license/status', (_req, res) => {
 // ==========================================
 // ADMIN CONSOLE APIS (PROTECTED BY BEARER ADMIN TOKEN)
 // ==========================================
+app.get('/api/admin/launcher-license/public-key', requireAdmin, (_req, res) => {
+  const { publicSpkiB64 } = getLauncherEcdsaKeys();
+  return res.json({
+    success: true,
+    algorithm: 'ECDSA-P256-SHA256',
+    publicSpkiB64,
+    configuredFromEnv: Boolean((process.env.LAUNCHER_LICENSE_PRIVATE_KEY || '').trim()),
+  });
+});
+
+app.post('/api/admin/launcher-license/issue', requireAdmin, (req, res) => {
+  const { deviceId, tier, expiresDays } = req.body || {};
+  const cleanDevice = typeof deviceId === 'string' ? deviceId.trim().toUpperCase() : '';
+  if (!cleanDevice || (cleanDevice !== '*' && !/^APDZ-[A-Z0-9-]{4,24}$/.test(cleanDevice))) {
+    return res.status(400).json({
+      success: false,
+      error: 'ID poste invalide (attendu : APDZ-XXXX-XXXX ou *).',
+    });
+  }
+  const daysNum = Number(expiresDays);
+  const expEpochSec =
+    Number.isFinite(daysNum) && daysNum > 0
+      ? Math.floor(Date.now() / 1000 + daysNum * 86400)
+      : 0;
+  const offlineKey = signLauncherOfflineKey({
+    deviceId: cleanDevice,
+    tier: typeof tier === 'string' && tier.trim() ? tier.trim().toLowerCase() : 'pro',
+    expEpochSec,
+  });
+  const { publicSpkiB64 } = getLauncherEcdsaKeys();
+  return res.status(201).json({
+    success: true,
+    deviceId: cleanDevice,
+    expEpochSec,
+    offlineKey,
+    publicSpkiB64,
+  });
+});
+
 app.get('/api/admin/overview', requireAdmin, (_req, res) => {
   return res.json({
     success: true,
@@ -4902,6 +5001,15 @@ app.post(
       return res.status(400).json({ success: false, error: 'Signature APK/ZIP invalide.' });
     }
 
+    const rawVersionCode = Number(req.header('x-autopro-version-code') || 0);
+    const rawVersionName = (req.header('x-autopro-version-name') || '').trim();
+    const versionSuffix =
+      Number.isFinite(rawVersionCode) && rawVersionCode > 0
+        ? `v${rawVersionName || '1.0'}.bc${Math.floor(rawVersionCode)}`
+        : variant === 'standard'
+        ? 'v1.0-standard'
+        : 'v1.0-pro';
+
     const tempPath = saasDatabase.resolveVaultChunkPath(crypto.randomUUID(), '.part');
     try {
       fs.writeFileSync(tempPath, body);
@@ -4910,20 +5018,20 @@ app.post(
           ? saasDatabase.saveVaultPackageFromFile({
               title: 'AutoProdz Launcher Standard',
               originalFileName: 'AutoProdzLauncher-Standard.apk',
-              version: 'v1.0-standard',
+              version: versionSuffix,
               category: 'APK Android',
               allowedTiers: ['master', 'tablette_chinois', 'reprog', 'standard'],
               notes:
-                'Build officiel Standard (Sans 3D, Sans TPMS, Sans OBD2) · [AUTOPRODZ_STANDARD]',
+                'Build officiel Standard Release (Sans 3D, Sans TPMS, Sans OBD2) · [AUTOPRODZ_STANDARD]',
               sourceFilePath: tempPath,
             })
           : saasDatabase.saveVaultPackageFromFile({
               title: 'AutoProdz Launcher Pro (Officiel)',
               originalFileName: 'AutoProdzLauncher-Pro.apk',
-              version: 'v1.0-pro',
+              version: versionSuffix,
               category: 'APK Android',
               allowedTiers: ['master', 'tablette_chinois', 'reprog', 'standard'],
-              notes: `Build officiel PRO sécurisé (${AUTOPRODZ_REPO}) · [AUTOPRODZ_PRO] · Accès Payant Clients / Admin`,
+              notes: `Build officiel PRO Release sécurisé (${AUTOPRODZ_REPO}) · [AUTOPRODZ_PRO] · Accès Payant Clients / Admin`,
               sourceFilePath: tempPath,
             });
       if (!saved.ok) {
@@ -5030,6 +5138,106 @@ app.get('/api/vault/launcher-standard/download', openAccessOrAuth, async (req: A
     compiledOnGithub: isCompiledOnGh,
     missingGithubToken: !hasToken,
     error: errorMessage,
+  });
+});
+
+app.get('/api/launcher/latest', async (req, res) => {
+  const rawEdition = String(req.query.edition || 'pro').trim().toLowerCase();
+  const edition: 'standard' | 'pro' = rawEdition === 'standard' ? 'standard' : 'pro';
+  const vaultFile =
+    edition === 'standard'
+      ? saasDatabase.findActiveAutoProdzStandardFile()
+      : saasDatabase.findActiveVaultFileForRepo(AUTOPRODZ_REPO);
+
+  if (vaultFile) {
+    const versionCode = parseLauncherVersionCode(vaultFile.version);
+    const versionName = (vaultFile.version || '1.0').replace(/\.bc\d+/i, '');
+    return res.json({
+      success: true,
+      edition,
+      available: true,
+      versionCode,
+      versionName,
+      sizeBytes: vaultFile.sizeBytes || 0,
+      sha256: vaultFile.sha256 || '',
+      requiresAuth: edition === 'pro',
+      changelog: `AutoProdz Launcher ${edition.toUpperCase()} (${versionName}) · Mise à jour OTA officielle`,
+      downloadUrl: `/api/launcher/ota-download?edition=${edition}`,
+    });
+  }
+
+  const compiledOnGh = await checkGithubArtifactCompiled(
+    edition === 'standard' ? 'autoprodz-launcher-standard-apk' : 'autoprodz-launcher-pro-apk'
+  );
+  return res.json({
+    success: true,
+    edition,
+    available: compiledOnGh && Boolean((process.env.GITHUB_TOKEN || '').trim()),
+    versionCode: 10,
+    versionName: '1.0',
+    sizeBytes: 0,
+    sha256: '',
+    requiresAuth: edition === 'pro',
+    changelog: 'Aucune mise à jour OTA plus récente disponible pour le moment.',
+    downloadUrl: `/api/launcher/ota-download?edition=${edition}`,
+  });
+});
+
+app.get('/api/launcher/ota-download', openAccessOrAuth, async (req: AuthenticatedRequest, res) => {
+  const rawEdition = String(req.query.edition || 'pro').trim().toLowerCase();
+  const edition: 'standard' | 'pro' = rawEdition === 'standard' ? 'standard' : 'pro';
+
+  if (edition === 'pro') {
+    let authorized = Boolean(req.authSession);
+    if (!authorized) {
+      const licenseKey = String(req.header('x-license-key') || req.query.licenseKey || '').trim();
+      const hwid = String(req.header('x-device-hwid') || req.query.hwid || '').trim();
+      if (licenseKey) {
+        const check = saasDatabase.verifyLicenseOrDemo({ key: licenseKey, hwid });
+        authorized = Boolean(check.valid && check.subscriber);
+      }
+    }
+    if (!authorized) {
+      return res.status(401).json({
+        success: false,
+        error: 'Authentification ou clé de licence Pro requise pour la mise à jour OTA Pro.',
+      });
+    }
+  }
+
+  const vaultFile =
+    edition === 'standard'
+      ? saasDatabase.findActiveAutoProdzStandardFile()
+      : saasDatabase.findActiveVaultFileForRepo(AUTOPRODZ_REPO);
+
+  if (vaultFile) {
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="AutoProdzLauncher-${edition === 'standard' ? 'Standard' : 'Pro'}.apk"`
+    );
+    if (vaultFile.sha256) res.setHeader('X-AutoPro-Sha256', vaultFile.sha256);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.sendFile(vaultFile.filePath);
+  }
+
+  const ghApk = await fetchAutoProdzApkFromPrivateGithub(edition);
+  if (ghApk) {
+    const sha256 = crypto.createHash('sha256').update(ghApk).digest('hex');
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="AutoProdzLauncher-${edition === 'standard' ? 'Standard' : 'Pro'}.apk"`
+    );
+    res.setHeader('Content-Length', String(ghApk.length));
+    res.setHeader('X-AutoPro-Sha256', sha256);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(ghApk);
+  }
+
+  return res.status(404).json({
+    success: false,
+    error: 'Paquet OTA indisponible sur le serveur pour le moment.',
   });
 });
 

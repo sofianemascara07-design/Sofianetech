@@ -180,7 +180,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     private var allApps: List<AppItem> = emptyList()
 
-    private val isPro: Boolean = BuildConfig.IS_PRO
+    private val isPro: Boolean get() = LicenseManager.isPro(this)
 
     // Active Car Theme, Ambient Color, Day/Night, 3D & Tablet Screen Profile
     private var activeTheme: CockpitCarTheme = CockpitThemes.ALL_THEMES.first()
@@ -304,6 +304,26 @@ class MainActivity : Activity(), SensorEventListener {
                     closeDrawer()
                 }
             }
+        }
+
+        if (OnboardingWizard.shouldShowOnStartup(prefs)) {
+            uiHandler.post {
+                if (!isFinishing) {
+                    OnboardingWizard.show(
+                        this,
+                        prefs,
+                        onOpenObd = { if (isPro) handleObdClick() }
+                    ) {
+                        recreate()
+                    }
+                }
+            }
+        } else {
+            uiHandler.postDelayed({
+                if (!isFinishing) {
+                    OtaUpdater.checkInBackgroundIfDue(this)
+                }
+            }, 4500L)
         }
     }
 
@@ -482,7 +502,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
         btnThemeGpsTile.setOnClickListener {
-            if (!isPro) {
+            if (!isPro && !BuildConfig.IS_PRO) {
                 showTabletProfilePickerDialog()
             } else {
                 showThemeAndTabletDialog()
@@ -786,19 +806,48 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun showThemeAndTabletDialog() {
         if (!isPro) {
+            if (BuildConfig.IS_PRO) {
+                val licStatus = LicenseManager.getStatus(this)
+                AlertDialog.Builder(this)
+                    .setTitle("AutoProdz PRO · ${licStatus.deviceId}")
+                    .setItems(
+                        arrayOf(
+                            "🔑 Activer Licence PRO / Essai 48h",
+                            "🔄 Vérifier les mises à jour OTA (v${BuildConfig.VERSION_NAME})",
+                            "🧭 Assistant de configuration initiale",
+                            "Adapter la taille d'écran (${activeProfile.label})",
+                            "Importer une photo de ma voiture (Galerie)"
+                        )
+                    ) { _, which ->
+                        when (which) {
+                            0 -> LicenseManager.showActivationDialog(this) { recreate() }
+                            1 -> OtaUpdater.checkManually(this)
+                            2 -> OnboardingWizard.show(this, prefs, onOpenObd = { if (isPro) handleObdClick() }) { recreate() }
+                            3 -> showTabletProfilePickerDialog()
+                            4 -> openCarPhotoPicker()
+                        }
+                    }
+                    .setNegativeButton("Fermer", null)
+                    .show()
+                return
+            }
             AlertDialog.Builder(this)
                 .setTitle("AutoProdz Launcher Standard")
                 .setItems(
                     arrayOf(
                         "Adapter la taille d'écran (${activeProfile.label})",
                         "Importer une photo de ma voiture (Galerie)",
+                        "🔄 Vérifier les mises à jour OTA (v${BuildConfig.VERSION_NAME})",
+                        "🧭 Assistant de configuration initiale",
                         "Débloquer Version PRO (Thèmes 3D · OBD2 Pro · Pneus TPMS)"
                     )
                 ) { _, which ->
                     when (which) {
                         0 -> showTabletProfilePickerDialog()
                         1 -> openCarPhotoPicker()
-                        2 -> AlertDialog.Builder(this)
+                        2 -> OtaUpdater.checkManually(this)
+                        3 -> OnboardingWizard.show(this, prefs, onOpenObd = {}) { recreate() }
+                        4 -> AlertDialog.Builder(this)
                             .setTitle("AutoProdz Launcher PRO (Payante)")
                             .setMessage(
                                 "La version PRO inclut :\n" +
@@ -819,6 +868,7 @@ class MainActivity : Activity(), SensorEventListener {
         }
 
         val colorObj = CockpitThemes.accentById(activeColorId)
+        val licStatus = LicenseManager.getStatus(this)
         AlertDialog.Builder(this)
             .setTitle("Thèmes 3D, Couleurs & Fonctions Pro")
             .setItems(
@@ -833,7 +883,10 @@ class MainActivity : Activity(), SensorEventListener {
                     "Adapter la taille d'écran (${activeProfile.label})",
                     "Son moteur (${if (prefs.getBoolean("engine_on", false)) "Activé" else "Désactivé"})",
                     "Jauges Sport & Force-G (Canvas)",
-                    "Caméras (Wi-Fi / RTSP / USB / Interne)"
+                    "Caméras (Wi-Fi / RTSP / USB / Interne)",
+                    "🔑 Licence (${licStatus.modeLabel})",
+                    "🔄 Mise à jour OTA (v${BuildConfig.VERSION_NAME})",
+                    "🧭 Assistant 1er démarrage"
                 )
             ) { _, which ->
                 when (which) {
@@ -862,6 +915,9 @@ class MainActivity : Activity(), SensorEventListener {
                     ) {}
                     9 -> startActivity(Intent(this, GaugeClusterActivity::class.java))
                     10 -> startActivity(Intent(this, CameraActivity::class.java))
+                    11 -> LicenseManager.showActivationDialog(this) { recreate() }
+                    12 -> OtaUpdater.checkManually(this)
+                    13 -> OnboardingWizard.show(this, prefs, onOpenObd = { handleObdClick() }) { recreate() }
                 }
             }
             .setNegativeButton("Fermer", null)
@@ -2337,6 +2393,11 @@ class MainActivity : Activity(), SensorEventListener {
                     launchDirectVoiceCall(target, allowPermPrompt = false, actionRow = null, onReplyUpdate = null)
                 }
             }
+            return
+        }
+        if (requestCode == OnboardingWizard.REQ_ONBOARDING_PERMS) {
+            startGpsIfPermitted()
+            Toast.makeText(this, "Autorisations mises à jour", Toast.LENGTH_SHORT).show()
             return
         }
         if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) return

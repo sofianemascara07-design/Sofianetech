@@ -1506,7 +1506,7 @@ export class AutoProDatabase {
     });
   }
 
-  public findActiveVaultFileForRepo(repo: string): { fileName: string; filePath: string; sizeBytes?: number; version?: string } | null {
+  public findActiveVaultFileForRepo(repo: string): { fileName: string; filePath: string; sizeBytes?: number; version?: string; sha256?: string } | null {
     const needle = repo.trim().toLowerCase();
     const isAutoProdzRepo = needle === 'sofianemascara07-design/sofianetech';
     for (const item of this.vaultPackages) {
@@ -1522,7 +1522,7 @@ export class AutoProDatabase {
       const autoProdzApkMatch =
         isAutoProdzRepo &&
         item.extension === '.apk' &&
-        (/autoprodz.*launcher/i.test(hay) || /app-pro-debug\.apk/i.test(item.fileName));
+        (/autoprodz.*launcher/i.test(hay) || /app-pro-(debug|release)\.apk/i.test(item.fileName));
       if (notesMatch || autoProdzApkMatch) {
         try {
           const fp = this.resolveVaultFilePath(item.storedFileName);
@@ -1532,6 +1532,7 @@ export class AutoProDatabase {
               filePath: fp,
               sizeBytes: item.sizeBytes,
               version: item.version,
+              sha256: item.sha256,
             };
           }
         } catch {
@@ -1542,7 +1543,7 @@ export class AutoProDatabase {
     return null;
   }
 
-  public findActiveAutoProdzStandardFile(): { fileName: string; filePath: string; sizeBytes?: number; version?: string } | null {
+  public findActiveAutoProdzStandardFile(): { fileName: string; filePath: string; sizeBytes?: number; version?: string; sha256?: string } | null {
     for (const item of this.vaultPackages) {
       if (!item.isActive || item.extension !== '.apk') continue;
       const notesLower = (item.notes || '').toLowerCase();
@@ -1550,7 +1551,7 @@ export class AutoProDatabase {
       if (
         notesLower.includes('[autoprodz_standard]') ||
         /autoprodz.*standard/i.test(hay) ||
-        /app-standard-debug\.apk/i.test(item.fileName)
+        /app-standard-(debug|release)\.apk/i.test(item.fileName)
       ) {
         try {
           const fp = this.resolveVaultFilePath(item.storedFileName);
@@ -1560,6 +1561,7 @@ export class AutoProDatabase {
               filePath: fp,
               sizeBytes: item.sizeBytes,
               version: item.version,
+              sha256: item.sha256,
             };
           }
         } catch {
