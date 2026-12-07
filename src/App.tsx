@@ -495,6 +495,7 @@ export default function App() {
             licenseSession={licenseSession}
             downloadsRequirePermission={downloadsRequirePermission}
             onOpenLicenseModal={() => setAuthGateModalTab('subscriber')}
+            onOpenAdminPanel={() => setActiveTab('admin')}
           />
         )}
 

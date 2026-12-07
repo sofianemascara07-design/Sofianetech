@@ -26,9 +26,13 @@ import {
   ChevronUp,
   Car,
   X,
+  UserPlus,
+  Users,
 } from 'lucide-react';
 import {
   LicenseSession,
+  LicenseTier,
+  SubscriberRecord,
   SubscriberVaultPackage,
   VaultFileCategory,
   VaultPaidTier,
@@ -46,6 +50,7 @@ interface VaultDownloadsPanelProps {
   licenseSession: LicenseSession;
   downloadsRequirePermission?: boolean;
   onOpenLicenseModal?: () => void;
+  onOpenAdminPanel?: () => void;
 }
 
 interface PackAppItemManifest {
@@ -367,6 +372,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   licenseSession,
   downloadsRequirePermission = true,
   onOpenLicenseModal,
+  onOpenAdminPanel,
 }) => {
   const isAdmin = Boolean(licenseSession.isAdmin);
   const isDemo = licenseSession.tier === 'demo';
@@ -423,6 +429,122 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   const [uploading, setUploading] = useState<boolean>(false);
   const [uploadProgressPct, setUploadProgressPct] = useState<number>(0);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
+
+  // Admin Key Generator State (directly in Coffre)
+  const [keyGenMode, setKeyGenMode] = useState<'subscriber' | 'offline'>('subscriber');
+  const [subClientName, setSubClientName] = useState<string>('');
+  const [subPhone, setSubPhone] = useState<string>('');
+  const [subTier, setSubTier] = useState<LicenseTier>('tablette_chinois');
+  const [subBoundHwid, setSubBoundHwid] = useState<string>('');
+  const [subNotes, setSubNotes] = useState<string>('');
+  const [subDemoMinutes, setSubDemoMinutes] = useState<number>(10);
+  const [creatingSubKey, setCreatingSubKey] = useState<boolean>(false);
+  const [createdSubResult, setCreatedSubResult] = useState<SubscriberRecord | null>(null);
+
+  const [offlineDeviceId, setOfflineDeviceId] = useState<string>('*');
+  const [offlineDays, setOfflineDays] = useState<number>(0);
+  const [issuingOfflineKey, setIssuingOfflineKey] = useState<boolean>(false);
+  const [issuedOfflineResult, setIssuedOfflineResult] = useState<{
+    deviceId: string;
+    offlineKey: string;
+    publicSpkiB64: string;
+    expEpochSec: number;
+  } | null>(null);
+  const [copiedKeyTag, setCopiedKeyTag] = useState<string | null>(null);
+
+  const copyTextWithBadge = (tag: string, value: string) => {
+    navigator.clipboard.writeText(value);
+    setCopiedKeyTag(tag);
+    setTimeout(() => setCopiedKeyTag((prev) => (prev === tag ? null : prev)), 2000);
+  };
+
+  const handleGenerateVaultSubscriberKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin) return;
+    if (!subClientName.trim()) {
+      setErrorMsg('Saisissez le nom du client ou du garage pour générer sa clé.');
+      return;
+    }
+    setCreatingSubKey(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await apiFetch('/api/admin/subscribers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientName: subClientName.trim(),
+          phone: subPhone.trim(),
+          tier: subTier,
+          maxDemoMinutes: subTier === 'demo' ? subDemoMinutes : null,
+          boundHwid: subBoundHwid.trim() || null,
+          notes: subNotes.trim() || 'Créé depuis le Coffre AutoPro',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success || !data?.subscriber) {
+        throw new Error(data?.error || 'Impossible de générer la clé abonné.');
+      }
+      setCreatedSubResult(data.subscriber);
+      setSubClientName('');
+      setSubPhone('');
+      setSubBoundHwid('');
+      setSubNotes('');
+      setStatusMsg(`Clé abonné générée pour ${data.subscriber.clientName} : ${data.subscriber.licenseKey}`);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Erreur réseau lors de la création de la clé abonné.');
+    } finally {
+      setCreatingSubKey(false);
+    }
+  };
+
+  const handleGenerateOfflineLauncherKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin) return;
+    const cleanDevice = offlineDeviceId.trim().toUpperCase() || '*';
+    setIssuingOfflineKey(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await apiFetch('/api/admin/launcher-license/issue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          deviceId: cleanDevice,
+          tier: 'pro',
+          expiresDays: offlineDays,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success || !data?.offlineKey) {
+        throw new Error(data?.error || 'Impossible de signer la clé hors-ligne AP2.');
+      }
+      setIssuedOfflineResult({
+        deviceId: data.deviceId,
+        offlineKey: data.offlineKey,
+        publicSpkiB64: data.publicSpkiB64 || '',
+        expEpochSec: Number(data.expEpochSec || 0),
+      });
+      setStatusMsg(`Clé hors-ligne Pro signée pour ${data.deviceId} !`);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Erreur réseau lors de la génération de la clé hors-ligne.');
+    } finally {
+      setIssuingOfflineKey(false);
+    }
+  };
+
+  const buildSubscriberWhatsAppUrl = (sub: SubscriberRecord) => {
+    const cleanPhone = (sub.phone || '').replace(/[^0-9]/g, '');
+    const intlPhone = cleanPhone.startsWith('0')
+      ? `213${cleanPhone.slice(1)}`
+      : cleanPhone;
+    const msg = encodeURIComponent(
+      `Salam ${sub.clientName},\nVoici votre clé officielle AutoProdz Coffre & Launcher Pro :\n🔑 Clé : ${sub.licenseKey}\n📦 Formule : ${sub.tier.toUpperCase()}\n🌐 Coffre : https://autoprodz-a7071.web.app`
+    );
+    return intlPhone
+      ? `https://api.whatsapp.com/send?phone=${intlPhone}&text=${msg}`
+      : `https://api.whatsapp.com/send?text=${msg}`;
+  };
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
@@ -1327,6 +1449,272 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
         <div className="p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-500/60 text-emerald-200 text-xs flex items-start gap-2.5">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
           <span>{statusMsg}</span>
+        </div>
+      )}
+
+      {/* ADMIN KEY GENERATOR PANEL DIRECTLY IN COFFRE */}
+      {isAdmin && (
+        <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-950/50 via-slate-900 to-cyan-950/40 border border-emerald-500/45 space-y-4 shadow-lg">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-extrabold text-emerald-300 flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-emerald-400" />
+                <span>Générer une Clé Abonné depuis le Coffre</span>
+              </h2>
+              <p className="text-[11px] text-slate-300 mt-0.5">
+                Créez ici soit une <strong>Clé Abonné (AUTOPRO-...)</strong> pour le Coffre + Launcher Pro en ligne,
+                soit une <strong>Clé Hors-Ligne (AP2-...)</strong> pour poste sans Internet.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setKeyGenMode('subscriber')}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                  keyGenMode === 'subscriber'
+                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                    : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                }`}
+              >
+                Clé Abonné (AUTOPRO)
+              </button>
+              <button
+                type="button"
+                onClick={() => setKeyGenMode('offline')}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                  keyGenMode === 'offline'
+                    ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                    : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-slate-500'
+                }`}
+              >
+                Clé Hors-Ligne Poste (AP2)
+              </button>
+              {onOpenAdminPanel && (
+                <button
+                  type="button"
+                  onClick={onOpenAdminPanel}
+                  className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Liste Abonnés</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {keyGenMode === 'subscriber' ? (
+            <form onSubmit={handleGenerateVaultSubscriberKey} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Nom Client / Garage *
+                  </label>
+                  <input
+                    type="text"
+                    value={subClientName}
+                    onChange={(e) => setSubClientName(e.target.value)}
+                    placeholder="Ex: Sofiane Auto Mascara"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white focus:border-emerald-400 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Téléphone / WhatsApp
+                  </label>
+                  <input
+                    type="text"
+                    value={subPhone}
+                    onChange={(e) => setSubPhone(e.target.value)}
+                    placeholder="Ex: 0557XXXXXX"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono focus:border-emerald-400 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Formule d&apos;accès
+                  </label>
+                  <select
+                    value={subTier}
+                    onChange={(e) => setSubTier(e.target.value as LicenseTier)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white focus:border-emerald-400 outline-none"
+                  >
+                    <option value="tablette_chinois">Pass Apps Tiers · Coffre APK + Launcher Pro</option>
+                    <option value="master">Pass MASTER DZ (Tous Modules + Coffre)</option>
+                    <option value="standard">Pass Standard (Coffre APK)</option>
+                    <option value="reprog">Pass Reprog Pro (Coffre APK)</option>
+                    <option value="demo">Pass Démo Limité (Sans Téléchargement)</option>
+                  </select>
+                </div>
+                {subTier === 'demo' ? (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-amber-300 mb-1">
+                      Durée Démo (min)
+                    </label>
+                    <select
+                      value={subDemoMinutes}
+                      onChange={(e) => setSubDemoMinutes(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/50 text-amber-300 font-bold focus:border-amber-400 outline-none"
+                    >
+                      <option value={5}>5 min</option>
+                      <option value={10}>10 min</option>
+                      <option value={15}>15 min</option>
+                      <option value={30}>30 min</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      ID Poste (optionnel)
+                    </label>
+                    <input
+                      type="text"
+                      value={subBoundHwid}
+                      onChange={(e) => setSubBoundHwid(e.target.value)}
+                      placeholder="APDZ-XXXX-XXXX ou vide"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-cyan-300 font-mono focus:border-emerald-400 outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+                <input
+                  type="text"
+                  value={subNotes}
+                  onChange={(e) => setSubNotes(e.target.value)}
+                  placeholder="Note / Wilaya / Paiement (optionnel)"
+                  className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:border-emerald-400 outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={creatingSubKey}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 disabled:opacity-50 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-lg"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>{creatingSubKey ? 'Génération...' : 'Générer Clé Abonné'}</span>
+                </button>
+              </div>
+
+              {createdSubResult && (
+                <div className="p-3.5 rounded-xl bg-slate-950/90 border border-emerald-500/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="text-[11px] font-bold text-emerald-300">
+                      Clé prête pour {createdSubResult.clientName} ({createdSubResult.tier}) :
+                    </div>
+                    <div className="text-sm font-mono font-extrabold text-white select-all break-all">
+                      {createdSubResult.licenseKey}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => copyTextWithBadge('sub-key', createdSubResult.licenseKey)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-600 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedKeyTag === 'sub-key' ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedKeyTag === 'sub-key' ? 'Copié' : 'Copier'}</span>
+                    </button>
+                    <a
+                      href={buildSubscriberWhatsAppUrl(createdSubResult)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+                  </div>
+                </div>
+              )}
+            </form>
+          ) : (
+            <form onSubmit={handleGenerateOfflineLauncherKey} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs items-end">
+                <div className="sm:col-span-6">
+                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    ID Poste affiché dans AutoProdz Launcher (* = universel)
+                  </label>
+                  <input
+                    type="text"
+                    value={offlineDeviceId}
+                    onChange={(e) => setOfflineDeviceId(e.target.value.toUpperCase())}
+                    placeholder="APDZ-XXXX-XXXX ou *"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-cyan-300 font-mono focus:border-cyan-400 outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Validité
+                  </label>
+                  <select
+                    value={offlineDays}
+                    onChange={(e) => setOfflineDays(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white focus:border-cyan-400 outline-none"
+                  >
+                    <option value={0}>À vie (Illimitée)</option>
+                    <option value={30}>30 jours</option>
+                    <option value={90}>90 jours</option>
+                    <option value={365}>1 an (365 jours)</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-3">
+                  <button
+                    type="submit"
+                    disabled={issuingOfflineKey}
+                    className="w-full py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>{issuingOfflineKey ? 'Signature...' : 'Signer Clé AP2'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {issuedOfflineResult && (
+                <div className="p-3.5 rounded-xl bg-slate-950/90 border border-cyan-500/50 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-cyan-300">
+                        Clé Hors-Ligne signée ({issuedOfflineResult.deviceId}) :
+                      </div>
+                      <div className="text-xs font-mono font-bold text-white break-all select-all mt-0.5">
+                        {issuedOfflineResult.offlineKey}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyTextWithBadge('ap2-key', issuedOfflineResult.offlineKey)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-600 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      {copiedKeyTag === 'ap2-key' ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedKeyTag === 'ap2-key' ? 'Copié' : 'Copier Clé AP2'}</span>
+                    </button>
+                  </div>
+                  {issuedOfflineResult.publicSpkiB64 && (
+                    <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2 text-[10px]">
+                      <span className="text-slate-400 truncate font-mono">
+                        Clé publique APK (LAUNCHER_LICENSE_PUBLIC_KEY) : {issuedOfflineResult.publicSpkiB64}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyTextWithBadge('pub-spki', issuedOfflineResult.publicSpkiB64)}
+                        className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 shrink-0 cursor-pointer"
+                      >
+                        {copiedKeyTag === 'pub-spki' ? 'Copié' : 'Copier PubKey'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </form>
+          )}
         </div>
       )}
 
