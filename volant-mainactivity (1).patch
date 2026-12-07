@@ -1,0 +1,61 @@
+--- a/AutoProdzLauncher/app/src/main/java/dz/autoprodz/launcher/MainActivity.kt	2026-12-06 10:30:23.672801167 +0000
++++ b/AutoProdzLauncher/app/src/main/java/dz/autoprodz/launcher/MainActivity.kt	2026-12-06 15:46:38.222847042 +0000
+@@ -582,9 +582,15 @@
+         renderClimatePill(btnRecy, prefs.getBoolean("climate_recy", false))
+     }
+ 
++    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
++        if (SteeringWheel.onKey(this, event, engineSound)) return true
++        return super.dispatchKeyEvent(event)
++    }
++
+     override fun onResume() {
+         super.onResume()
+         if (isPro && prefs.getBoolean("engine_on", false)) engineSound.start()
++        SteeringWheel.attach(this, engineSound)
+         val timeFilter = IntentFilter().apply {
+             addAction(Intent.ACTION_TIME_TICK)
+             addAction(Intent.ACTION_TIME_CHANGED)
+@@ -626,6 +632,7 @@
+     override fun onPause() {
+         super.onPause()
+         engineSound.stop()   // le son ne joue que lorsque le launcher est à l'écran
++        SteeringWheel.detach(this)
+         try { unregisterReceiver(timeReceiver) } catch (_: Exception) {}
+         try { unregisterReceiver(packageReceiver) } catch (_: Exception) {}
+         try { locationManager?.removeUpdates(gpsListener) } catch (_: Exception) {}
+@@ -708,13 +715,15 @@
+                     arrayOf(
+                         "Adapter la taille d'écran (${activeProfile.label})",
+                         "Importer une photo de ma voiture (Galerie)",
+-                        "Débloquer Version PRO (Thèmes 3D · OBD2 Pro · Pneus TPMS)"
++                        "Débloquer Version PRO (Thèmes 3D · OBD2 Pro · Pneus TPMS)",
++                        "Touches du volant"
+                     )
+                 ) { _, which ->
+                     when (which) {
+                         0 -> showTabletProfilePickerDialog()
+                         1 -> openCarPhotoPicker()
+                         2 -> LicenseDialog.show(this) { recreate() }
++                        3 -> SteeringWheelDialog.show(this, engineSound)
+                     }
+                 }
+                 .setNegativeButton("Fermer", null)
+@@ -735,7 +744,8 @@
+                     "Importer une photo de ma voiture (Galerie)",
+                     "Adapter la taille d'écran (${activeProfile.label})",
+                     "Son moteur (${if (prefs.getBoolean("engine_on", false)) "Activé" else "Désactivé"})",
+-                    "Caméra Wi-Fi (dashcam / recul)"
++                    "Caméra Wi-Fi (dashcam / recul)",
++                    "Touches du volant"
+                 )
+             ) { _, which ->
+                 when (which) {
+@@ -757,6 +767,7 @@
+                     6 -> showTabletProfilePickerDialog()
+                     7 -> EngineSoundDialog.show(this, engineSound, prefs) { }
+                     8 -> startActivity(Intent(this, CameraActivity::class.java))
++                    9 -> SteeringWheelDialog.show(this, engineSound)
+                 }
+             }
+             .setNegativeButton("Fermer", null)
