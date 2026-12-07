@@ -39,18 +39,36 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           KS_FILE="$RUNNER_TEMP/autoprodz-release.jks"
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS_FILE"
+          RESOLVED_ALIAS="${ANDROID_KEYSTORE_ALIAS:-$ANDROID_KEY_ALIAS}"
+          RESOLVED_KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          USE_CUSTOM=0
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$RESOLVED_ALIAS" ]; then
+            if printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > "$KS_FILE" 2>/dev/null && [ -s "$KS_FILE" ]; then
+              if keytool -list -keystore "$KS_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$RESOLVED_ALIAS" >/dev/null 2>&1; then
+                USE_CUSTOM=1
+                echo "Keystore officiel validé depuis GitHub Secrets (alias: $RESOLVED_ALIAS)."
+              else
+                echo "::warning::Keystore secret invalide ou mot de passe/alias incorrect : bascule sur le keystore CI temporaire."
+              fi
+            else
+              echo "::warning::ANDROID_KEYSTORE_BASE64 invalide : bascule sur le keystore CI temporaire."
+            fi
+          fi
+
+          if [ "$USE_CUSTOM" -eq 1 ]; then
             echo "ANDROID_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
             echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
-            echo "Keystore officiel chargé depuis GitHub Secrets."
+            echo "ANDROID_KEYSTORE_ALIAS=$RESOLVED_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$RESOLVED_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$RESOLVED_KEY_PASS" >> "$GITHUB_ENV"
           else
-            # Fallback CI keystore pour signer un APK Release installable (ajoutez ANDROID_KEYSTORE_BASE64 en secret pour pérenniser les mises à jour OTA)
+            # Fallback CI keystore pour signer un APK Release installable (ajoutez ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD et ANDROID_KEYSTORE_ALIAS en secrets pour pérenniser les mises à jour OTA)
+            rm -f "$KS_FILE"
             CI_PASS="autoprodz_ci_release_key"
             keytool -genkeypair -v \
               -keystore "$KS_FILE" \
@@ -60,9 +78,10 @@ jobs:
               -dname "CN=AutoPro DZ, O=AutoProdz, C=DZ" >/dev/null 2>&1
             echo "ANDROID_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
             echo "ANDROID_KEYSTORE_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_ALIAS=autoprodz" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_ALIAS=autoprodz" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
-            echo "Keystore CI temporaire généré (pensez à configurer ANDROID_KEYSTORE_BASE64 dans GitHub Secrets)."
+            echo "Keystore CI temporaire généré."
           fi
 
       - name: Run Unit Tests & Build Signed Release APKs
@@ -75,6 +94,7 @@ jobs:
             -PrequireReleaseSigning=true \
             -PANDROID_KEYSTORE_PATH="$ANDROID_KEYSTORE_PATH" \
             -PANDROID_KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
+            -PANDROID_KEYSTORE_ALIAS="$ANDROID_KEYSTORE_ALIAS" \
             -PANDROID_KEY_ALIAS="$ANDROID_KEY_ALIAS" \
             -PANDROID_KEY_PASSWORD="$ANDROID_KEY_PASSWORD" \
             --no-daemon 2>&1 | tee /tmp/gradle-build.log

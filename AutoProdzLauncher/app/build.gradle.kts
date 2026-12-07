@@ -5,20 +5,23 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
-    ?: project.findProperty("ANDROID_KEYSTORE_PATH")?.toString()
-    ?: ""
-val ksStorePass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-    ?: project.findProperty("ANDROID_KEYSTORE_PASSWORD")?.toString()
-    ?: ""
-val ksAlias = System.getenv("ANDROID_KEYSTORE_ALIAS")
-    ?: project.findProperty("ANDROID_KEYSTORE_ALIAS")?.toString()
-    ?: ""
-val ksKeyPass = System.getenv("ANDROID_KEY_PASSWORD")
-    ?: project.findProperty("ANDROID_KEY_PASSWORD")?.toString()
-    ?: ksStorePass
+fun propOrEnv(vararg names: String): String {
+    for (name in names) {
+        val envVal = System.getenv(name)?.trim()
+        if (!envVal.isNullOrEmpty()) return envVal
+        val propVal = project.findProperty(name)?.toString()?.trim()
+        if (!propVal.isNullOrEmpty()) return propVal
+    }
+    return ""
+}
 
-val hasReleaseKeystore = ksPath.isNotBlank() && File(ksPath).exists() && ksStorePass.isNotBlank() && ksAlias.isNotBlank()
+val ksPath = propOrEnv("ANDROID_KEYSTORE_PATH")
+val ksStorePass = propOrEnv("ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_STORE_PASSWORD")
+val ksAlias = propOrEnv("ANDROID_KEYSTORE_ALIAS", "ANDROID_KEY_ALIAS")
+val ksKeyPass = propOrEnv("ANDROID_KEY_PASSWORD").ifEmpty { ksStorePass }
+
+val ksFile = if (ksPath.isNotBlank()) File(ksPath) else null
+val hasReleaseKeystore = ksFile != null && ksFile.isFile && ksFile.length() > 0L && ksStorePass.isNotBlank() && ksAlias.isNotBlank()
 
 val licenseApiBase = (System.getenv("LICENSE_API_BASE")
     ?: project.findProperty("LICENSE_API_BASE")?.toString()
