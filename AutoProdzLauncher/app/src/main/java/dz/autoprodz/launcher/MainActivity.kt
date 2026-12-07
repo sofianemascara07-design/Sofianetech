@@ -667,6 +667,11 @@ class MainActivity : Activity(), SensorEventListener {
         renderClimatePill(btnRecy, prefs.getBoolean("climate_recy", false))
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (SteeringWheel.onKey(this, event, engineSound)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onResume() {
         super.onResume()
         if (isPro && prefs.getBoolean("engine_on", false)) {
@@ -675,6 +680,7 @@ class MainActivity : Activity(), SensorEventListener {
                 EngineSoundService.start(this)
             }
         }
+        SteeringWheel.attach(this, engineSound)
         val timeFilter = IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
@@ -715,6 +721,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
+        SteeringWheel.detach(this)
         if (!prefs.getBoolean("engine_bg", false) && !engineSound.isDemoActive()) {
             engineSound.stop()
         }
@@ -816,7 +823,8 @@ class MainActivity : Activity(), SensorEventListener {
                             "🔄 Vérifier les mises à jour OTA (v${BuildConfig.VERSION_NAME})",
                             "🧭 Assistant de configuration initiale",
                             "Adapter la taille d'écran (${activeProfile.label})",
-                            "Importer une photo de ma voiture (Galerie)"
+                            "Importer une photo de ma voiture (Galerie)",
+                            "Touches du volant"
                         )
                     ) { _, which ->
                         when (which) {
@@ -825,6 +833,7 @@ class MainActivity : Activity(), SensorEventListener {
                             2 -> OnboardingWizard.show(this, prefs, onOpenObd = { if (isPro) handleObdClick() }) { recreate() }
                             3 -> showTabletProfilePickerDialog()
                             4 -> openCarPhotoPicker()
+                            5 -> SteeringWheelDialog.show(this, engineSound)
                         }
                     }
                     .setNegativeButton("Fermer", null)
@@ -839,7 +848,8 @@ class MainActivity : Activity(), SensorEventListener {
                         "Importer une photo de ma voiture (Galerie)",
                         "🔄 Vérifier les mises à jour OTA (v${BuildConfig.VERSION_NAME})",
                         "🧭 Assistant de configuration initiale",
-                        "Débloquer Version PRO (Thèmes 3D · OBD2 Pro · Pneus TPMS)"
+                        "Débloquer Version PRO (Thèmes 3D · OBD2 Pro · Pneus TPMS)",
+                        "Touches du volant"
                     )
                 ) { _, which ->
                     when (which) {
@@ -860,6 +870,7 @@ class MainActivity : Activity(), SensorEventListener {
                             )
                             .setPositiveButton("OK", null)
                             .show()
+                        5 -> SteeringWheelDialog.show(this, engineSound)
                     }
                 }
                 .setNegativeButton("Fermer", null)
@@ -886,7 +897,8 @@ class MainActivity : Activity(), SensorEventListener {
                     "Caméras (Wi-Fi / RTSP / USB / Interne)",
                     "🔑 Licence (${licStatus.modeLabel})",
                     "🔄 Mise à jour OTA (v${BuildConfig.VERSION_NAME})",
-                    "🧭 Assistant 1er démarrage"
+                    "🧭 Assistant 1er démarrage",
+                    "Touches du volant"
                 )
             ) { _, which ->
                 when (which) {
@@ -918,6 +930,7 @@ class MainActivity : Activity(), SensorEventListener {
                     11 -> LicenseManager.showActivationDialog(this) { recreate() }
                     12 -> OtaUpdater.checkManually(this)
                     13 -> OnboardingWizard.show(this, prefs, onOpenObd = { handleObdClick() }) { recreate() }
+                    14 -> SteeringWheelDialog.show(this, engineSound)
                 }
             }
             .setNegativeButton("Fermer", null)
