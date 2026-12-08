@@ -341,6 +341,21 @@ object VoiceMatrixEngine {
                 localized(voiceLang, "Ouverture de la Radio Algérienne.", "تشغيل الإذاعة الجزائرية.", "Opening Algerian Radio.")
             }
             replies.add(replyText)
+        } else if (lower.contains("lumière") || lower.contains("lumiere") || lower.contains("ambiance") ||
+            lower.contains("أضواء") || lower.contains("اضاءة") || lower.contains("ambient")
+        ) {
+            actions.add(VoiceAction("open_ambient"))
+            replies.add(localized(voiceLang, "Ouverture des réglages lumière d'ambiance.", "فتح إعدادات الإضاءة المحيطية.", "Opening ambient lighting."))
+        } else if (lower.contains("égaliseur") || lower.contains("egaliseur") || lower.contains("equalizer") ||
+            lower.contains("sono") || lower.contains("basses") || lower.contains("صوت")
+        ) {
+            actions.add(VoiceAction("open_equalizer"))
+            replies.add(localized(voiceLang, "Ouverture de l'égaliseur sono.", "فتح معادل الصوت.", "Opening sound equalizer."))
+        } else if (lower.contains("wilaya") || lower.contains("maps alg") || lower.contains("carte alg") ||
+            lower.contains("gps alg") || lower.contains("خريطة الجزائر") || lower.contains("الولايات")
+        ) {
+            actions.add(VoiceAction("open_algeria_maps"))
+            replies.add(localized(voiceLang, "Ouverture de Maps Algérie 58 wilayas.", "فتح خرائط الجزائر.", "Opening Algeria Maps."))
         } else if (lower.contains("paramètre") || lower.contains("parametre") || lower.contains("réglage") ||
             lower.contains("reglage") || lower.contains("settings") || lower.contains("الاعدادات")
         ) {

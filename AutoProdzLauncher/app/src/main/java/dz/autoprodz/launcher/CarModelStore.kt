@@ -103,14 +103,84 @@ object CarModelStore {
             builtinDrawableRes = R.drawable.car_amg_crimson
         ),
         CarModelEntry(
+            id = "vw_gti_passat",
+            name = "Volkswagen Golf GTI / Passat / Touareg",
+            brand = "Volkswagen",
+            category = "GTI Tornado · Inclus",
+            themeId = "vw_gti",
+            fileName = "vw_gti.png",
+            downloadUrl = "${HOSTING_BASE}vw_gti.png",
+            builtinDrawableRes = R.drawable.car_vag_r
+        ),
+        CarModelEntry(
+            id = "bmw_msport",
+            name = "BMW Série 3 / X5 M-Sport",
+            brand = "BMW",
+            category = "M-Sport Bavarois · Inclus",
+            themeId = "bmw_m",
+            fileName = "bmw_msport.png",
+            downloadUrl = "${HOSTING_BASE}bmw_msport.png",
+            builtinDrawableRes = R.drawable.car_amg_crimson
+        ),
+        CarModelEntry(
+            id = "jetour_dashing_t2",
+            name = "Jetour Dashing / T2 / X70 Plus",
+            brand = "Jetour",
+            category = "SUV Cyber · Inclus",
+            themeId = "jetour_dashing",
+            fileName = "jetour_dashing.png",
+            downloadUrl = "${HOSTING_BASE}jetour_dashing.png",
+            builtinDrawableRes = R.drawable.hero_car_suv
+        ),
+        CarModelEntry(
+            id = "fiat_tipo_500x",
+            name = "Fiat Tipo / 500X / Doblo",
+            brand = "Fiat",
+            category = "Italia Corsa · Inclus",
+            themeId = "fiat_tipo",
+            fileName = "fiat_tipo.png",
+            downloadUrl = "${HOSTING_BASE}fiat_tipo.png",
+            builtinDrawableRes = R.drawable.car_renault_amber
+        ),
+        CarModelEntry(
+            id = "audi_rs_q8",
+            name = "Audi RS3 / Q8 S-Line",
+            brand = "Audi",
+            category = "Sport Quattro · Inclus",
+            themeId = "audi_rs",
+            fileName = "audi_rs.png",
+            downloadUrl = "${HOSTING_BASE}audi_rs.png",
+            builtinDrawableRes = R.drawable.car_vag_r
+        ),
+        CarModelEntry(
             id = "dacia_duster",
-            name = "Dacia Duster Extreme",
+            name = "Dacia Duster / Sandero Stepway",
             brand = "Dacia",
-            category = "SUV 4x4 · À télécharger",
-            themeId = "renault_amber",
+            category = "SUV Extreme · Inclus",
+            themeId = "dacia_extreme",
             fileName = "dacia_duster.png",
             downloadUrl = "${HOSTING_BASE}dacia_duster.png",
-            builtinDrawableRes = null
+            builtinDrawableRes = R.drawable.hero_car_suv
+        ),
+        CarModelEntry(
+            id = "byd_livan_x3",
+            name = "BYD Atto 3 / Livan X3 Pro",
+            brand = "BYD / Livan",
+            category = "EV / Crossover · Inclus",
+            themeId = "byd_livan",
+            fileName = "byd_livan.png",
+            downloadUrl = "${HOSTING_BASE}byd_livan.png",
+            builtinDrawableRes = R.drawable.car_cn_neon
+        ),
+        CarModelEntry(
+            id = "toyota_gr_sport",
+            name = "Toyota Corolla / Hilux GR Sport",
+            brand = "Toyota",
+            category = "Gazoo Racing · Inclus",
+            themeId = "toyota_gr",
+            fileName = "toyota_gr.png",
+            downloadUrl = "${HOSTING_BASE}toyota_gr.png",
+            builtinDrawableRes = R.drawable.car_psa_emerald
         )
     )
 

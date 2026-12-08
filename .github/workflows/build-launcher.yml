@@ -152,15 +152,15 @@ jobs:
             curl -fsS --connect-timeout 25 --max-time 90 --retry 2 --retry-delay 8 -X POST "$AUTOPRO_VAULT_UPLOAD_URL" \
               -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
               -H "X-AutoPro-Variant: standard" \
-              -H "X-AutoPro-Version-Code: 12" \
-              -H "X-AutoPro-Version-Name: 1.1" \
+              -H "X-AutoPro-Version-Code: 13" \
+              -H "X-AutoPro-Version-Name: 1.2" \
               -H "Content-Type: application/vnd.android.package-archive" \
               --data-binary @/tmp/AutoProdzLauncher-Standard.apk || SYNC_OK=0
             curl -fsS --connect-timeout 25 --max-time 90 --retry 2 --retry-delay 8 -X POST "$AUTOPRO_VAULT_UPLOAD_URL" \
               -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
               -H "X-AutoPro-Variant: pro" \
-              -H "X-AutoPro-Version-Code: 12" \
-              -H "X-AutoPro-Version-Name: 1.1" \
+              -H "X-AutoPro-Version-Code: 13" \
+              -H "X-AutoPro-Version-Name: 1.2" \
               -H "Content-Type: application/vnd.android.package-archive" \
               --data-binary @/tmp/AutoProdzLauncher-Pro.apk || SYNC_OK=0
             if [ "$SYNC_OK" -eq 1 ]; then

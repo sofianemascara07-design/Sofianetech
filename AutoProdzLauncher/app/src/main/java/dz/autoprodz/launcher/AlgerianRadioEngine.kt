@@ -172,6 +172,16 @@ object AlgerianRadioEngine {
         listener = l
     }
 
+    fun currentAudioSessionId(): Int? {
+        return try {
+            val mp = mediaPlayer ?: return null
+            val sid = mp.audioSessionId
+            if (sid > 0) sid else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun notifyState() {
         mainHandler.post { listener?.invoke() }
     }
@@ -249,6 +259,7 @@ object AlgerianRadioEngine {
                 try {
                     player.setVolume(1.0f, 1.0f)
                     player.start()
+                    AudioEqualizer.applySaved(context.applicationContext, player.audioSessionId)
                 } catch (_: Exception) {
                     isPlaying = false
                     statusText = "Erreur lecture audio"

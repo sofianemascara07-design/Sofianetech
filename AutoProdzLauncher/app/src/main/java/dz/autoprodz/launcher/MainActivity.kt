@@ -502,11 +502,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
         btnThemeGpsTile.setOnClickListener {
-            if (!isPro && !BuildConfig.IS_PRO) {
-                showTabletProfilePickerDialog()
-            } else {
-                showThemeAndTabletDialog()
-            }
+            showThemeAndTabletDialog()
         }
         btnThemeGpsTile.setOnLongClickListener {
             tripMeters = 0f
@@ -581,13 +577,16 @@ class MainActivity : Activity(), SensorEventListener {
         findViewById<Button>(R.id.btn_drawer_refresh).setOnClickListener { loadApps() }
     }
 
-    /** Envoie vitesse, régime et pédale au son moteur : OBD2 si connecté, sinon GPS. */
+    /** Envoie vitesse, régime et pédale au son moteur et à la lumière d'ambiance réactive. */
     private fun feedEngine() {
-        if (!isPro) return
         val o = latestObd
+        val spd = if (o.connected && o.speedKmh != null) o.speedKmh else gpsSpeedKmh
+        val rpm = if (o.connected) o.rpm else null
+        AmbientLightingController.updateTelemetry(rpm, spd)
+        if (!isPro) return
         engineSound.update(
-            if (o.connected && o.speedKmh != null) o.speedKmh else gpsSpeedKmh,
-            if (o.connected) o.rpm else null,
+            spd,
+            rpm,
             if (o.connected) o.throttlePct else null
         )
     }
@@ -674,6 +673,9 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
+        AmbientLightingController.attach(rootCockpit, currentAccentHex())
+        AmbientLightingController.start(this)
+        AudioEqualizer.applySaved(this)
         if (isPro && prefs.getBoolean("engine_on", false)) {
             engineSound.start()
             if (prefs.getBoolean("engine_bg", false)) {
@@ -721,6 +723,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
+        AmbientLightingController.stop()
         SteeringWheel.detach(this)
         if (!prefs.getBoolean("engine_bg", false) && !engineSound.isDemoActive()) {
             engineSound.stop()
@@ -734,6 +737,8 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() {
         super.onDestroy()
+        AmbientLightingController.stop()
+        AudioEqualizer.release()
         tpmsClient.stopScan()
         obdClient.disconnect()
         AlgerianRadioEngine.setStateListener(null)
@@ -811,7 +816,33 @@ class MainActivity : Activity(), SensorEventListener {
         Toast.makeText(this, "Affichage : ${dayNightMode.label}", Toast.LENGTH_SHORT).show()
     }
 
+    fun openAmbientLightingDialog() {
+        AmbientLightingDialog.show(this, currentAccentHex()) {
+            applyCarTheme(activeTheme)
+        }
+    }
+
+    fun openAudioEqualizerDialog() {
+        AudioEqualizerDialog.show(this, currentAccentHex())
+    }
+
+    fun openAlgeriaMapsDialog() {
+        AlgeriaMapsDialog.show(this, currentAccentHex(), lastLocation, gpsSpeedKmh, headingDeg)
+    }
+
+    fun toggleAmbientLighting() {
+        val on = AmbientLightingController.toggle(this)
+        if (on) AmbientLightingController.start(this)
+        Toast.makeText(
+            this,
+            if (on) "Lumière d'ambiance activée" else "Lumière d'ambiance coupée",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     private fun showThemeAndTabletDialog() {
+        val ambientLabel = if (AmbientLightingController.isEnabled(this)) "Activée ✓" else "Coupée"
+        val eqLabel = if (AudioEqualizer.isEnabled(this)) "Activé ✓" else "Plat"
         if (!isPro) {
             if (BuildConfig.IS_PRO) {
                 val licStatus = LicenseManager.getStatus(this)
@@ -820,6 +851,9 @@ class MainActivity : Activity(), SensorEventListener {
                     .setItems(
                         arrayOf(
                             "🔑 Activer Licence PRO / Essai 48h",
+                            "🗺️ Maps Algérie · 58 Wilayas & GPS",
+                            "💡 Lumière d'ambiance ($ambientLabel)",
+                            "🎛️ Égaliseur Sono & Basses ($eqLabel)",
                             "🔄 Vérifier les mises à jour OTA (v${BuildConfig.VERSION_NAME})",
                             "🧭 Assistant de configuration initiale",
                             "Adapter la taille d'écran (${activeProfile.label})",
@@ -829,11 +863,14 @@ class MainActivity : Activity(), SensorEventListener {
                     ) { _, which ->
                         when (which) {
                             0 -> LicenseManager.showActivationDialog(this) { recreate() }
-                            1 -> OtaUpdater.checkManually(this)
-                            2 -> OnboardingWizard.show(this, prefs, onOpenObd = { if (isPro) handleObdClick() }) { recreate() }
-                            3 -> showTabletProfilePickerDialog()
-                            4 -> openCarPhotoPicker()
-                            5 -> SteeringWheelDialog.show(this, engineSound)
+                            1 -> openAlgeriaMapsDialog()
+                            2 -> openAmbientLightingDialog()
+                            3 -> openAudioEqualizerDialog()
+                            4 -> OtaUpdater.checkManually(this)
+                            5 -> OnboardingWizard.show(this, prefs, onOpenObd = { if (isPro) handleObdClick() }) { recreate() }
+                            6 -> showTabletProfilePickerDialog()
+                            7 -> openCarPhotoPicker()
+                            8 -> SteeringWheelDialog.show(this, engineSound)
                         }
                     }
                     .setNegativeButton("Fermer", null)
@@ -844,6 +881,9 @@ class MainActivity : Activity(), SensorEventListener {
                 .setTitle("AutoProdz Launcher Standard")
                 .setItems(
                     arrayOf(
+                        "🗺️ Maps Algérie · 58 Wilayas & GPS",
+                        "💡 Lumière d'ambiance ($ambientLabel)",
+                        "🎛️ Égaliseur Sono & Basses ($eqLabel)",
                         "Adapter la taille d'écran (${activeProfile.label})",
                         "Importer une photo de ma voiture (Galerie)",
                         "🔄 Vérifier les mises à jour OTA (v${BuildConfig.VERSION_NAME})",
@@ -853,15 +893,18 @@ class MainActivity : Activity(), SensorEventListener {
                     )
                 ) { _, which ->
                     when (which) {
-                        0 -> showTabletProfilePickerDialog()
-                        1 -> openCarPhotoPicker()
-                        2 -> OtaUpdater.checkManually(this)
-                        3 -> OnboardingWizard.show(this, prefs, onOpenObd = {}) { recreate() }
-                        4 -> AlertDialog.Builder(this)
+                        0 -> openAlgeriaMapsDialog()
+                        1 -> openAmbientLightingDialog()
+                        2 -> openAudioEqualizerDialog()
+                        3 -> showTabletProfilePickerDialog()
+                        4 -> openCarPhotoPicker()
+                        5 -> OtaUpdater.checkManually(this)
+                        6 -> OnboardingWizard.show(this, prefs, onOpenObd = {}) { recreate() }
+                        7 -> AlertDialog.Builder(this)
                             .setTitle("AutoProdz Launcher PRO (Payante)")
                             .setMessage(
                                 "La version PRO inclut :\n" +
-                                    "• Thèmes Cockpit 3D + 9 couleurs + Jour/Nuit Auto\n" +
+                                    "• Thèmes Cockpit 3D (VW, BMW, Jetour, Fiat, Audi, Mercedes, Dacia, Chery, BYD...)\n" +
                                     "• Catalogue de modèles voitures réels HD\n" +
                                     "• OBD2 Pro complet (Bluetooth, BLE, Wi-Fi + Scan DTC)\n" +
                                     "• Capteur pression pneus TPMS BLE léger\n" +
@@ -870,7 +913,7 @@ class MainActivity : Activity(), SensorEventListener {
                             )
                             .setPositiveButton("OK", null)
                             .show()
-                        5 -> SteeringWheelDialog.show(this, engineSound)
+                        8 -> SteeringWheelDialog.show(this, engineSound)
                     }
                 }
                 .setNegativeButton("Fermer", null)
@@ -881,14 +924,17 @@ class MainActivity : Activity(), SensorEventListener {
         val colorObj = CockpitThemes.accentById(activeColorId)
         val licStatus = LicenseManager.getStatus(this)
         AlertDialog.Builder(this)
-            .setTitle("Thèmes 3D, Couleurs & Fonctions Pro")
+            .setTitle("Thèmes 3D, Ambiance, Sono & Maps DZ")
             .setItems(
                 arrayOf(
                     "Catalogue Modèles Réels (Télécharger / Importer)",
+                    "Thèmes Cockpit par marque (${activeTheme.badge})",
+                    "💡 Lumière d'ambiance ($ambientLabel)",
+                    "🎛️ Égaliseur Sono & Basses ($eqLabel)",
+                    "🗺️ Maps Algérie · 58 Wilayas & GPS",
                     "Effet Cockpit 3D (${if (is3DMode) "Activé ✓" else "Désactivé"})",
                     "Couleur d'ambiance (${colorObj.name})",
                     "Mode Jour / Nuit (${dayNightMode.shortLabel})",
-                    "Thèmes Cockpit par marque (${activeTheme.badge})",
                     "Matrice Vocale IA (${VoiceMatrixEngine.getMatrixName(prefs)})",
                     "Importer une photo de ma voiture (Galerie)",
                     "Adapter la taille d'écran (${activeProfile.label})",
@@ -903,7 +949,11 @@ class MainActivity : Activity(), SensorEventListener {
             ) { _, which ->
                 when (which) {
                     0 -> showRealCarModelsDialog()
-                    1 -> {
+                    1 -> showCarThemePickerDialog()
+                    2 -> openAmbientLightingDialog()
+                    3 -> openAudioEqualizerDialog()
+                    4 -> openAlgeriaMapsDialog()
+                    5 -> {
                         is3DMode = !is3DMode
                         prefs.edit().putBoolean("cockpit_3d", is3DMode).apply()
                         applyCarTheme(activeTheme)
@@ -913,24 +963,23 @@ class MainActivity : Activity(), SensorEventListener {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    2 -> showAccentColorPickerDialog()
-                    3 -> showDayNightPickerDialog()
-                    4 -> showCarThemePickerDialog()
-                    5 -> showVoiceMatrixDialog(autoStartListening = false)
-                    6 -> openCarPhotoPicker()
-                    7 -> showTabletProfilePickerDialog()
-                    8 -> EngineSoundDialog.show(
+                    6 -> showAccentColorPickerDialog()
+                    7 -> showDayNightPickerDialog()
+                    8 -> showVoiceMatrixDialog(autoStartListening = false)
+                    9 -> openCarPhotoPicker()
+                    10 -> showTabletProfilePickerDialog()
+                    11 -> EngineSoundDialog.show(
                         this,
                         engineSound,
                         prefs,
                         onBackgroundPermRequest = { requestEngineBgNotificationPermIfNeeded() }
                     ) {}
-                    9 -> startActivity(Intent(this, GaugeClusterActivity::class.java))
-                    10 -> startActivity(Intent(this, CameraActivity::class.java))
-                    11 -> LicenseManager.showActivationDialog(this) { recreate() }
-                    12 -> OtaUpdater.checkManually(this)
-                    13 -> OnboardingWizard.show(this, prefs, onOpenObd = { handleObdClick() }) { recreate() }
-                    14 -> SteeringWheelDialog.show(this, engineSound)
+                    12 -> startActivity(Intent(this, GaugeClusterActivity::class.java))
+                    13 -> startActivity(Intent(this, CameraActivity::class.java))
+                    14 -> LicenseManager.showActivationDialog(this) { recreate() }
+                    15 -> OtaUpdater.checkManually(this)
+                    16 -> OnboardingWizard.show(this, prefs, onOpenObd = { handleObdClick() }) { recreate() }
+                    17 -> SteeringWheelDialog.show(this, engineSound)
                 }
             }
             .setNegativeButton("Fermer", null)
@@ -1239,7 +1288,7 @@ class MainActivity : Activity(), SensorEventListener {
                     statusLabel.text = if (fromNetwork) {
                         "Catalogue AutoPro DZ connecté (${onlineList.size} modèles réels)"
                     } else {
-                        "Mode hors-ligne · 6 modèles studio inclus"
+                        "Mode hors-ligne · ${onlineList.size} modèles studio inclus"
                     }
                     renderEntries(onlineList)
                 }
@@ -1300,6 +1349,8 @@ class MainActivity : Activity(), SensorEventListener {
         val accent = Color.parseColor(accentHex)
 
         rootCockpit.background = CockpitThemes.buildBackgroundDrawable(effectiveTheme, accentHex, resolvedIsDay, effective3D)
+        AmbientLightingController.attach(rootCockpit, accentHex)
+        AmbientLightingController.updateThemeAccent(this, accentHex)
         carFloorGlow.background = CockpitThemes.buildFloorGlowDrawable(accentHex, resolvedIsDay, effective3D, density)
         btnTheme.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 20f, density, resolvedIsDay, effective3D)
         btnDayNight.background = CockpitThemes.buildCardDrawable(
@@ -3146,6 +3197,17 @@ class MainActivity : Activity(), SensorEventListener {
                 rightMargin = (6 * density).roundToInt()
             }
         }
+        val btnEq = Button(this).apply {
+            text = "🎛️ Sono"
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(accentColor)
+            setBackgroundColor(Color.parseColor("#162133"))
+            layoutParams = LinearLayout.LayoutParams((82 * density).roundToInt(), (38 * density).roundToInt()).apply {
+                rightMargin = (6 * density).roundToInt()
+            }
+            setOnClickListener { openAudioEqualizerDialog() }
+        }
         val btnExternalApp = Button(this).apply {
             text = "📻 App FM Externe"
             textSize = 11f
@@ -3155,6 +3217,7 @@ class MainActivity : Activity(), SensorEventListener {
             layoutParams = LinearLayout.LayoutParams(0, (38 * density).roundToInt(), 1f)
         }
         ctrlRow.addView(btnPlayPause)
+        ctrlRow.addView(btnEq)
         ctrlRow.addView(btnExternalApp)
         root.addView(ctrlRow)
 
@@ -3789,6 +3852,21 @@ class MainActivity : Activity(), SensorEventListener {
                     "stop_radio" -> {
                         performed.add("Radio arrêtée")
                         AlgerianRadioEngine.stop()
+                    }
+                    "open_ambient" -> {
+                        performed.add("Lumière d'ambiance")
+                        activeVoiceDialog?.dismiss()
+                        openAmbientLightingDialog()
+                    }
+                    "open_equalizer" -> {
+                        performed.add("Égaliseur Sono")
+                        activeVoiceDialog?.dismiss()
+                        openAudioEqualizerDialog()
+                    }
+                    "open_algeria_maps" -> {
+                        performed.add("Maps Algérie")
+                        activeVoiceDialog?.dismiss()
+                        openAlgeriaMapsDialog()
                     }
                     "open_drawer" -> {
                         performed.add("Applications")

@@ -56,12 +56,76 @@
       "builtinDrawable": "car_amg_crimson"
     },
     {
+      "id": "vw_gti_passat",
+      "name": "Volkswagen Golf GTI / Passat / Touareg",
+      "brand": "Volkswagen",
+      "category": "GTI Tornado",
+      "themeId": "vw_gti",
+      "file": "vw_gti.png",
+      "builtinDrawable": "car_vag_r"
+    },
+    {
+      "id": "bmw_msport",
+      "name": "BMW Série 3 / X5 M-Sport",
+      "brand": "BMW",
+      "category": "M-Sport Bavarois",
+      "themeId": "bmw_m",
+      "file": "bmw_msport.png",
+      "builtinDrawable": "car_amg_crimson"
+    },
+    {
+      "id": "jetour_dashing_t2",
+      "name": "Jetour Dashing / T2 / X70 Plus",
+      "brand": "Jetour",
+      "category": "SUV Cyber",
+      "themeId": "jetour_dashing",
+      "file": "jetour_dashing.png",
+      "builtinDrawable": "hero_car_suv"
+    },
+    {
+      "id": "fiat_tipo_500x",
+      "name": "Fiat Tipo / 500X / Doblo",
+      "brand": "Fiat",
+      "category": "Italia Corsa",
+      "themeId": "fiat_tipo",
+      "file": "fiat_tipo.png",
+      "builtinDrawable": "car_renault_amber"
+    },
+    {
+      "id": "audi_rs_q8",
+      "name": "Audi RS3 / Q8 S-Line",
+      "brand": "Audi",
+      "category": "Sport Quattro",
+      "themeId": "audi_rs",
+      "file": "audi_rs.png",
+      "builtinDrawable": "car_vag_r"
+    },
+    {
       "id": "dacia_duster",
-      "name": "Dacia Duster Extreme",
+      "name": "Dacia Duster / Sandero Stepway",
       "brand": "Dacia",
-      "category": "SUV 4x4",
-      "themeId": "renault_amber",
-      "file": "dacia_duster.png"
+      "category": "SUV Extreme",
+      "themeId": "dacia_extreme",
+      "file": "dacia_duster.png",
+      "builtinDrawable": "hero_car_suv"
+    },
+    {
+      "id": "byd_livan_x3",
+      "name": "BYD Atto 3 / Livan X3 Pro",
+      "brand": "BYD / Livan",
+      "category": "EV / Crossover",
+      "themeId": "byd_livan",
+      "file": "byd_livan.png",
+      "builtinDrawable": "car_cn_neon"
+    },
+    {
+      "id": "toyota_gr_sport",
+      "name": "Toyota Corolla / Hilux GR Sport",
+      "brand": "Toyota",
+      "category": "Gazoo Racing",
+      "themeId": "toyota_gr",
+      "file": "toyota_gr.png",
+      "builtinDrawable": "car_psa_emerald"
     }
   ]
 }

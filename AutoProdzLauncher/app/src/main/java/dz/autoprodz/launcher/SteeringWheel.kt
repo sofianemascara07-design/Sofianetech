@@ -32,6 +32,9 @@ object SteeringWheel {
         MEDIA_PLAY_PAUSE("Lecture / pause", true),
         OPEN_CAMERA("Ouvrir la caméra"),
         OPEN_GAUGES("Ouvrir les jauges"),
+        OPEN_ALGERIA_MAPS("Ouvrir Maps Algérie DZ"),
+        OPEN_EQUALIZER("Ouvrir l'égaliseur sono"),
+        TOGGLE_AMBIENT("Lumière d'ambiance : activer / couper"),
         TOGGLE_ENGINE("Son moteur : activer / couper"),
         GO_HOME("Retour à l'accueil"),
         LAUNCH_APP("Lancer une application…")
@@ -128,6 +131,9 @@ object SteeringWheel {
                 Action.MEDIA_PLAY_PAUSE -> media(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
                 Action.OPEN_CAMERA -> ctx.startActivity(Intent(ctx, CameraActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 Action.OPEN_GAUGES -> ctx.startActivity(Intent(ctx, GaugeClusterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                Action.OPEN_ALGERIA_MAPS -> (ctx as? MainActivity)?.openAlgeriaMapsDialog()
+                Action.OPEN_EQUALIZER -> (ctx as? MainActivity)?.openAudioEqualizerDialog()
+                Action.TOGGLE_AMBIENT -> (ctx as? MainActivity)?.toggleAmbientLighting()
                 Action.TOGGLE_ENGINE -> toggleEngine(ctx, engine)
                 Action.GO_HOME -> ctx.startActivity(
                     Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

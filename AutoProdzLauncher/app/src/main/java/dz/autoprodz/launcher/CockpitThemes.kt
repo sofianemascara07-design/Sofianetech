@@ -53,7 +53,11 @@ object CockpitThemes {
         CockpitAccentColor("crimson", "Rouge Racing AMG", "#FB7185", "#BE123C"),
         CockpitAccentColor("violet", "Violet Néon Futur", "#C084FC", "#7E22CE"),
         CockpitAccentColor("orange", "Orange GT Turbo", "#FB923C", "#C2410C"),
-        CockpitAccentColor("titanium", "Blanc Titane Glace", "#E2E8F0", "#334155")
+        CockpitAccentColor("titanium", "Blanc Titane Glace", "#E2E8F0", "#334155"),
+        CockpitAccentColor("gti_red", "Rouge GTI / Corsa Italia", "#EF4444", "#B91C1C"),
+        CockpitAccentColor("bmw_cobalt", "Bleu Cobalt BMW M-Sport", "#3B82F6", "#1D4ED8"),
+        CockpitAccentColor("dacia_lime", "Vert Cuivré Extreme", "#84CC16", "#4D7C0F"),
+        CockpitAccentColor("pink_cyber", "Magenta Cyber Studio", "#EC4899", "#BE185D")
     )
 
     val ALL_THEMES = listOf(
@@ -85,6 +89,96 @@ object CockpitThemes {
             cardTopHex = "#5E11203B",
             cardBottomHex = "#80091224",
             cardStrokeHex = "#4038BDF8",
+            carDrawableRes = R.drawable.car_vag_r
+        ),
+        CockpitCarTheme(
+            id = "vw_gti",
+            title = "Volkswagen Golf GTI / Passat / Touareg",
+            subtitle = "Rouge Tornado GTI & Carbone",
+            badge = "VW · GTI",
+            topBgHex = "#110709",
+            centerMistHex = "#240E12",
+            bottomBgHex = "#080304",
+            glowHex = "#4DEF4444",
+            accentHex = "#EF4444",
+            cardTopHex = "#5E2B1115",
+            cardBottomHex = "#8015070A",
+            cardStrokeHex = "#40EF4444",
+            carDrawableRes = R.drawable.car_vag_r
+        ),
+        CockpitCarTheme(
+            id = "bmw_m",
+            title = "BMW Série 3 / X5 M-Sport",
+            subtitle = "Bleu Bavarois M & Obsidienne",
+            badge = "BMW · M-SPORT",
+            topBgHex = "#050A18",
+            centerMistHex = "#0B1633",
+            bottomBgHex = "#03060E",
+            glowHex = "#4D3B82F6",
+            accentHex = "#3B82F6",
+            cardTopHex = "#5E101F42",
+            cardBottomHex = "#80081024",
+            cardStrokeHex = "#403B82F6",
+            carDrawableRes = R.drawable.car_amg_crimson
+        ),
+        CockpitCarTheme(
+            id = "bmw_laser",
+            title = "BMW Série 5 / X6 Laser Night",
+            subtitle = "Cyan Laser iDrive & Anthracite",
+            badge = "BMW · LASER",
+            topBgHex = "#041016",
+            centerMistHex = "#0A202B",
+            bottomBgHex = "#02080B",
+            glowHex = "#4D06B6D4",
+            accentHex = "#06B6D4",
+            cardTopHex = "#5E0F2936",
+            cardBottomHex = "#8007161E",
+            cardStrokeHex = "#4006B6D4",
+            carDrawableRes = R.drawable.car_amg_crimson
+        ),
+        CockpitCarTheme(
+            id = "jetour_dashing",
+            title = "Jetour Dashing / T2 / X70 Plus",
+            subtitle = "Orange Cyber & Titane Futur",
+            badge = "JETOUR · T2",
+            topBgHex = "#120B05",
+            centerMistHex = "#24160B",
+            bottomBgHex = "#090502",
+            glowHex = "#4DFB923C",
+            accentHex = "#FB923C",
+            cardTopHex = "#5E2B1A0D",
+            cardBottomHex = "#80160D06",
+            cardStrokeHex = "#40FB923C",
+            carDrawableRes = R.drawable.hero_car_suv
+        ),
+        CockpitCarTheme(
+            id = "fiat_tipo",
+            title = "Fiat Tipo / 500X / Doblo Sport",
+            subtitle = "Rouge Corsa & Graphite Italia",
+            badge = "FIAT · ITALIA",
+            topBgHex = "#12060B",
+            centerMistHex = "#240C16",
+            bottomBgHex = "#080305",
+            glowHex = "#4DE11D48",
+            accentHex = "#FB7185",
+            cardTopHex = "#5E2A0F1A",
+            cardBottomHex = "#8015070D",
+            cardStrokeHex = "#40FB7185",
+            carDrawableRes = R.drawable.car_renault_amber
+        ),
+        CockpitCarTheme(
+            id = "audi_rs",
+            title = "Audi A3 / RS3 / Q8 S-Line",
+            subtitle = "Rouge Audi Sport & Virtual Cockpit",
+            badge = "AUDI · RS",
+            topBgHex = "#0F070A",
+            centerMistHex = "#1E0E14",
+            bottomBgHex = "#070305",
+            glowHex = "#4DF43F5E",
+            accentHex = "#F43F5E",
+            cardTopHex = "#5E261017",
+            cardBottomHex = "#8014070B",
+            cardStrokeHex = "#40F43F5E",
             carDrawableRes = R.drawable.car_vag_r
         ),
         CockpitCarTheme(
@@ -146,6 +240,51 @@ object CockpitThemes {
             cardBottomHex = "#8014070B",
             cardStrokeHex = "#40FB7185",
             carDrawableRes = R.drawable.car_amg_crimson
+        ),
+        CockpitCarTheme(
+            id = "dacia_extreme",
+            title = "Dacia Duster / Sandero Stepway",
+            subtitle = "Kaki Cuivré Extreme & Adventure",
+            badge = "DACIA · EXTREME",
+            topBgHex = "#0A0F07",
+            centerMistHex = "#172110",
+            bottomBgHex = "#050804",
+            glowHex = "#4584CC16",
+            accentHex = "#84CC16",
+            cardTopHex = "#5E1A2611",
+            cardBottomHex = "#800D1408",
+            cardStrokeHex = "#4084CC16",
+            carDrawableRes = R.drawable.hero_car_suv
+        ),
+        CockpitCarTheme(
+            id = "byd_livan",
+            title = "BYD Atto 3 / Livan X3 Pro / Geely",
+            subtitle = "Bleu Galaxie EV & Néon Pur",
+            badge = "BYD · LIVAN",
+            topBgHex = "#060B18",
+            centerMistHex = "#0F1A33",
+            bottomBgHex = "#03060E",
+            glowHex = "#4D60A5FA",
+            accentHex = "#60A5FA",
+            cardTopHex = "#5E142240",
+            cardBottomHex = "#800A1124",
+            cardStrokeHex = "#4060A5FA",
+            carDrawableRes = R.drawable.car_cn_neon
+        ),
+        CockpitCarTheme(
+            id = "toyota_gr",
+            title = "Toyota Corolla / Hilux GR Sport",
+            subtitle = "Rouge Gazoo Racing & Titane",
+            badge = "TOYOTA · GR",
+            topBgHex = "#110708",
+            centerMistHex = "#210E10",
+            bottomBgHex = "#080304",
+            glowHex = "#4DDC2626",
+            accentHex = "#EF4444",
+            cardTopHex = "#5E261114",
+            cardBottomHex = "#8014080A",
+            cardStrokeHex = "#40EF4444",
+            carDrawableRes = R.drawable.car_psa_emerald
         )
     )
 
@@ -171,6 +310,13 @@ object CockpitThemes {
             "#10B981" -> "#047857"
             "#C084FC" -> "#7E22CE"
             "#FB7185" -> "#BE123C"
+            "#EF4444" -> "#B91C1C"
+            "#3B82F6" -> "#1D4ED8"
+            "#06B6D4" -> "#0E7490"
+            "#FB923C" -> "#C2410C"
+            "#F43F5E" -> "#BE123C"
+            "#84CC16" -> "#4D7C0F"
+            "#60A5FA" -> "#1D4ED8"
             else -> "#0284C7"
         }
     }
