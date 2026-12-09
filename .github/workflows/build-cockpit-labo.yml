@@ -381,7 +381,7 @@ jobs:
             -PANDROID_KEYSTORE_ALIAS="$ANDROID_KEYSTORE_ALIAS" \
             -PANDROID_KEY_ALIAS="$ANDROID_KEY_ALIAS" \
             -PANDROID_KEY_PASSWORD="$ANDROID_KEY_PASSWORD" \
-            --no-daemon 2>&1 | tee /tmp/gradle-studio.log
+            --console=plain --no-daemon 2>&1 | tee /tmp/gradle-studio.log
           cp app/build/outputs/apk/release/app-release.apk "${GITHUB_WORKSPACE}/AutoProCockpitStudio.apk"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then
@@ -394,13 +394,14 @@ jobs:
           if [ -f /tmp/gradle-studio.log ]; then
             echo "### Erreur Gradle AutoProCockpitStudio.apk" >> "$GITHUB_STEP_SUMMARY"
             echo '```text' >> "$GITHUB_STEP_SUMMARY"
-            tail -n 100 /tmp/gradle-studio.log >> "$GITHUB_STEP_SUMMARY" || true
+            tail -n 120 /tmp/gradle-studio.log >> "$GITHUB_STEP_SUMMARY" || true
             echo '```' >> "$GITHUB_STEP_SUMMARY"
             python3 -c '
-          log = open("/tmp/gradle-studio.log", errors="ignore").read()
-          lines = [l.strip() for l in log.splitlines() if any(k in l for k in ["e: ", "FAILURE:", "Execution failed", "FAILED", "AssertionError", "Exception", "error:", "Unresolved reference", "> "])]
-          msg = " | ".join(lines[:15]) if lines else " | ".join(log.splitlines()[-15:])
-          print("::error::" + msg[:1500])
+          raw = open("/tmp/gradle-studio.log", errors="ignore").read().splitlines()
+          err_lines = [l.strip() for l in raw if not l.strip().startswith("> Task ") and any(k in l for k in ["e: ", "FAILURE:", "Execution failed", "FAILED", "AssertionError", "Exception", "Error:", "error:", "Unresolved reference", "What went wrong:", "Caused by:", "Missing class"])]
+          tail = [l.strip() for l in raw[-25:] if l.strip()]
+          combined = err_lines[-15:] if err_lines else tail
+          print("::error::" + " | ".join(combined)[:1500])
           ' || true
           fi
 
