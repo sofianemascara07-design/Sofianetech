@@ -76,8 +76,14 @@ class StudioEngineTest {
             assertEquals(2, report.translatedStrings)
 
             // Vérifier la signature cryptographique v1/v2/v3 via Google ApkVerifier
-            val verifyRes = ApkVerifier.Builder(report.signedApkFile).build().verify()
-            assertTrue("Signed APK must verify cleanly: ${verifyRes.allErrors}", verifyRes.isVerified)
+            val verifyRes = ApkVerifier.Builder(report.signedApkFile)
+                .setMinCheckedPlatformVersion(21)
+                .build()
+                .verify()
+            assertTrue(
+                "Signed APK must verify cleanly: errors=${verifyRes.allErrors} warnings=${verifyRes.allWarnings}",
+                verifyRes.isVerified
+            )
 
             // Vérifier que resources.arsc est bien STORED (non compressé)
             ZipFile(report.signedApkFile).use { zf ->

@@ -125,15 +125,17 @@ object ApkPipeline {
 
         val (privKey, cert) = loadSignerKeystore(signerP12Stream)
         val signerConfig = ApkSigner.SignerConfig.Builder("AUTOPRO_DZ", privKey, listOf(cert)).build()
-        ApkSigner.Builder(listOf(signerConfig))
+        val signerBuilder = ApkSigner.Builder(listOf(signerConfig))
             .setInputApk(alignedUnsigned)
             .setOutputApk(signedApk)
             .setV1SigningEnabled(true)
             .setV2SigningEnabled(true)
             .setV3SigningEnabled(true)
-            .setMinSdkVersion(21)
-            .build()
-            .sign()
+        try {
+            signerBuilder.build().sign()
+        } catch (_: com.android.apksig.apk.MinSdkVersionException) {
+            signerBuilder.setMinSdkVersion(21).build().sign()
+        }
 
         alignedUnsigned.delete()
 
