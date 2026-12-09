@@ -237,6 +237,7 @@ export interface SecuritySettings {
   defaultDemoMinutes: number;
   translatorVaultLocked?: boolean;
   downloadsRequirePermission?: boolean;
+  cockpitStudioDownloadsEnabled?: boolean;
   revokedAllDemosBefore?: string | null;
   blockedDemoKeys: string[];
   adminPasscodeUpdatedAt?: string;

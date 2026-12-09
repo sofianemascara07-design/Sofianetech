@@ -3161,6 +3161,7 @@ app.get('/api/license/status', (_req, res) => {
     defaultDemoMinutes: sec.defaultDemoMinutes,
     translatorVaultLocked: Boolean(sec.translatorVaultLocked),
     downloadsRequirePermission: sec.downloadsRequirePermission !== false,
+    cockpitStudioDownloadsEnabled: sec.cockpitStudioDownloadsEnabled !== false,
     adminSetupRequired: !saasDatabase.isAdminConfigured(),
   });
 });
@@ -3289,6 +3290,7 @@ app.patch('/api/admin/security', requireAdmin, (req: AuthenticatedRequest, res) 
     defaultDemoMinutes,
     translatorVaultLocked,
     downloadsRequirePermission,
+    cockpitStudioDownloadsEnabled,
     newAdminPasscode,
   } = req.body || {};
   let rotatedToken: string | undefined;
@@ -3309,6 +3311,7 @@ app.patch('/api/admin/security', requireAdmin, (req: AuthenticatedRequest, res) 
     ...(typeof defaultDemoMinutes === 'number' ? { defaultDemoMinutes } : {}),
     ...(typeof translatorVaultLocked === 'boolean' ? { translatorVaultLocked } : {}),
     ...(typeof downloadsRequirePermission === 'boolean' ? { downloadsRequirePermission } : {}),
+    ...(typeof cockpitStudioDownloadsEnabled === 'boolean' ? { cockpitStudioDownloadsEnabled } : {}),
   });
   return res.json({
     success: true,
@@ -4787,7 +4790,11 @@ const isAllowedGithubArtifactHost = (rawUrl: string): boolean => {
   }
 };
 
-function extractApkFromZipBuffer(zipBuf: Buffer): Buffer | null {
+function extractEntryFromZipBuffer(
+  zipBuf: Buffer,
+  matcher: (entryName: string) => boolean,
+  maxEntryBytes = 160 * 1024 * 1024
+): Buffer | null {
   if (!Buffer.isBuffer(zipBuf) || zipBuf.length < 22) return null;
   const minScan = Math.max(0, zipBuf.length - 65557);
   let eocdOffset = -1;
@@ -4803,7 +4810,6 @@ function extractApkFromZipBuffer(zipBuf: Buffer): Buffer | null {
   const cdOffset = zipBuf.readUInt32LE(eocdOffset + 16);
   if (cdOffset + cdSize > eocdOffset) return null;
 
-  const MAX_APK_BYTES = 100 * 1024 * 1024;
   let pos = cdOffset;
   const cdEnd = cdOffset + cdSize;
 
@@ -4821,8 +4827,8 @@ function extractApkFromZipBuffer(zipBuf: Buffer): Buffer | null {
     const entryName = zipBuf.toString('utf8', pos + 46, nameEnd);
     pos = nameEnd + extraLen + commentLen;
 
-    if (!entryName.toLowerCase().endsWith('.apk')) continue;
-    if (uncompressedSize <= 0 || uncompressedSize > MAX_APK_BYTES) continue;
+    if (!matcher(entryName)) continue;
+    if (uncompressedSize <= 0 || uncompressedSize > maxEntryBytes) continue;
     if (localHeaderOffset + 30 > cdOffset) continue;
     if (zipBuf.readUInt32LE(localHeaderOffset) !== 0x04034b50) continue;
 
@@ -4833,23 +4839,31 @@ function extractApkFromZipBuffer(zipBuf: Buffer): Buffer | null {
     if (dataEnd > zipBuf.length) continue;
 
     const payload = zipBuf.subarray(dataStart, dataEnd);
-    let apkBuf: Buffer | null = null;
     if (method === 0) {
-      apkBuf = Buffer.from(payload);
-    } else if (method === 8) {
-      apkBuf = zlib.inflateRawSync(payload, { maxOutputLength: MAX_APK_BYTES });
+      return Buffer.from(payload);
     }
+    if (method === 8) {
+      return zlib.inflateRawSync(payload, { maxOutputLength: maxEntryBytes });
+    }
+  }
+  return null;
+}
 
-    if (
-      apkBuf &&
-      apkBuf.length >= 4096 &&
-      apkBuf[0] === 0x50 &&
-      apkBuf[1] === 0x4b &&
-      apkBuf[2] === 0x03 &&
-      apkBuf[3] === 0x04
-    ) {
-      return apkBuf;
-    }
+function extractApkFromZipBuffer(zipBuf: Buffer): Buffer | null {
+  const apkBuf = extractEntryFromZipBuffer(
+    zipBuf,
+    (name) => name.toLowerCase().endsWith('.apk'),
+    100 * 1024 * 1024
+  );
+  if (
+    apkBuf &&
+    apkBuf.length >= 4096 &&
+    apkBuf[0] === 0x50 &&
+    apkBuf[1] === 0x4b &&
+    apkBuf[2] === 0x03 &&
+    apkBuf[3] === 0x04
+  ) {
+    return apkBuf;
   }
   return null;
 }
@@ -5238,6 +5252,349 @@ app.get('/api/launcher/ota-download', openAccessOrAuth, async (req: Authenticate
   return res.status(404).json({
     success: false,
     error: 'Paquet OTA indisponible sur le serveur pour le moment.',
+  });
+});
+
+// ==========================================
+// AUTOPRO COCKPIT STUDIO (LOGICIEL FLASH PC & TERMUX · VENTE WHATSAPP & CONTRÔLE À DISTANCE)
+// ==========================================
+type StudioVariant = 'win64-pack' | 'win64-exe' | 'linux' | 'termux';
+
+const STUDIO_VARIANTS: Record<
+  StudioVariant,
+  {
+    artifactName: string;
+    fileName: string;
+    mime: string;
+    title: string;
+    marker: string;
+  }
+> = {
+  'win64-pack': {
+    artifactName: 'AutoProCockpitStudio-Win64-Pack',
+    fileName: 'AutoProCockpitStudio-Win64-Pack.zip',
+    mime: 'application/zip',
+    title: 'AutoPro Cockpit Studio Windows (.EXE + ADB + Apktool + Signer)',
+    marker: '[COCKPIT_STUDIO_WIN64_PACK]',
+  },
+  'win64-exe': {
+    artifactName: 'AutoProCockpitStudio-Win64-EXE',
+    fileName: 'AutoProCockpitStudio.exe',
+    mime: 'application/vnd.microsoft.portable-executable',
+    title: 'AutoPro Cockpit Studio Windows (.EXE seul)',
+    marker: '[COCKPIT_STUDIO_WIN64_EXE]',
+  },
+  linux: {
+    artifactName: 'AutoProCockpitStudio-Linux',
+    fileName: 'AutoProCockpitStudio-Linux',
+    mime: 'application/octet-stream',
+    title: 'AutoPro Cockpit Studio Linux (x64)',
+    marker: '[COCKPIT_STUDIO_LINUX]',
+  },
+  termux: {
+    artifactName: 'autopro-labo-termux-bundle',
+    fileName: 'autopro-labo-termux-bundle.zip',
+    mime: 'application/zip',
+    title: 'AutoPro Cockpit Studio Termux / Android (.ZIP)',
+    marker: '[COCKPIT_STUDIO_TERMUX]',
+  },
+};
+
+const studioCiArtifactCache = new Map<
+  StudioVariant,
+  { artifactId: number; buffer: Buffer; expiresAtMs: number }
+>();
+
+function parseStudioVariant(raw: unknown): StudioVariant {
+  const val = String(raw || 'win64-pack').trim().toLowerCase();
+  if (val === 'win64-exe' || val === 'exe') return 'win64-exe';
+  if (val === 'linux') return 'linux';
+  if (val === 'termux' || val === 'android') return 'termux';
+  return 'win64-pack';
+}
+
+async function fetchStudioBinaryFromPrivateGithub(variant: StudioVariant): Promise<Buffer | null> {
+  const token = (process.env.GITHUB_TOKEN || '').trim();
+  if (!token) return null;
+  const spec = STUDIO_VARIANTS[variant];
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45_000);
+
+  try {
+    const listRes = await fetch(
+      `https://api.github.com/repos/${AUTOPRODZ_REPO}/actions/artifacts?name=${encodeURIComponent(spec.artifactName)}&per_page=1`,
+      {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${token}`,
+          'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0',
+        },
+        signal: controller.signal,
+      }
+    );
+    if (!listRes.ok) return null;
+    const listJson: any = await listRes.json();
+    const artifact = Array.isArray(listJson?.artifacts) ? listJson.artifacts[0] : null;
+    if (!artifact || artifact.expired || typeof artifact.archive_download_url !== 'string') {
+      return null;
+    }
+
+    const artifactId = Number(artifact.id) || 0;
+    const cached = studioCiArtifactCache.get(variant);
+    if (cached && cached.artifactId === artifactId && Date.now() < cached.expiresAtMs) {
+      return cached.buffer;
+    }
+
+    let currentUrl: string = artifact.archive_download_url;
+    let downloadRes: Response | null = null;
+    for (let hop = 0; hop < 5; hop++) {
+      if (!isAllowedGithubArtifactHost(currentUrl)) return null;
+      const host = new URL(currentUrl).hostname.toLowerCase();
+      const headers: Record<string, string> = { 'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0' };
+      if (host === 'api.github.com') {
+        headers.Accept = 'application/vnd.github+json';
+        headers.Authorization = `Bearer ${token}`;
+      }
+      const resp = await fetch(currentUrl, { redirect: 'manual', headers, signal: controller.signal });
+      if (resp.status >= 300 && resp.status < 400) {
+        const loc = resp.headers.get('location');
+        if (!loc) return null;
+        currentUrl = new URL(loc, currentUrl).toString();
+        continue;
+      }
+      downloadRes = resp;
+      break;
+    }
+    if (!downloadRes || !downloadRes.ok || !downloadRes.body) return null;
+
+    const MAX_BYTES = 180 * 1024 * 1024;
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    const reader = downloadRes.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_BYTES) {
+          controller.abort();
+          return null;
+        }
+        chunks.push(Buffer.from(value));
+      }
+    }
+
+    const outerZip = Buffer.concat(chunks, totalBytes);
+    const targetLower = spec.fileName.toLowerCase();
+    const extracted =
+      extractEntryFromZipBuffer(outerZip, (n) => path.basename(n).toLowerCase() === targetLower, MAX_BYTES) ||
+      extractEntryFromZipBuffer(outerZip, (n) => !n.endsWith('/'), MAX_BYTES);
+    if (!extracted || extracted.length < 4096) return null;
+
+    studioCiArtifactCache.set(variant, {
+      artifactId,
+      buffer: extracted,
+      expiresAtMs: Date.now() + 20 * 60_000,
+    });
+    return extracted;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+app.post(
+  '/api/ci/vault/upload-studio',
+  express.raw({
+    type: ['application/octet-stream', 'application/zip'],
+    limit: '120mb',
+  }),
+  (req, res) => {
+    const expectedToken = (process.env.VAULT_CI_UPLOAD_TOKEN || '').trim();
+    if (!expectedToken) {
+      return res.status(503).json({ success: false, error: 'VAULT_CI_UPLOAD_TOKEN non configuré sur le serveur.' });
+    }
+    const providedRaw = (req.header('x-autopro-ci-token') || '').trim();
+    const expectedBuf = Buffer.from(expectedToken, 'utf8');
+    const providedBuf = Buffer.from(providedRaw, 'utf8');
+    if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+      return res.status(403).json({ success: false, error: 'Jeton CI invalide.' });
+    }
+
+    const variant = parseStudioVariant(req.header('x-autopro-variant'));
+    const spec = STUDIO_VARIANTS[variant];
+    const body = req.body;
+    if (!Buffer.isBuffer(body) || body.length < 4096 || body.length > MAX_VAULT_FILE_BYTES) {
+      return res.status(400).json({ success: false, error: 'Binaire invalide ou hors limites.' });
+    }
+
+    const tempPath = saasDatabase.resolveVaultChunkPath(crypto.randomUUID(), '.part');
+    try {
+      fs.writeFileSync(tempPath, body);
+      const saved = saasDatabase.saveVaultPackageFromFile({
+        title: spec.title,
+        originalFileName: spec.fileName,
+        version: (req.header('x-autopro-version-name') || 'v2.0').trim(),
+        category: 'Pack Atelier',
+        allowedTiers: ['master', 'tablette_chinois', 'reprog', 'standard'],
+        notes: `${spec.title} (${AUTOPRODZ_REPO}) · ${spec.marker}`,
+        sourceFilePath: tempPath,
+      });
+      if (!saved.ok) {
+        return res.status(400).json({ success: false, error: saved.error });
+      }
+      for (const existing of saasDatabase.listVaultPackages(false)) {
+        if (existing.id === saved.item.id) continue;
+        if ((existing.notes || '').toLowerCase().includes(spec.marker.toLowerCase())) {
+          saasDatabase.updateVaultPackage(existing.id, { isActive: false });
+        }
+      }
+      studioCiArtifactCache.delete(variant);
+      return res.status(201).json({
+        success: true,
+        variant,
+        item: { id: saved.item.id, fileName: saved.item.fileName, sizeBytes: saved.item.sizeBytes },
+      });
+    } finally {
+      try {
+        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+  }
+);
+
+app.get('/api/vault/cockpit-studio/status', openAccessOrAuth, async (req: AuthenticatedRequest, res) => {
+  const sec = saasDatabase.getPublicSecuritySettings();
+  const enabled = sec.cockpitStudioDownloadsEnabled !== false;
+  const isAdmin = req.authSession?.role === 'admin';
+  const rawKey = typeof req.query.key === 'string' ? req.query.key.trim() : '';
+
+  let keyCheck: { valid: boolean; message: string; clientName?: string; tier?: string; maskedKey?: string } | null = null;
+  if (rawKey) {
+    const chk = saasDatabase.verifyPaidKeyForDownloadOnly(rawKey);
+    keyCheck = {
+      valid: chk.valid,
+      message: chk.message,
+      clientName: chk.subscriber?.clientName,
+      tier: chk.subscriber?.tier,
+      maskedKey: chk.subscriber ? saasDatabase.maskLicenseKey(chk.subscriber.licenseKey) : undefined,
+    };
+  }
+
+  const sessionPaid = Boolean(req.authSession && (isAdmin || req.authSession.tier !== 'demo'));
+  const canDownload = isAdmin || (enabled && (sessionPaid || Boolean(keyCheck?.valid)));
+
+  const hasToken = Boolean((process.env.GITHUB_TOKEN || '').trim());
+  const variantsEntries = await Promise.all(
+    (Object.keys(STUDIO_VARIANTS) as StudioVariant[]).map(async (v) => {
+      const local = saasDatabase.findActiveCockpitStudioFile(v);
+      const compiledOnGithub = local ? true : await checkGithubArtifactCompiled(STUDIO_VARIANTS[v].artifactName);
+      return [
+        v,
+        {
+          fileName: STUDIO_VARIANTS[v].fileName,
+          title: STUDIO_VARIANTS[v].title,
+          inVault: Boolean(local),
+          sizeBytes: local?.sizeBytes || 0,
+          compiledOnGithub,
+          readyToDownload: Boolean(local || (compiledOnGithub && hasToken)),
+        },
+      ];
+    })
+  );
+
+  return res.json({
+    success: true,
+    enabled,
+    isAdmin,
+    canDownload,
+    keyCheck,
+    variants: Object.fromEntries(variantsEntries),
+  });
+});
+
+app.get('/api/vault/cockpit-studio/download', openAccessOrAuth, async (req: AuthenticatedRequest, res) => {
+  const sec = saasDatabase.getPublicSecuritySettings();
+  const enabled = sec.cockpitStudioDownloadsEnabled !== false;
+  const isAdmin = req.authSession?.role === 'admin';
+
+  if (!enabled && !isAdmin) {
+    return res.status(403).json({
+      success: false,
+      disabledByAdmin: true,
+      error: 'Distribution du Logiciel Flash désactivée à distance par l’administrateur AutoPro DZ.',
+    });
+  }
+
+  const variant = parseStudioVariant(req.query.variant);
+  const spec = STUDIO_VARIANTS[variant];
+  const rawKey = typeof req.query.key === 'string' ? req.query.key.trim() : '';
+
+  let clientLabel = '';
+  let hwidLabel = req.authSession?.hwid || 'PORTAL-WEB';
+
+  if (isAdmin) {
+    clientLabel = 'Administration AutoPro DZ';
+  } else if (req.authSession && req.authSession.tier !== 'demo') {
+    const perm = saasDatabase.verifyPaidPackSession({
+      session: req.authSession,
+      logActionDetails: `Téléchargement Logiciel Flash (${spec.fileName})`,
+    });
+    if (!perm.allowed) {
+      return res.status(perm.statusCode).json({ success: false, error: perm.message });
+    }
+    clientLabel = perm.clientName;
+  } else if (rawKey) {
+    const keyRes = saasDatabase.verifyPaidKeyForDownloadOnly(rawKey);
+    if (!keyRes.valid || !keyRes.subscriber) {
+      return res.status(403).json({ success: false, error: keyRes.message });
+    }
+    clientLabel = keyRes.subscriber.clientName;
+    hwidLabel = keyRes.subscriber.boundHwid || 'WHATSAPP-DOWNLOAD';
+    saasDatabase.logActivity({
+      clientName: clientLabel,
+      hwid: hwidLabel,
+      actionType: 'vault_download',
+      actionDetails: `Téléchargement WhatsApp (${spec.fileName})`,
+      locationCity: 'Algérie (Portail Client)',
+      durationMinutes: 1,
+    });
+  } else {
+    return res.status(401).json({
+      success: false,
+      error: 'Clé Abonné payante requise pour télécharger le Logiciel Flash AutoPro.',
+    });
+  }
+
+  const localFile = saasDatabase.findActiveCockpitStudioFile(variant);
+  if (localFile) {
+    res.setHeader('Content-Type', spec.mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${spec.fileName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.sendFile(localFile.filePath);
+  }
+
+  const ghBuf = await fetchStudioBinaryFromPrivateGithub(variant);
+  if (ghBuf) {
+    res.setHeader('Content-Type', spec.mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${spec.fileName}"`);
+    res.setHeader('Content-Length', String(ghBuf.length));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(ghBuf);
+  }
+
+  const compiledOnGh = await checkGithubArtifactCompiled(spec.artifactName);
+  const hasToken = Boolean((process.env.GITHUB_TOKEN || '').trim());
+  return res.status(503).json({
+    success: false,
+    compiledOnGithub: compiledOnGh,
+    missingGithubToken: !hasToken,
+    error: compiledOnGh && !hasToken
+      ? 'Fichier déjà compilé sur GitHub Actions : ajoutez GITHUB_TOKEN ou VAULT_CI_UPLOAD_TOKEN sur Render pour l’activer en téléchargement direct.'
+      : 'Logiciel Flash en cours de compilation sur GitHub Actions. Réessayez dans 2 minutes.',
   });
 });
 

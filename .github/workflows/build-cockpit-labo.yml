@@ -174,6 +174,40 @@ jobs:
           path: dist_pack/AutoProCockpitStudio-Win64-Pack.zip
           retention-days: 90
 
+      - name: Sync Win64 Pack & EXE to AutoPro Protected Vault
+        shell: bash
+        env:
+          AUTOPRO_STUDIO_UPLOAD_URL: ${{ secrets.AUTOPRO_STUDIO_UPLOAD_URL }}
+          AUTOPRO_VAULT_UPLOAD_URL: ${{ secrets.AUTOPRO_VAULT_UPLOAD_URL }}
+          VAULT_CI_UPLOAD_TOKEN: ${{ secrets.VAULT_CI_UPLOAD_TOKEN }}
+        run: |
+          STUDIO_URL="${AUTOPRO_STUDIO_UPLOAD_URL}"
+          if [ -z "$STUDIO_URL" ] && [ -n "$AUTOPRO_VAULT_UPLOAD_URL" ]; then
+            STUDIO_URL="${AUTOPRO_VAULT_UPLOAD_URL%/upload-launcher}/upload-studio"
+          fi
+          if [ -n "$STUDIO_URL" ] && [ -n "$VAULT_CI_UPLOAD_TOKEN" ]; then
+            SYNC_OK=1
+            curl -fsS --connect-timeout 25 --max-time 180 --retry 2 --retry-delay 8 -X POST "$STUDIO_URL" \
+              -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
+              -H "X-AutoPro-Variant: win64-pack" \
+              -H "X-AutoPro-Version-Name: 2.0" \
+              -H "Content-Type: application/zip" \
+              --data-binary @dist_pack/AutoProCockpitStudio-Win64-Pack.zip || SYNC_OK=0
+            curl -fsS --connect-timeout 25 --max-time 180 --retry 2 --retry-delay 8 -X POST "$STUDIO_URL" \
+              -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
+              -H "X-AutoPro-Variant: win64-exe" \
+              -H "X-AutoPro-Version-Name: 2.0" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary @AutoProCockpitStudio/dist/AutoProCockpitStudio.exe || SYNC_OK=0
+            if [ "$SYNC_OK" -eq 1 ]; then
+              echo "Pack Win64 & EXE synchronisés dans le Coffre AutoPro."
+            else
+              echo "::warning::Serveur Render indisponible ou en veille : les binaires restent accessibles via Artifacts GitHub."
+            fi
+          else
+            echo "Secrets Vault CI non configurés : téléchargement via GITHUB_TOKEN ou Artifacts GitHub."
+          fi
+
   build-linux-and-termux:
     name: Build Linux Binary & Termux/Android Bundle
     needs: conformity-and-apk-e2e
@@ -219,3 +253,36 @@ jobs:
           name: autopro-labo-termux-bundle
           path: autopro-labo-termux-bundle.zip
           retention-days: 90
+
+      - name: Sync Termux Bundle & Linux Binary to AutoPro Protected Vault
+        env:
+          AUTOPRO_STUDIO_UPLOAD_URL: ${{ secrets.AUTOPRO_STUDIO_UPLOAD_URL }}
+          AUTOPRO_VAULT_UPLOAD_URL: ${{ secrets.AUTOPRO_VAULT_UPLOAD_URL }}
+          VAULT_CI_UPLOAD_TOKEN: ${{ secrets.VAULT_CI_UPLOAD_TOKEN }}
+        run: |
+          STUDIO_URL="${AUTOPRO_STUDIO_UPLOAD_URL}"
+          if [ -z "$STUDIO_URL" ] && [ -n "$AUTOPRO_VAULT_UPLOAD_URL" ]; then
+            STUDIO_URL="${AUTOPRO_VAULT_UPLOAD_URL%/upload-launcher}/upload-studio"
+          fi
+          if [ -n "$STUDIO_URL" ] && [ -n "$VAULT_CI_UPLOAD_TOKEN" ]; then
+            SYNC_OK=1
+            curl -fsS --connect-timeout 25 --max-time 180 --retry 2 --retry-delay 8 -X POST "$STUDIO_URL" \
+              -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
+              -H "X-AutoPro-Variant: termux" \
+              -H "X-AutoPro-Version-Name: 2.0" \
+              -H "Content-Type: application/zip" \
+              --data-binary @autopro-labo-termux-bundle.zip || SYNC_OK=0
+            curl -fsS --connect-timeout 25 --max-time 180 --retry 2 --retry-delay 8 -X POST "$STUDIO_URL" \
+              -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
+              -H "X-AutoPro-Variant: linux" \
+              -H "X-AutoPro-Version-Name: 2.0" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary @AutoProCockpitStudio/dist/AutoProCockpitStudio-Linux || SYNC_OK=0
+            if [ "$SYNC_OK" -eq 1 ]; then
+              echo "Termux bundle & Binaire Linux synchronisés dans le Coffre AutoPro."
+            else
+              echo "::warning::Serveur Render indisponible ou en veille : les binaires restent accessibles via Artifacts GitHub."
+            fi
+          else
+            echo "Secrets Vault CI non configurés : téléchargement via GITHUB_TOKEN ou Artifacts GitHub."
+          fi

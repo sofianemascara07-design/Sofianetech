@@ -23,6 +23,7 @@ import { AdminSubscribersPanel } from './components/AdminSubscribersPanel';
 import { ConnectModal } from './components/ConnectModal';
 import { LicenseGate } from './components/LicenseGate';
 import { LicenseModal } from './components/LicenseModal';
+import { FlashStudioClientPortal } from './components/FlashStudioClientPortal';
 import { VoiceAssistantModal } from './components/VoiceAssistantModal';
 import { WallpaperBackdrop } from './components/WallpaperBackdrop';
 import { WallpaperDrawerModal } from './components/WallpaperDrawerModal';
@@ -67,6 +68,12 @@ function createCockpitOnlySession(): LicenseSession {
 
 export default function App() {
   const [blockReason, setBlockReason] = useState<string | null>(null);
+  const [flashPortalKey, setFlashPortalKey] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const k = (params.get('flash') || params.get('studioKey') || '').trim();
+    return k || null;
+  });
   const [licenseSession, setLicenseSession] = useState<LicenseSession | null>(null);
   const [authGateModalTab, setAuthGateModalTab] = useState<'subscriber' | 'admin' | null>(null);
 
@@ -348,6 +355,20 @@ export default function App() {
       setActiveTab('diagnostic');
     }
   };
+
+  if (flashPortalKey) {
+    return (
+      <FlashStudioClientPortal
+        flashKey={flashPortalKey}
+        onContinueToApp={() => {
+          setFlashPortalKey(null);
+          if (typeof window !== 'undefined') {
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+        }}
+      />
+    );
+  }
 
   if (!licenseSession) {
     return (

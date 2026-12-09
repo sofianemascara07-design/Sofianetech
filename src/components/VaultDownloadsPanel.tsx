@@ -28,6 +28,11 @@ import {
   X,
   UserPlus,
   Users,
+  Laptop,
+  Terminal,
+  Power,
+  PowerOff,
+  ExternalLink,
 } from 'lucide-react';
 import {
   LicenseSession,
@@ -451,6 +456,23 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     expEpochSec: number;
   } | null>(null);
   const [copiedKeyTag, setCopiedKeyTag] = useState<string | null>(null);
+  const [studioStatus, setStudioStatus] = useState<{
+    enabled: boolean;
+    canDownload: boolean;
+    variants: Record<
+      string,
+      {
+        fileName: string;
+        title: string;
+        inVault: boolean;
+        sizeBytes: number;
+        compiledOnGithub: boolean;
+        readyToDownload: boolean;
+      }
+    >;
+  } | null>(null);
+  const [togglingStudioRemote, setTogglingStudioRemote] = useState<boolean>(false);
+  const [downloadingStudioVariant, setDownloadingStudioVariant] = useState<string | null>(null);
 
   const copyTextWithBadge = (tag: string, value: string) => {
     navigator.clipboard.writeText(value);
@@ -538,12 +560,108 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     const intlPhone = cleanPhone.startsWith('0')
       ? `213${cleanPhone.slice(1)}`
       : cleanPhone;
+    const flashUrl = `https://autoprodz-a7071.web.app/?flash=${encodeURIComponent(sub.licenseKey)}`;
     const msg = encodeURIComponent(
-      `Salam ${sub.clientName},\nVoici votre clé officielle AutoProdz Coffre & Launcher Pro :\n🔑 Clé : ${sub.licenseKey}\n📦 Formule : ${sub.tier.toUpperCase()}\n🌐 Coffre : https://autoprodz-a7071.web.app`
+      `Salam ${sub.clientName},\nVoici votre accès officiel AutoProdz Coffre & Logiciel Flash Cockpit :\n\n1️⃣ Lien direct téléchargement logiciel Flash :\n${flashUrl}\n\n2️⃣ Votre Clé Licence (${sub.tier.toUpperCase()}) :\n🔑 ${sub.licenseKey}\n\nℹ️ Le lien permet de télécharger le Pack Windows (.exe) sans bloquer votre téléphone. La licence se verrouille sur 1 seul PC au lancement du logiciel.`
     );
     return intlPhone
       ? `https://api.whatsapp.com/send?phone=${intlPhone}&text=${msg}`
       : `https://api.whatsapp.com/send?text=${msg}`;
+  };
+
+  const fetchStudioStatus = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/vault/cockpit-studio/status');
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.success) {
+          setStudioStatus({
+            enabled: data.enabled !== false,
+            canDownload: Boolean(data.canDownload),
+            variants: data.variants || {},
+          });
+        }
+      }
+    } catch {
+      // Quietly preserve previous studio status
+    }
+  }, []);
+
+  const handleToggleStudioRemote = async () => {
+    if (!isAdmin) return;
+    const nextEnabled = !(studioStatus?.enabled ?? true);
+    setTogglingStudioRemote(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await apiFetch('/api/admin/security', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cockpitStudioDownloadsEnabled: nextEnabled }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Impossible de modifier le contrôle à distance.');
+      }
+      setStudioStatus((prev) => (prev ? { ...prev, enabled: nextEnabled } : prev));
+      setStatusMsg(
+        nextEnabled
+          ? 'Distribution du Logiciel Flash PC/Termux activée (ON) pour vos clients.'
+          : 'Distribution du Logiciel Flash PC/Termux coupée à distance (OFF) pour tous les clients.'
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Erreur lors du basculement ON/OFF.');
+    } finally {
+      setTogglingStudioRemote(false);
+    }
+  };
+
+  const handleDownloadCockpitStudio = async (
+    variant: 'win64-pack' | 'win64-exe' | 'linux' | 'termux',
+    fallbackFileName: string
+  ) => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    if (isAutoProdzPaidLocked) {
+      setErrorMsg(
+        'Le Logiciel Flash AutoPro Cockpit Studio est réservé aux clients titulaires d’une licence payante active (ou à l’Administrateur).'
+      );
+      onOpenLicenseModal?.();
+      return;
+    }
+    if (studioStatus && !studioStatus.enabled && !isAdmin) {
+      setErrorMsg('Distribution du Logiciel Flash désactivée à distance par l’administrateur.');
+      return;
+    }
+
+    setDownloadingStudioVariant(variant);
+    try {
+      const res = await apiFetch(
+        `/api/vault/cockpit-studio/download?variant=${encodeURIComponent(variant)}`,
+        { timeoutMs: 300_000 }
+      );
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.error || `Erreur serveur (HTTP ${res.status})`);
+      }
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('application/json') || contentType.includes('text/html')) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.error || 'Binaire non encore synchronisé dans le Coffre.');
+      }
+      const blob = await res.blob();
+      if (blob.size < 1024) {
+        throw new Error('Fichier reçu vide ou invalide.');
+      }
+      const url = URL.createObjectURL(blob);
+      triggerNativeBrowserDownload(url, fallbackFileName);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      setStatusMsg(`Téléchargement de "${fallbackFileName}" terminé !`);
+    } catch (err: any) {
+      setErrorMsg(err?.message || `Impossible de télécharger ${fallbackFileName}.`);
+    } finally {
+      setDownloadingStudioVariant(null);
+    }
   };
 
   const fetchItems = useCallback(async () => {
@@ -580,7 +698,8 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
 
   useEffect(() => {
     void fetchItems();
-  }, [fetchItems]);
+    void fetchStudioStatus();
+  }, [fetchItems, fetchStudioStatus]);
 
   const MAX_VAULT_BYTES = 250 * 1024 * 1024;
 
@@ -1870,6 +1989,233 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
           )}
         </form>
       )}
+
+      {/* CARTE LOGICIEL FLASH COMMERCIAL PC (.EXE) & TERMUX · CONTRÔLE ON/OFF & ENVOI WHATSAPP */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-950 to-amber-950/35 border-2 border-amber-400/70 shadow-xl shadow-amber-500/10 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-amber-400 text-slate-950 flex items-center gap-1.5 shadow">
+                <Laptop className="w-3.5 h-3.5" />
+                <span>AUTOPRO COCKPIT STUDIO · LOGICIEL FLASH PC &amp; TERMUX</span>
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border flex items-center gap-1 ${
+                  studioStatus?.enabled ?? true
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                    : 'bg-red-500/20 text-red-300 border-red-400/50'
+                }`}
+              >
+                {studioStatus?.enabled ?? true ? (
+                  <>
+                    <Power className="w-3 h-3" />
+                    <span>Distribution Clients : ON</span>
+                  </>
+                ) : (
+                  <>
+                    <PowerOff className="w-3 h-3" />
+                    <span>Distribution Clients : COUPÉE (OFF)</span>
+                  </>
+                )}
+              </span>
+            </div>
+            <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+              Logiciel Exécutable de Traduction &amp; Flash Cockpit (.EXE Windows + Termux)
+            </h2>
+            <p className="text-xs text-slate-300 max-w-3xl">
+              Outil vendable protégé par clé HWID à distance : traduit et recompile vos APK cockpit (<code className="text-amber-300">AutoProCockpitStudio.exe</code> + <code className="text-cyan-300">adb</code> + <code className="text-cyan-300">apktool</code> + <code className="text-cyan-300">uber-apk-signer</code> + dictionnaires anti-brick §3/§10).
+            </p>
+          </div>
+
+          {isAdmin && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={togglingStudioRemote}
+                onClick={() => void handleToggleStudioRemote()}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-2 cursor-pointer transition-all ${
+                  studioStatus?.enabled ?? true
+                    ? 'bg-emerald-500/20 hover:bg-red-500/20 text-emerald-300 hover:text-red-200 border-emerald-400/60 hover:border-red-400/60'
+                    : 'bg-red-500/25 hover:bg-emerald-500/25 text-red-200 hover:text-emerald-200 border-red-400/60 hover:border-emerald-400/60'
+                }`}
+              >
+                {studioStatus?.enabled ?? true ? (
+                  <>
+                    <Power className="w-4 h-4" />
+                    <span>{togglingStudioRemote ? 'Mise à jour...' : 'Activé (ON) · Couper'}</span>
+                  </>
+                ) : (
+                  <>
+                    <PowerOff className="w-4 h-4" />
+                    <span>{togglingStudioRemote ? 'Mise à jour...' : 'Coupé (OFF) · Réactiver'}</span>
+                  </>
+                )}
+              </button>
+              <a
+                href="https://github.com/sofianemascara07-design/Sofianetech/actions/workflows/build-cockpit-labo.yml"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-mono text-cyan-300 flex items-center gap-1.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Builds GitHub Actions</span>
+              </a>
+            </div>
+          )}
+        </div>
+
+        {isAdmin && (
+          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-emerald-500/35 text-xs text-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span className="font-bold text-emerald-300">Vente facile via WhatsApp :</span> Créez une clé client ci-dessus (ou dans <span className="font-semibold text-white">Abonnés</span>) puis cliquez sur <span className="font-semibold text-emerald-300">WhatsApp</span> : le client reçoit son lien direct <code className="text-cyan-300">https://autoprodz-a7071.web.app/?flash=CLE</code>. Le téléchargement sur téléphone ne verrouille pas son PC ; vous pouvez suspendre le client à tout moment pour couper à la fois le lien et son <code className="text-amber-300">.exe</code>.
+            </div>
+            {createdSubResult && (
+              <button
+                type="button"
+                onClick={() =>
+                  copyTextWithBadge(
+                    'flash-url',
+                    `https://autoprodz-a7071.web.app/?flash=${encodeURIComponent(createdSubResult.licenseKey)}`
+                  )
+                }
+                className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] flex items-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                {copiedKeyTag === 'flash-url' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedKeyTag === 'flash-url' ? 'Lien Copié !' : 'Copier Lien ?flash='}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {studioStatus && !studioStatus.enabled && !isAdmin ? (
+          <div className="p-4 rounded-xl bg-red-950/50 border border-red-500/50 text-xs text-red-200 flex items-center gap-2.5">
+            <ShieldAlert className="w-5 h-5 text-red-400 shrink-0" />
+            <span>
+              Le téléchargement du Logiciel Flash est temporairement désactivé à distance par l&apos;administrateur AutoPro DZ.
+            </span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* PACK COMPLET WINDOWS 64-BIT */}
+            <div className="p-4 rounded-xl bg-slate-950/85 border border-amber-400/50 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400/20 text-amber-300 border border-amber-400/50 flex items-center gap-1">
+                    <Laptop className="w-3 h-3" />
+                    <span>PC Windows 10/11 (64-bit) · Clé en main</span>
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {studioStatus?.variants?.['win64-pack']?.sizeBytes
+                      ? formatFileSize(studioStatus.variants['win64-pack'].sizeBytes)
+                      : studioStatus?.variants?.['win64-pack']?.readyToDownload
+                        ? 'Prêt (GitHub Vault)'
+                        : 'Pack complet ZIP'}
+                  </span>
+                </div>
+                <h3 className="text-base font-extrabold text-white">
+                  AutoProCockpitStudio-Win64-Pack.zip
+                </h3>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Contient <code className="text-amber-300">AutoProCockpitStudio.exe</code> + <code className="text-slate-200">adb.exe</code> + <code className="text-slate-200">apktool.jar</code> + <code className="text-slate-200">uber-apk-signer.jar</code> + dictionnaires hors-ligne (Coolray + Master 1427 entrées) + Kit Clé USB.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  disabled={downloadingStudioVariant === 'win64-pack'}
+                  onClick={() =>
+                    void handleDownloadCockpitStudio('win64-pack', 'AutoProCockpitStudio-Win64-Pack.zip')
+                  }
+                  className="flex-1 px-4 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-amber-500/20"
+                >
+                  {downloadingStudioVariant === 'win64-pack' ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Téléchargement...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4" />
+                      <span>Télécharger Pack PC (.ZIP)</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={downloadingStudioVariant === 'win64-exe'}
+                  onClick={() =>
+                    void handleDownloadCockpitStudio('win64-exe', 'AutoProCockpitStudio.exe')
+                  }
+                  className="px-3.5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-amber-200 border border-amber-400/40 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  title="Télécharger uniquement l'exécutable .exe"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{downloadingStudioVariant === 'win64-exe' ? '...' : '.EXE seul'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* BUNDLE TERMUX ANDROID + LINUX */}
+            <div className="p-4 rounded-xl bg-slate-950/85 border border-cyan-500/45 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-cyan-500/20 text-cyan-300 border border-cyan-400/50 flex items-center gap-1">
+                    <Terminal className="w-3 h-3" />
+                    <span>Android Termux (Sans PC) &amp; Linux</span>
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {studioStatus?.variants?.termux?.sizeBytes
+                      ? formatFileSize(studioStatus.variants.termux.sizeBytes)
+                      : studioStatus?.variants?.termux?.readyToDownload
+                        ? 'Prêt (GitHub Vault)'
+                        : 'Bundle ZIP'}
+                  </span>
+                </div>
+                <h3 className="text-base font-extrabold text-white">
+                  autopro-labo-termux-bundle.zip &amp; Binaire Linux
+                </h3>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Déploiement direct depuis téléphone Android via Termux (<code className="text-cyan-300">install_termux.sh</code> + ADB Wi-Fi) ou poste atelier Linux avec toutes les protections anti-brick et signature APK automatique.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  disabled={downloadingStudioVariant === 'termux'}
+                  onClick={() =>
+                    void handleDownloadCockpitStudio('termux', 'autopro-labo-termux-bundle.zip')
+                  }
+                  className="flex-1 px-4 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-cyan-500/20"
+                >
+                  {downloadingStudioVariant === 'termux' ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Téléchargement...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4" />
+                      <span>Télécharger Pack Termux (.ZIP)</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={downloadingStudioVariant === 'linux'}
+                  onClick={() =>
+                    void handleDownloadCockpitStudio('linux', 'AutoProCockpitStudio-Linux')
+                  }
+                  className="px-3.5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-cyan-200 border border-cyan-500/40 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  title="Télécharger l'exécutable Linux"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{downloadingStudioVariant === 'linux' ? '...' : 'Linux'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* CARTE VEDETTE BIEN APPARENTE · AUTOPRODZ LAUNCHER DZ (2 ÉDITIONS : STANDARD & PRO) */}
       <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-cyan-950/85 via-slate-900 to-emerald-950/75 border-2 border-cyan-400/75 shadow-xl shadow-cyan-500/15 space-y-5">

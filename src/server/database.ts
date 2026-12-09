@@ -178,6 +178,7 @@ const DEFAULT_SECURITY_SETTINGS: StoredSecuritySettings = {
   defaultDemoMinutes: 10,
   translatorVaultLocked: false,
   downloadsRequirePermission: true,
+  cockpitStudioDownloadsEnabled: true,
   revokedAllDemosBefore: new Date().toISOString(),
   blockedDemoKeys: ['AP-DZ26-MST-9882-7EAB-5A63', 'DEMO-FREE', 'AUTOPRO-DEMO'],
   adminPasscodeUpdatedAt: new Date().toISOString(),
@@ -497,6 +498,10 @@ export class AutoProDatabase {
       downloadsRequirePermission:
         typeof obj.downloadsRequirePermission === 'boolean'
           ? obj.downloadsRequirePermission
+          : true,
+      cockpitStudioDownloadsEnabled:
+        typeof obj.cockpitStudioDownloadsEnabled === 'boolean'
+          ? obj.cockpitStudioDownloadsEnabled
           : true,
     };
   }
@@ -2036,6 +2041,9 @@ export class AutoProDatabase {
     if (typeof patch.downloadsRequirePermission === 'boolean') {
       this.securitySettings.downloadsRequirePermission = patch.downloadsRequirePermission;
     }
+    if (typeof patch.cockpitStudioDownloadsEnabled === 'boolean') {
+      this.securitySettings.cockpitStudioDownloadsEnabled = patch.cockpitStudioDownloadsEnabled;
+    }
     if (Array.isArray(patch.blockedDemoKeys)) {
       this.securitySettings.blockedDemoKeys = patch.blockedDemoKeys;
     }
@@ -2339,6 +2347,73 @@ export class AutoProDatabase {
       message: sub.tier === 'demo' ? 'Pass Démonstration Limité activé.' : 'Abonnement officiel authentifié.',
       subscriber: { ...sub, connectionStatus: 'online' },
     };
+  }
+
+  public verifyPaidKeyForDownloadOnly(rawKey: string): {
+    valid: boolean;
+    message: string;
+    subscriber?: SubscriberRecord;
+  } {
+    const cleanKey = (rawKey || '').trim().toUpperCase();
+    if (!cleanKey) {
+      return { valid: false, message: 'Clé de téléchargement manquante.' };
+    }
+    if (this.securitySettings.blockedDemoKeys.includes(cleanKey)) {
+      return { valid: false, message: 'Clé désactivée par l’administrateur.' };
+    }
+    const sub = this.subscribers.find(s => s.licenseKey.toUpperCase() === cleanKey);
+    if (!sub) {
+      return {
+        valid: false,
+        message: 'Clé introuvable dans la liste officielle AutoPro DZ.',
+      };
+    }
+    if (sub.status !== 'active') {
+      return {
+        valid: false,
+        message: 'Accès désactivé à distance par l’administrateur (licence suspendue ou révoquée).',
+      };
+    }
+    if (sub.tier === 'demo') {
+      return {
+        valid: false,
+        message: 'Téléchargement du logiciel Flash réservé aux abonnés payants (Pass Démo bloqué).',
+      };
+    }
+    return {
+      valid: true,
+      message: `Accès autorisé (${sub.clientName})`,
+      subscriber: { ...sub, connectionStatus: this.computeConnectionStatus(sub) },
+    };
+  }
+
+  public findActiveCockpitStudioFile(
+    variant: 'win64-pack' | 'win64-exe' | 'linux' | 'termux'
+  ): { filePath: string; fileName: string; sizeBytes: number; sha256: string; version: string } | null {
+    const markerMap: Record<typeof variant, string> = {
+      'win64-pack': '[cockpit_studio_win64_pack]',
+      'win64-exe': '[cockpit_studio_win64_exe]',
+      linux: '[cockpit_studio_linux]',
+      termux: '[cockpit_studio_termux]',
+    };
+    const marker = markerMap[variant];
+    const match = this.vaultPackages.find(
+      (p) => p.isActive && (p.notes || '').toLowerCase().includes(marker)
+    );
+    if (!match) return null;
+    try {
+      const fp = this.resolveVaultFilePath(match.storedFileName);
+      if (!fs.existsSync(fp)) return null;
+      return {
+        filePath: fp,
+        fileName: match.fileName,
+        sizeBytes: match.sizeBytes,
+        sha256: match.sha256,
+        version: match.version,
+      };
+    } catch {
+      return null;
+    }
   }
 
   public checkSessionHeartbeat(params: {

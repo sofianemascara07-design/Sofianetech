@@ -119,6 +119,7 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
     demoLinksEnabled: false,
     defaultDemoMinutes: 10,
     translatorVaultLocked: false,
+    cockpitStudioDownloadsEnabled: true,
     blockedDemoKeys: [],
   });
   const [loading, setLoading] = useState(true);
@@ -347,6 +348,35 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
     }
   };
 
+  const handleToggleCockpitStudioDownloads = async () => {
+    setSavingSecurity(true);
+    try {
+      const currentlyEnabled = security.cockpitStudioDownloadsEnabled !== false;
+      const nextEnabled = !currentlyEnabled;
+      const res = await apiFetch('/api/admin/security', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cockpitStudioDownloadsEnabled: nextEnabled }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSecurity(data.securitySettings);
+        showMsg(
+          'success',
+          nextEnabled
+            ? 'Logiciel Flash PC (.exe) & Termux ACTIVÉ à distance pour vos clients payants.'
+            : 'Logiciel Flash PC (.exe) & Termux DÉSACTIVÉ à distance : aucun téléchargement client autorisé.'
+        );
+      } else {
+        showMsg('error', data.error || 'Erreur lors de la bascule Logiciel Flash.');
+      }
+    } catch {
+      showMsg('error', 'Erreur serveur.');
+    } finally {
+      setSavingSecurity(false);
+    }
+  };
+
   const handleUpdateSecurityRules = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newAdminPasscode.trim() && newAdminPasscode.trim().length < 6) {
@@ -525,7 +555,7 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
     const text = encodeURIComponent(
       sub.tier === 'demo'
         ? `Salam ${sub.clientName},\nVoici votre Pass Démo LIMITÉ (${sub.maxDemoMinutes || 10} minutes) AutoPro DZ :\n🔑 Clé : ${sub.licenseKey}\n🌐 Lien : https://autoprodz-a7071.web.app\n⚠️ Pass valable uniquement ${sub.maxDemoMinutes || 10} minutes sur 1 seul appareil.`
-        : `Salam ${sub.clientName},\nVoici votre Licence Abonné Officielle AutoPro Diagnostic & Flash DZ :\n🔑 Clé : ${sub.licenseKey}\n📦 Formule : ${sub.tier.toUpperCase()}\n🌐 Lien : https://autoprodz-a7071.web.app`
+        : `Salam ${sub.clientName},\nVoici votre accès officiel au Logiciel Flash & Cockpit AutoPro DZ :\n📥 Lien direct téléchargement (PC Windows .exe / Termux) :\nhttps://autoprodz-a7071.web.app/?flash=${sub.licenseKey}\n\n🔑 Votre Clé d'activation (1 PC) : ${sub.licenseKey}\n📦 Formule : ${sub.tier.toUpperCase()}\n\n1️⃣ Ouvrez le lien pour télécharger le logiciel.\n2️⃣ Lancez AutoProCockpitStudio.exe et collez votre clé.`
     );
 
     return intlPhone
@@ -964,6 +994,40 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
               >
                 {security.translatorVaultLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                 <span>{security.translatorVaultLocked ? 'Coffre Payant' : 'Ouvert Gratuit'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-950 border border-cyan-500/40 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <span className="font-bold text-white block">
+                  Distribution Logiciel Flash PC (.exe) &amp; Termux (Liens WhatsApp)
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  {security.cockpitStudioDownloadsEnabled !== false
+                    ? 'ACTIVÉ : les clients payants avec clé active peuvent télécharger via leur lien WhatsApp ou le Coffre.'
+                    : 'DÉSACTIVÉ À DISTANCE : tous les liens WhatsApp de téléchargement du logiciel Flash sont coupés.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleCockpitStudioDownloads}
+                disabled={savingSecurity}
+                className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                  security.cockpitStudioDownloadsEnabled !== false
+                    ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                    : 'bg-rose-600 text-white hover:bg-rose-500'
+                }`}
+              >
+                {security.cockpitStudioDownloadsEnabled !== false ? (
+                  <Power className="w-3.5 h-3.5" />
+                ) : (
+                  <PowerOff className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {security.cockpitStudioDownloadsEnabled !== false ? 'Activé (ON)' : 'Désactivé (OFF)'}
+                </span>
               </button>
             </div>
           </div>
