@@ -1,0 +1,499 @@
+package dz.autopro.cockpitstudio
+
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.Executors
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var licenseManager: LicenseManager
+    private val dictRepo = DictionaryRepository()
+    private val executor = Executors.newSingleThreadExecutor()
+
+    private lateinit var tvLicenseBadge: TextView
+    private lateinit var tvHwid: TextView
+    private lateinit var etLicenseKey: EditText
+    private lateinit var btnActivate: Button
+    private lateinit var btnRefreshSession: Button
+    private lateinit var tvSafetyStatus: TextView
+
+    private lateinit var workSection: LinearLayout
+    private lateinit var tvSelectedApk: TextView
+    private lateinit var spinnerLang: Spinner
+    private lateinit var btnTranslateSign: Button
+    private lateinit var tvBuildResult: TextView
+    private lateinit var btnInstallApk: Button
+    private lateinit var btnShareWhatsapp: Button
+    private lateinit var etAdbIp: EditText
+    private lateinit var btnPingAdb: Button
+    private lateinit var tvLogs: TextView
+
+    private var selectedInputApkFile: File? = null
+    private var lastSignedApkFile: File? = null
+
+    private val pickApkLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            copyPickedApk(uri)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        licenseManager = LicenseManager(this)
+        buildUi()
+
+        executor.execute {
+            runCatching { dictRepo.loadFromAndroidAssets(this) }
+            runOnUiThread {
+                appendLog("Dictionnaires hors-ligne chargés : ${dictRepo.totalEntries} entrées.")
+            }
+        }
+
+        val cached = licenseManager.loadCachedState()
+        updateLicenseUi(cached)
+        if (cached.valid) {
+            refreshSessionAsync()
+        }
+        runSafetyCheck()
+    }
+
+    private fun buildUi() {
+        val root = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#070B12"))
+            isFillViewport = true
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(28))
+        }
+
+        // Header
+        val title = TextView(this).apply {
+            text = "AUTOPRO COCKPIT STUDIO"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#22D3EE"))
+        }
+        val subtitle = TextView(this).apply {
+            text = "Traduction, Re-signature & Flash APK Android · Anti-Brick §3/§10"
+            textSize = 12f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(0, dp(2), 0, dp(12))
+        }
+        container.addView(title)
+        container.addView(subtitle)
+
+        // Card 1: Licence
+        val licCard = makeCard("#0F172A", "#1E293B")
+        tvLicenseBadge = TextView(this).apply {
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+        }
+        tvHwid = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.parseColor("#94A3B8"))
+            typeface = Typeface.MONOSPACE
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        etLicenseKey = EditText(this).apply {
+            hint = "Collez votre clé client AutoPro DZ..."
+            setHintTextColor(Color.parseColor("#64748B"))
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundBg("#020617", "#334155")
+        }
+        val licBtnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        btnActivate = makeButton("Activer Licence", "#FBBF24", "#020617").apply {
+            setOnClickListener { activateKeyAsync() }
+        }
+        btnRefreshSession = makeButton("Vérifier Serveur", "#1E293B", "#22D3EE").apply {
+            setOnClickListener { refreshSessionAsync() }
+        }
+        licBtnRow.addView(btnActivate, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
+        licBtnRow.addView(btnRefreshSession, LinearLayout.LayoutParams(0, dp(44), 1f))
+        licCard.addView(tvLicenseBadge)
+        licCard.addView(tvHwid)
+        licCard.addView(etLicenseKey)
+        licCard.addView(licBtnRow)
+        container.addView(licCard, cardLp())
+
+        // Card 2: Anti-Brick Check
+        val safeCard = makeCard("#0F172A", "#1E293B")
+        tvSafetyStatus = TextView(this).apply {
+            text = "Contrôle Anti-Brick en cours..."
+            textSize = 12f
+            setTextColor(Color.parseColor("#E2E8F0"))
+        }
+        safeCard.addView(tvSafetyStatus)
+        container.addView(safeCard, cardLp())
+
+        // Card 3: Studio APK Workflow
+        workSection = makeCard("#0F172A", "#0EA5E9")
+        val step1Title = TextView(this).apply {
+            text = "1. Choisir un APK à traduire & signer"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, dp(8))
+        }
+        val btnPickApk = makeButton("Sélectionner fichier .APK", "#22D3EE", "#020617").apply {
+            setOnClickListener {
+                pickApkLauncher.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
+            }
+        }
+        tvSelectedApk = TextView(this).apply {
+            text = "Aucun APK sélectionné."
+            textSize = 12f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setPadding(0, dp(6), 0, dp(10))
+        }
+
+        val langLabel = TextView(this).apply {
+            text = "Langue cible :"
+            textSize = 12f
+            setTextColor(Color.parseColor("#94A3B8"))
+        }
+        spinnerLang = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                TargetLang.values().map { it.label }
+            )
+            setBackgroundColor(Color.parseColor("#020617"))
+        }
+        btnTranslateSign = makeButton("2. Traduire + Aligner + Signer l'APK", "#10B981", "#020617").apply {
+            setOnClickListener { runApkTranslation() }
+        }
+        tvBuildResult = TextView(this).apply {
+            text = ""
+            textSize = 12f
+            setTextColor(Color.parseColor("#34D399"))
+            setPadding(0, dp(8), 0, dp(8))
+        }
+
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        btnInstallApk = makeButton("Installer sur Poste", "#FBBF24", "#020617").apply {
+            isEnabled = false
+            alpha = 0.45f
+            setOnClickListener { installSignedApk() }
+        }
+        btnShareWhatsapp = makeButton("Envoyer WhatsApp", "#22C55E", "#020617").apply {
+            isEnabled = false
+            alpha = 0.45f
+            setOnClickListener { shareSignedApk() }
+        }
+        actionRow.addView(btnInstallApk, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
+        actionRow.addView(btnShareWhatsapp, LinearLayout.LayoutParams(0, dp(44), 1f))
+
+        workSection.addView(step1Title)
+        workSection.addView(btnPickApk, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)))
+        workSection.addView(tvSelectedApk)
+        workSection.addView(langLabel)
+        workSection.addView(spinnerLang, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { bottomMargin = dp(10) })
+        workSection.addView(btnTranslateSign, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)))
+        workSection.addView(tvBuildResult)
+        workSection.addView(actionRow)
+        container.addView(workSection, cardLp())
+
+        // Card 4: Test connexion ADB Wi-Fi autoradio
+        val adbCard = makeCard("#0F172A", "#1E293B")
+        val adbTitle = TextView(this).apply {
+            text = "Diagnostic Réseau Autoradio (ADB Wi-Fi :5555)"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#22D3EE"))
+            setPadding(0, 0, 0, dp(6))
+        }
+        etAdbIp = EditText(this).apply {
+            hint = "IP autoradio (ex: 192.168.43.100:5555)"
+            setText("192.168.43.100:5555")
+            setHintTextColor(Color.parseColor("#64748B"))
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = roundBg("#020617", "#334155")
+        }
+        btnPingAdb = makeButton("Tester Port ADB Wi-Fi", "#1E293B", "#22D3EE").apply {
+            setOnClickListener { pingAdbWifi() }
+        }
+        adbCard.addView(adbTitle)
+        adbCard.addView(etAdbIp)
+        adbCard.addView(btnPingAdb, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(8) })
+        container.addView(adbCard, cardLp())
+
+        // Logs
+        val logCard = makeCard("#020617", "#1E293B")
+        tvLogs = TextView(this).apply {
+            text = "Journal AutoPro Studio prêt."
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#94A3B8"))
+        }
+        logCard.addView(tvLogs)
+        container.addView(logCard, cardLp())
+
+        root.addView(container)
+        setContentView(root)
+    }
+
+    private fun activateKeyAsync() {
+        val key = etLicenseKey.text.toString().trim()
+        btnActivate.isEnabled = false
+        appendLog("Activation de la clé auprès du serveur AutoPro...")
+        executor.execute {
+            val state = licenseManager.activate(key)
+            runOnUiThread {
+                btnActivate.isEnabled = true
+                updateLicenseUi(state)
+                appendLog(state.statusMessage)
+            }
+        }
+    }
+
+    private fun refreshSessionAsync() {
+        btnRefreshSession.isEnabled = false
+        executor.execute {
+            val globalOk = licenseManager.checkGlobalStatusEnabled()
+            val state = licenseManager.checkSessionRemote().copy(globalDownloadsEnabled = globalOk)
+            runOnUiThread {
+                btnRefreshSession.isEnabled = true
+                updateLicenseUi(state)
+                appendLog(state.statusMessage)
+            }
+        }
+    }
+
+    private fun updateLicenseUi(state: LicenseState) {
+        tvHwid.text = "ID Appareil (HWID) : ${state.hwid}"
+        if (state.valid) {
+            tvLicenseBadge.text = "ACTIF · ${state.clientName} (${state.tierLabel})"
+            tvLicenseBadge.setTextColor(Color.parseColor("#34D399"))
+            workSection.visibility = View.VISIBLE
+        } else {
+            tvLicenseBadge.text = "VERROUILLÉ · ${state.statusMessage}"
+            tvLicenseBadge.setTextColor(Color.parseColor("#F87171"))
+            workSection.visibility = View.GONE
+        }
+    }
+
+    private fun runSafetyCheck() {
+        val report = AntiBrickGuard.evaluate()
+        if (report.safe) {
+            tvSafetyStatus.text = "Anti-Brick §3/§10 : COMPATIBLE (${report.manufacturer} ${report.model} · Android ${report.androidRelease})"
+            tvSafetyStatus.setTextColor(Color.parseColor("#34D399"))
+        } else {
+            tvSafetyStatus.text = report.blockedReason ?: "Unité bloquée par sécurité."
+            tvSafetyStatus.setTextColor(Color.parseColor("#F87171"))
+            btnTranslateSign.isEnabled = false
+            btnTranslateSign.alpha = 0.45f
+        }
+    }
+
+    private fun copyPickedApk(uri: Uri) {
+        executor.execute {
+            val name = resolveFileName(uri)
+            val cacheDir = File(cacheDir, "studio_work").apply { mkdirs() }
+            val dest = File(cacheDir, name)
+            contentResolver.openInputStream(uri)?.use { ins ->
+                dest.outputStream().use { out -> ins.copyTo(out) }
+            }
+            selectedInputApkFile = dest
+            runOnUiThread {
+                tvSelectedApk.text = "APK sélectionné : $name (${dest.length() / 1024} Ko)"
+                appendLog("APK importé dans l'espace sécurisé : $name")
+            }
+        }
+    }
+
+    private fun runApkTranslation() {
+        val input = selectedInputApkFile
+        if (input == null || !input.exists()) {
+            appendLog("Sélectionnez d'abord un fichier .APK.")
+            return
+        }
+        val safety = AntiBrickGuard.evaluate()
+        if (!safety.safe) {
+            appendLog(safety.blockedReason ?: "Blocage anti-brick.")
+            return
+        }
+
+        val lang = TargetLang.values()[spinnerLang.selectedItemPosition]
+        btnTranslateSign.isEnabled = false
+        tvBuildResult.text = "Traitement en cours (vérification session + traduction + signature APK)..."
+        executor.execute {
+            val live = licenseManager.checkSessionRemote()
+            if (!live.valid) {
+                runOnUiThread {
+                    btnTranslateSign.isEnabled = true
+                    updateLicenseUi(live)
+                    tvBuildResult.text = live.statusMessage
+                }
+                return@execute
+            }
+
+            try {
+                if (dictRepo.totalEntries == 0) {
+                    dictRepo.loadFromAndroidAssets(this)
+                }
+                val outDir = File(filesDir, "exports").apply { mkdirs() }
+                val report = assets.open("signer/autopro_apk_signer.p12").use { p12 ->
+                    ApkPipeline.processAndSign(input, outDir, dictRepo, lang, p12)
+                }
+                lastSignedApkFile = report.signedApkFile
+                runOnUiThread {
+                    btnTranslateSign.isEnabled = true
+                    btnInstallApk.isEnabled = true
+                    btnInstallApk.alpha = 1f
+                    btnShareWhatsapp.isEnabled = true
+                    btnShareWhatsapp.alpha = 1f
+                    tvBuildResult.text = "Prêt ! ${report.translatedStrings}/${report.totalStrings} chaînes traduites · Signé v1+v2+v3 (${report.outputSizeBytes / 1024} Ko)\nBackup SHA256: ${report.backupSha256.take(12)}..."
+                    appendLog("APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions).")
+                }
+            } catch (exc: Exception) {
+                runOnUiThread {
+                    btnTranslateSign.isEnabled = true
+                    tvBuildResult.text = "Erreur : ${exc.message}"
+                    appendLog("Échec traitement APK : ${exc.message}")
+                }
+            }
+        }
+    }
+
+    private fun installSignedApk() {
+        val apk = lastSignedApkFile ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            val permIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(permIntent)
+            appendLog("Autorisez l'installation d'applications inconnues puis réappuyez sur Installer.")
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+    }
+
+    private fun shareSignedApk() {
+        val apk = lastSignedApkFile ?: return
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/vnd.android.package-archive"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, "Voici votre APK AutoPro Cockpit traduit & signé prêt à installer.")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(shareIntent, "Envoyer l'APK au client"))
+    }
+
+    private fun pingAdbWifi() {
+        val raw = etAdbIp.text.toString().trim()
+        val parts = raw.split(":")
+        val host = parts[0].trim()
+        val port = parts.getOrNull(1)?.toIntOrNull() ?: 5555
+        if (host.isEmpty()) return
+        appendLog("Test connexion TCP vers $host:$port...")
+        executor.execute {
+            val ok = runCatching {
+                Socket().use { s ->
+                    s.connect(InetSocketAddress(host, port), 3000)
+                    true
+                }
+            }.getOrDefault(false)
+            runOnUiThread {
+                appendLog(
+                    if (ok) "Port ADB $host:$port OUVERT : le poste voiture est prêt sur le Wi-Fi !"
+                    else "Port ADB $host:$port fermé ou poste non joignable sur ce réseau."
+                )
+            }
+        }
+    }
+
+    private fun resolveFileName(uri: Uri): String {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && cursor.moveToFirst()) {
+                val n = cursor.getString(idx)
+                if (!n.isNullOrBlank()) return n
+            }
+        }
+        return "target_cockpit.apk"
+    }
+
+    private fun appendLog(msg: String) {
+        val prev = tvLogs.text.toString()
+        val lines = (prev.lines() + "• $msg").takeLast(8)
+        tvLogs.text = lines.joinToString("\n")
+    }
+
+    private fun makeCard(bgHex: String, strokeHex: String): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = roundBg(bgHex, strokeHex)
+        }
+    }
+
+    private fun makeButton(label: String, bgHex: String, textHex: String): Button {
+        return Button(this).apply {
+            text = label
+            textSize = 12f
+            isAllCaps = false
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(textHex))
+            background = roundBg(bgHex, bgHex)
+            gravity = Gravity.CENTER
+        }
+    }
+
+    private fun roundBg(bgHex: String, strokeHex: String): GradientDrawable {
+        return GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(Color.parseColor(bgHex))
+            setStroke(dp(1), Color.parseColor(strokeHex))
+        }
+    }
+
+    private fun cardLp(): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            bottomMargin = dp(12)
+        }
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+}

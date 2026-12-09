@@ -82,7 +82,7 @@ export const FlashStudioClientPortal: React.FC<FlashStudioClientPortalProps> = (
     setTimeout(() => setCopiedKey(false), 1800);
   };
 
-  const handleDownload = async (variant: 'win64-pack' | 'win64-exe' | 'termux' | 'linux', fallbackName: string) => {
+  const handleDownload = async (variant: 'win64-pack' | 'win64-exe' | 'termux' | 'linux' | 'android-apk', fallbackName: string) => {
     setBusyVariant(variant);
     setErrorMsg(null);
     try {
@@ -211,50 +211,79 @@ export const FlashStudioClientPortal: React.FC<FlashStudioClientPortalProps> = (
         )}
 
         {/* Boutons de téléchargement */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-3">
           <button
             type="button"
             disabled={!canDownload || busyVariant !== null}
             onClick={() =>
-              void handleDownload('win64-pack', 'AutoProCockpitStudio-Win64-Pack.zip')
+              void handleDownload('android-apk', 'AutoProCockpitStudio.apk')
             }
-            className="p-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:opacity-95 disabled:opacity-40 text-slate-950 text-left space-y-1.5 cursor-pointer shadow-lg"
+            className="w-full p-4 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-400 hover:opacity-95 disabled:opacity-40 text-slate-950 text-left space-y-1 cursor-pointer shadow-lg shadow-emerald-500/20"
           >
             <div className="flex items-center justify-between">
-              <Laptop className="w-5 h-5" />
+              <div className="flex items-center gap-2">
+                <Smartphone className="w-5 h-5" />
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-950 text-emerald-300">
+                  PLUS SIMPLE · SANS PC
+                </span>
+              </div>
               <Download className="w-4 h-4" />
             </div>
-            <div className="text-sm font-extrabold">
-              {busyVariant === 'win64-pack'
-                ? 'Téléchargement en cours...'
-                : 'Télécharger Pack PC Windows (.ZIP)'}
+            <div className="text-sm sm:text-base font-extrabold">
+              {busyVariant === 'android-apk'
+                ? 'Téléchargement APK en cours...'
+                : 'Télécharger Application Android (AutoProCockpitStudio.apk)'}
             </div>
             <div className="text-[11px] font-semibold text-slate-900">
-              Contient AutoProCockpitStudio.exe + ADB + Apktool + Signer
+              Installation directe 1 clic sur téléphone ou tablette Android · Traduction + Signature + Envoi WhatsApp
             </div>
           </button>
 
-          <button
-            type="button"
-            disabled={!canDownload || busyVariant !== null}
-            onClick={() =>
-              void handleDownload('termux', 'autopro-labo-termux-bundle.zip')
-            }
-            className="p-4 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-amber-400/50 text-white text-left space-y-1.5 cursor-pointer"
-          >
-            <div className="flex items-center justify-between text-amber-300">
-              <Smartphone className="w-5 h-5" />
-              <Terminal className="w-4 h-4" />
-            </div>
-            <div className="text-sm font-extrabold text-amber-200">
-              {busyVariant === 'termux'
-                ? 'Téléchargement en cours...'
-                : 'Télécharger Pack Termux Android (.ZIP)'}
-            </div>
-            <div className="text-[11px] text-slate-300">
-              Pour téléphone Android / tablette (ADB Wi-Fi sans PC)
-            </div>
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={!canDownload || busyVariant !== null}
+              onClick={() =>
+                void handleDownload('win64-pack', 'AutoProCockpitStudio-Win64-Pack.zip')
+              }
+              className="p-4 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-amber-400/50 text-white text-left space-y-1.5 cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-amber-300">
+                <Laptop className="w-5 h-5" />
+                <Download className="w-4 h-4" />
+              </div>
+              <div className="text-sm font-extrabold text-amber-200">
+                {busyVariant === 'win64-pack'
+                  ? 'Téléchargement en cours...'
+                  : 'Télécharger Pack PC Windows (.ZIP)'}
+              </div>
+              <div className="text-[11px] text-slate-300">
+                AutoProCockpitStudio.exe + ADB + Apktool + Signer
+              </div>
+            </button>
+
+            <button
+              type="button"
+              disabled={!canDownload || busyVariant !== null}
+              onClick={() =>
+                void handleDownload('termux', 'autopro-labo-termux-bundle.zip')
+              }
+              className="p-4 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-cyan-500/45 text-white text-left space-y-1.5 cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-cyan-300">
+                <Terminal className="w-5 h-5" />
+                <Download className="w-4 h-4" />
+              </div>
+              <div className="text-sm font-extrabold text-cyan-200">
+                {busyVariant === 'termux'
+                  ? 'Téléchargement en cours...'
+                  : 'Télécharger Pack Termux Android (.ZIP)'}
+              </div>
+              <div className="text-[11px] text-slate-300">
+                Version CLI avancée pour Termux (ADB Wi-Fi)
+              </div>
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-800 text-xs">

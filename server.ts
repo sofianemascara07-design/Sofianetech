@@ -5258,7 +5258,7 @@ app.get('/api/launcher/ota-download', openAccessOrAuth, async (req: Authenticate
 // ==========================================
 // AUTOPRO COCKPIT STUDIO (LOGICIEL FLASH PC & TERMUX · VENTE WHATSAPP & CONTRÔLE À DISTANCE)
 // ==========================================
-type StudioVariant = 'win64-pack' | 'win64-exe' | 'linux' | 'termux';
+type StudioVariant = 'win64-pack' | 'win64-exe' | 'linux' | 'termux' | 'android-apk';
 
 const STUDIO_VARIANTS: Record<
   StudioVariant,
@@ -5298,6 +5298,13 @@ const STUDIO_VARIANTS: Record<
     title: 'AutoPro Cockpit Studio Termux / Android (.ZIP)',
     marker: '[COCKPIT_STUDIO_TERMUX]',
   },
+  'android-apk': {
+    artifactName: 'AutoProCockpitStudio-Android-APK',
+    fileName: 'AutoProCockpitStudio.apk',
+    mime: 'application/vnd.android.package-archive',
+    title: 'AutoPro Cockpit Studio Android (Application APK Tactile)',
+    marker: '[COCKPIT_STUDIO_ANDROID_APK]',
+  },
 };
 
 const studioCiArtifactCache = new Map<
@@ -5309,7 +5316,8 @@ function parseStudioVariant(raw: unknown): StudioVariant {
   const val = String(raw || 'win64-pack').trim().toLowerCase();
   if (val === 'win64-exe' || val === 'exe') return 'win64-exe';
   if (val === 'linux') return 'linux';
-  if (val === 'termux' || val === 'android') return 'termux';
+  if (val === 'termux') return 'termux';
+  if (val === 'android-apk' || val === 'apk' || val === 'android') return 'android-apk';
   return 'win64-pack';
 }
 

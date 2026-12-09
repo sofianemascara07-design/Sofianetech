@@ -555,7 +555,7 @@ export const AdminSubscribersPanel: React.FC<AdminSubscribersPanelProps> = ({
     const text = encodeURIComponent(
       sub.tier === 'demo'
         ? `Salam ${sub.clientName},\nVoici votre Pass Démo LIMITÉ (${sub.maxDemoMinutes || 10} minutes) AutoPro DZ :\n🔑 Clé : ${sub.licenseKey}\n🌐 Lien : https://autoprodz-a7071.web.app\n⚠️ Pass valable uniquement ${sub.maxDemoMinutes || 10} minutes sur 1 seul appareil.`
-        : `Salam ${sub.clientName},\nVoici votre accès officiel au Logiciel Flash & Cockpit AutoPro DZ :\n📥 Lien direct téléchargement (PC Windows .exe / Termux) :\nhttps://autoprodz-a7071.web.app/?flash=${sub.licenseKey}\n\n🔑 Votre Clé d'activation (1 PC) : ${sub.licenseKey}\n📦 Formule : ${sub.tier.toUpperCase()}\n\n1️⃣ Ouvrez le lien pour télécharger le logiciel.\n2️⃣ Lancez AutoProCockpitStudio.exe et collez votre clé.`
+        : `Salam ${sub.clientName},\nVoici votre accès officiel au Logiciel Flash & Cockpit AutoPro DZ :\n📥 Lien direct téléchargement (.APK Android ou Pack PC .exe) :\nhttps://autoprodz-a7071.web.app/?flash=${sub.licenseKey}\n\n🔑 Votre Clé d'activation : ${sub.licenseKey}\n📦 Formule : ${sub.tier.toUpperCase()}\n\n1️⃣ Ouvrez le lien et téléchargez AutoProCockpitStudio.apk (téléphone/tablette) ou le Pack PC.\n2️⃣ Ouvrez l'application et collez votre clé pour activer.`
     );
 
     return intlPhone

@@ -562,7 +562,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       : cleanPhone;
     const flashUrl = `https://autoprodz-a7071.web.app/?flash=${encodeURIComponent(sub.licenseKey)}`;
     const msg = encodeURIComponent(
-      `Salam ${sub.clientName},\nVoici votre accès officiel AutoProdz Coffre & Logiciel Flash Cockpit :\n\n1️⃣ Lien direct téléchargement logiciel Flash :\n${flashUrl}\n\n2️⃣ Votre Clé Licence (${sub.tier.toUpperCase()}) :\n🔑 ${sub.licenseKey}\n\nℹ️ Le lien permet de télécharger le Pack Windows (.exe) sans bloquer votre téléphone. La licence se verrouille sur 1 seul PC au lancement du logiciel.`
+      `Salam ${sub.clientName},\nVoici votre accès officiel AutoProdz Coffre & Logiciel Flash Cockpit :\n\n1️⃣ Lien direct téléchargement (.APK Android OU Pack PC .exe) :\n${flashUrl}\n\n2️⃣ Votre Clé Licence (${sub.tier.toUpperCase()}) :\n🔑 ${sub.licenseKey}\n\nℹ️ Sur Android, téléchargez AutoProCockpitStudio.apk directement en 1 clic. Sur PC, téléchargez le Pack Windows (.zip).`
     );
     return intlPhone
       ? `https://api.whatsapp.com/send?phone=${intlPhone}&text=${msg}`
@@ -617,7 +617,7 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
   };
 
   const handleDownloadCockpitStudio = async (
-    variant: 'win64-pack' | 'win64-exe' | 'linux' | 'termux',
+    variant: 'win64-pack' | 'win64-exe' | 'linux' | 'termux' | 'android-apk',
     fallbackFileName: string
   ) => {
     setErrorMsg(null);
@@ -2181,23 +2181,34 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
               <div className="flex flex-col sm:flex-row gap-2">
                 <button
                   type="button"
-                  disabled={downloadingStudioVariant === 'termux'}
+                  disabled={downloadingStudioVariant === 'android-apk'}
                   onClick={() =>
-                    void handleDownloadCockpitStudio('termux', 'autopro-labo-termux-bundle.zip')
+                    void handleDownloadCockpitStudio('android-apk', 'AutoProCockpitStudio.apk')
                   }
-                  className="flex-1 px-4 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-cyan-500/20"
+                  className="flex-1 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/20"
                 >
-                  {downloadingStudioVariant === 'termux' ? (
+                  {downloadingStudioVariant === 'android-apk' ? (
                     <>
                       <RefreshCw className="w-4 h-4 animate-spin" />
                       <span>Téléchargement...</span>
                     </>
                   ) : (
                     <>
-                      <Download className="w-4 h-4" />
-                      <span>Télécharger Pack Termux (.ZIP)</span>
+                      <Smartphone className="w-4 h-4" />
+                      <span>Télécharger Studio (.APK)</span>
                     </>
                   )}
+                </button>
+                <button
+                  type="button"
+                  disabled={downloadingStudioVariant === 'termux'}
+                  onClick={() =>
+                    void handleDownloadCockpitStudio('termux', 'autopro-labo-termux-bundle.zip')
+                  }
+                  className="px-3.5 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{downloadingStudioVariant === 'termux' ? '...' : 'Termux .ZIP'}</span>
                 </button>
                 <button
                   type="button"

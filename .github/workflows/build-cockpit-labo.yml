@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'AutoProCockpitStudio/**'
+      - 'AutoProCockpitStudioAndroid/**'
       - '.github/workflows/build-cockpit-labo.yml'
   workflow_dispatch:
 
@@ -282,6 +283,123 @@ jobs:
               echo "Termux bundle & Binaire Linux synchronisés dans le Coffre AutoPro."
             else
               echo "::warning::Serveur Render indisponible ou en veille : les binaires restent accessibles via Artifacts GitHub."
+            fi
+          else
+            echo "Secrets Vault CI non configurés : téléchargement via GITHUB_TOKEN ou Artifacts GitHub."
+          fi
+
+  build-android-studio-apk:
+    name: Build Signed AutoProCockpitStudio.apk (Android 5-16)
+    needs: conformity-and-apk-e2e
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+
+      - name: Prepare Release Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KS_FILE="$RUNNER_TEMP/autopro-studio-release.jks"
+          RESOLVED_ALIAS="${ANDROID_KEYSTORE_ALIAS:-$ANDROID_KEY_ALIAS}"
+          RESOLVED_KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          USE_CUSTOM=0
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$RESOLVED_ALIAS" ]; then
+            if printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > "$KS_FILE" 2>/dev/null && [ -s "$KS_FILE" ]; then
+              if keytool -list -keystore "$KS_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$RESOLVED_ALIAS" >/dev/null 2>&1; then
+                USE_CUSTOM=1
+              fi
+            fi
+          fi
+
+          if [ "$USE_CUSTOM" -eq 1 ]; then
+            echo "ANDROID_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_ALIAS=$RESOLVED_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$RESOLVED_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$RESOLVED_KEY_PASS" >> "$GITHUB_ENV"
+          else
+            rm -f "$KS_FILE"
+            CI_PASS="autopro_studio_ci_key"
+            keytool -genkeypair -v \
+              -keystore "$KS_FILE" \
+              -alias autopro_studio \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -storepass "$CI_PASS" -keypass "$CI_PASS" \
+              -dname "CN=AutoPro Cockpit Studio, O=AutoPro DZ, C=DZ" >/dev/null 2>&1
+            echo "ANDROID_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_ALIAS=autopro_studio" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=autopro_studio" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+          fi
+
+      - name: Run Android Studio Engine Tests & Build Signed Release APK
+        working-directory: AutoProCockpitStudioAndroid
+        env:
+          LICENSE_API_BASE: ${{ secrets.LICENSE_API_BASE }}
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest assembleRelease \
+            -PrequireReleaseSigning=true \
+            -PANDROID_KEYSTORE_PATH="$ANDROID_KEYSTORE_PATH" \
+            -PANDROID_KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
+            -PANDROID_KEYSTORE_ALIAS="$ANDROID_KEYSTORE_ALIAS" \
+            -PANDROID_KEY_ALIAS="$ANDROID_KEY_ALIAS" \
+            -PANDROID_KEY_PASSWORD="$ANDROID_KEY_PASSWORD" \
+            --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "${GITHUB_WORKSPACE}/AutoProCockpitStudio.apk"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose --print-certs "${GITHUB_WORKSPACE}/AutoProCockpitStudio.apk"
+          fi
+
+      - name: Upload Signed Android Studio APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoProCockpitStudio-Android-APK
+          path: AutoProCockpitStudio.apk
+          retention-days: 90
+
+      - name: Sync Android Studio APK to AutoPro Protected Vault
+        env:
+          AUTOPRO_STUDIO_UPLOAD_URL: ${{ secrets.AUTOPRO_STUDIO_UPLOAD_URL }}
+          AUTOPRO_VAULT_UPLOAD_URL: ${{ secrets.AUTOPRO_VAULT_UPLOAD_URL }}
+          VAULT_CI_UPLOAD_TOKEN: ${{ secrets.VAULT_CI_UPLOAD_TOKEN }}
+        run: |
+          STUDIO_URL="${AUTOPRO_STUDIO_UPLOAD_URL}"
+          if [ -z "$STUDIO_URL" ] && [ -n "$AUTOPRO_VAULT_UPLOAD_URL" ]; then
+            STUDIO_URL="${AUTOPRO_VAULT_UPLOAD_URL%/upload-launcher}/upload-studio"
+          fi
+          if [ -n "$STUDIO_URL" ] && [ -n "$VAULT_CI_UPLOAD_TOKEN" ]; then
+            if curl -fsS --connect-timeout 25 --max-time 180 --retry 2 --retry-delay 8 -X POST "$STUDIO_URL" \
+              -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
+              -H "X-AutoPro-Variant: android-apk" \
+              -H "X-AutoPro-Version-Name: 2.0" \
+              -H "Content-Type: application/vnd.android.package-archive" \
+              --data-binary @AutoProCockpitStudio.apk; then
+              echo "AutoProCockpitStudio.apk synchronisé dans le Coffre AutoPro."
+            else
+              echo "::warning::Serveur Render indisponible ou en veille : l'APK reste accessible via Artifacts GitHub."
             fi
           else
             echo "Secrets Vault CI non configurés : téléchargement via GITHUB_TOKEN ou Artifacts GitHub."

@@ -1,0 +1,140 @@
+package dz.autopro.cockpitstudio
+
+import com.android.apksig.ApkVerifier
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+class StudioEngineTest {
+
+    @Test
+    fun blocksClosedLinuxArk1668Units() {
+        val blocked = AntiBrickGuard.evaluate(platformOverride = "ark1668", manufacturerOverride = "CarbitLink")
+        assertFalse(blocked.safe)
+        assertNotNull(blocked.blockedReason)
+
+        val allowed = AntiBrickGuard.evaluate(platformOverride = "qcm6125", manufacturerOverride = "Qualcomm")
+        assertTrue(allowed.safe)
+    }
+
+    @Test
+    fun enforcesRegexParityAndApostrophes() {
+        val dict = DictionaryRepository()
+        val sampleCoolray = """[{"chinois":"冷却液温度过高","francais":"Surchauffe d'eau %1${'$'}s","english":"Coolant temp %1${'$'}s","arabe":"حرارة %1${'$'}s"}]"""
+        dict.loadCoolrayJson(ByteArrayInputStream(sampleCoolray.toByteArray(Charsets.UTF_8)))
+
+        val translated = dict.translate("冷却液温度过高", TargetLang.FR)
+        // L'entrée dictionary sans placeholder vs avec placeholder doit valider RegexParity
+        assertEquals(null, translated)
+
+        val validPair = RegexParityGuard.verifyParity("你好 %1\$s\n", "Bonjour %1\$s\n")
+        assertTrue(validPair.first)
+        assertFalse(RegexParityGuard.verifyParity("你好 %1\$s", "Bonjour").first)
+        assertEquals("L\u2019huile", RegexParityGuard.sanitizeTranslation("L'huile"))
+    }
+
+    @Test
+    fun translatesBinaryArscAndSignsRealApk() {
+        val dict = DictionaryRepository()
+        val masterFile = File("src/main/assets/dicts/dictionnaire_menus.json")
+        assertTrue("Master dictionary asset must exist", masterFile.exists())
+        masterFile.inputStream().use { dict.loadMasterJson(it) }
+        assertTrue(dict.totalEntries >= 1000)
+
+        val arsc = buildMinimalUtf8Arsc(listOf("导航", "保存", "com.android.settings"))
+        val dummyApk = File.createTempFile("studio_test_in_", ".apk")
+        val workDir = File(dummyApk.parentFile, "studio_test_work_${System.nanoTime()}")
+        try {
+            ZipOutputStream(dummyApk.outputStream()).use { zos ->
+                zos.putNextEntry(ZipEntry("resources.arsc"))
+                zos.write(arsc)
+                zos.closeEntry()
+
+                zos.putNextEntry(ZipEntry("AndroidManifest.xml"))
+                zos.write("manifest_stub".toByteArray())
+                zos.closeEntry()
+            }
+
+            val p12File = File("src/main/assets/signer/autopro_apk_signer.p12")
+            assertTrue("PKCS12 signer keystore must exist", p12File.exists())
+
+            val report = p12File.inputStream().use { p12 ->
+                ApkPipeline.processAndSign(dummyApk, workDir, dict, TargetLang.FR, p12)
+            }
+
+            assertTrue(report.signedApkFile.exists())
+            assertEquals(2, report.translatedStrings)
+
+            // Vérifier la signature cryptographique v1/v2/v3 via Google ApkVerifier
+            val verifyRes = ApkVerifier.Builder(report.signedApkFile).build().verify()
+            assertTrue("Signed APK must verify cleanly", verifyRes.isVerified)
+
+            // Vérifier que resources.arsc est bien STORED (non compressé)
+            ZipFile(report.signedApkFile).use { zf ->
+                val arscEntry = zf.getEntry("resources.arsc")
+                assertNotNull(arscEntry)
+                assertEquals(ZipEntry.STORED, arscEntry.method)
+                val outArsc = zf.getInputStream(arscEntry).use { it.readBytes() }
+                assertTrue(String(outArsc, Charsets.UTF_8).contains("Navigation"))
+                assertTrue(String(outArsc, Charsets.UTF_8).contains("Enregistrer"))
+            }
+        } finally {
+            dummyApk.delete()
+            workDir.deleteRecursively()
+        }
+    }
+
+    private fun buildMinimalUtf8Arsc(strings: List<String>): ByteArray {
+        val strOut = ByteArrayOutputStream()
+        val offsets = IntArray(strings.size)
+        for (i in strings.indices) {
+            offsets[i] = strOut.size()
+            val s = strings[i]
+            val utf8 = s.toByteArray(Charsets.UTF_8)
+            strOut.write(s.length)
+            strOut.write(utf8.size)
+            strOut.write(utf8)
+            strOut.write(0)
+        }
+        while (strOut.size() % 4 != 0) strOut.write(0)
+        val stringsBlob = strOut.toByteArray()
+
+        val poolHeaderSize = 28
+        val stringsStart = poolHeaderSize + strings.size * 4
+        val poolSize = stringsStart + stringsBlob.size
+        val tableHeaderSize = 12
+        val totalSize = tableHeaderSize + poolSize
+
+        val out = ByteArray(totalSize)
+        val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+        // ResTable_header
+        bb.putShort(0, 0x0002)
+        bb.putShort(2, tableHeaderSize.toShort())
+        bb.putInt(4, totalSize)
+        bb.putInt(8, 0)
+        // ResStringPool_header
+        bb.putShort(tableHeaderSize, 0x0001)
+        bb.putShort(tableHeaderSize + 2, poolHeaderSize.toShort())
+        bb.putInt(tableHeaderSize + 4, poolSize)
+        bb.putInt(tableHeaderSize + 8, strings.size)
+        bb.putInt(tableHeaderSize + 12, 0)
+        bb.putInt(tableHeaderSize + 16, 0x0100) // UTF8_FLAG
+        bb.putInt(tableHeaderSize + 20, stringsStart)
+        bb.putInt(tableHeaderSize + 24, 0)
+        for (i in offsets.indices) {
+            bb.putInt(tableHeaderSize + poolHeaderSize + i * 4, offsets[i])
+        }
+        System.arraycopy(stringsBlob, 0, out, tableHeaderSize + stringsStart, stringsBlob.size)
+        return out
+    }
+}

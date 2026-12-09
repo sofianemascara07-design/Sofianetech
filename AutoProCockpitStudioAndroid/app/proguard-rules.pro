@@ -1,0 +1,9 @@
+-keep public class dz.autopro.cockpitstudio.MainActivity
+-keep class androidx.core.content.FileProvider { *; }
+-keep class androidx.core.app.CoreComponentFactory { *; }
+-keep class com.android.apksig.** { *; }
+-dontwarn com.android.apksig.**
+-dontwarn java.lang.invoke.**
+-dontwarn javax.annotation.**
+-dontwarn org.checkerframework.**
+-dontwarn com.google.errorprone.annotations.**

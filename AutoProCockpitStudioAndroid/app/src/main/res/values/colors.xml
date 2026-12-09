@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="studio_bg">#070B12</color>
+    <color name="studio_card">#0F172A</color>
+    <color name="studio_cyan">#22D3EE</color>
+    <color name="studio_amber">#FBBF24</color>
+    <color name="studio_emerald">#10B981</color>
+    <color name="studio_red">#EF4444</color>
+</resources>
