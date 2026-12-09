@@ -1,0 +1,221 @@
+name: Build AutoPro Cockpit Studio (Win64 EXE, Linux & Termux)
+
+on:
+  push:
+    paths:
+      - 'AutoProCockpitStudio/**'
+      - '.github/workflows/build-cockpit-labo.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conformity-and-apk-e2e:
+    name: Unit Tests & Real APK Round-Trip Conformity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install lxml cryptography
+
+      - name: Run Python Unit & Safety Tests
+        run: |
+          python3 -m unittest discover -s AutoProCockpitStudio/tests -v
+
+      - name: Download Official Apktool & Uber-Apk-Signer
+        run: |
+          mkdir -p AutoProCockpitStudio/tools
+          curl -fsSL "https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar" -o AutoProCockpitStudio/tools/apktool.jar
+          curl -fsSL "https://github.com/patrickfav/uber-apk-signer/releases/download/v1.3.0/uber-apk-signer-1.3.0.jar" -o AutoProCockpitStudio/tools/uber-apk-signer.jar
+
+      - name: Build Real Sample APK & Verify End-to-End Translation + Signing
+        run: |
+          set -e
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          PLATFORM_JAR=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -n 1)
+          export PATH="$BUILD_TOOLS:$ANDROID_HOME/platform-tools:$PATH"
+
+          WORK="/tmp/e2e_sample"
+          rm -rf "$WORK"
+          mkdir -p "$WORK/res/values" "$WORK/compiled" "$WORK/out"
+
+          python3 -c '
+          import sys
+          from pathlib import Path
+
+          work = Path("/tmp/e2e_sample")
+          (work / "AndroidManifest.xml").write_text(
+              "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+              "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n"
+              "    package=\"dz.autoprodz.samplecockpit\"\n"
+              "    android:versionCode=\"1\" android:versionName=\"1.0\">\n"
+              "  <uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"34\" />\n"
+              "  <application android:label=\"@string/app_title\" android:hasCode=\"false\" />\n"
+              "</manifest>\n",
+              encoding="utf-8",
+          )
+          (work / "res/values/strings.xml").write_text(
+              "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+              "<resources>\n"
+              "  <string name=\"app_title\">中控屏幕</string>\n"
+              "  <string name=\"oil_low\">机油压力过低</string>\n"
+              "  <string name=\"screen_page\">主屏幕：第%1$d屏，共%2$d屏</string>\n"
+              "  <string name=\"keep_raw\" translatable=\"false\">机油压力过低</string>\n"
+              "</resources>\n",
+              encoding="utf-8",
+          )
+          '
+
+          aapt2 compile --dir "$WORK/res" -o "$WORK/compiled/res.zip"
+          aapt2 link -o "$WORK/sample_unsigned.apk" \
+            -I "$PLATFORM_JAR" \
+            --manifest "$WORK/AndroidManifest.xml" \
+            "$WORK/compiled/res.zip"
+
+          python3 -c '
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "AutoProCockpitStudio")
+          from core.apk_pipeline import run_apk_pipeline
+
+          res = run_apk_pipeline(
+              input_apk=Path("/tmp/e2e_sample/sample_unsigned.apk"),
+              output_dir=Path("/tmp/e2e_sample/out"),
+              target_lang="fr",
+              auto_download_tools=False,
+              log_cb=print,
+          )
+          assert res.success, f"Pipeline failed: {res.errors}"
+          assert res.verified_signature, "Signature verification failed"
+          assert res.translation_stats.translated_dict == 3, f"Expected 3 dict translations, got {res.translation_stats}"
+          assert res.translation_stats.rejected_regex == 0
+          print("E2E Pipeline Verified OK:", res.output_signed_apk)
+          '
+
+          zipalign -c -v 4 /tmp/e2e_sample/out/sample_unsigned_translated_signed.apk
+          apksigner verify --verbose --print-certs /tmp/e2e_sample/out/sample_unsigned_translated_signed.apk
+          java -jar AutoProCockpitStudio/tools/apktool.jar d -f /tmp/e2e_sample/out/sample_unsigned_translated_signed.apk -o /tmp/e2e_sample/check_decomp
+          grep -q "Pression d’huile basse" /tmp/e2e_sample/check_decomp/res/values/strings.xml
+          grep -q '<string name="keep_raw" translatable="false">机油压力过低</string>' /tmp/e2e_sample/check_decomp/res/values/strings.xml
+
+  build-windows-exe:
+    name: Build Windows 64-bit EXE & Commercial Pack
+    needs: conformity-and-apk-e2e
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install lxml cryptography pyinstaller
+
+      - name: Download ADB (platform-tools), Apktool & Uber-Apk-Signer for Windows Pack
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "AutoProCockpitStudio\tools" | Out-Null
+          Invoke-WebRequest -Uri "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile "$env:TEMP\platform-tools.zip"
+          Expand-Archive -Path "$env:TEMP\platform-tools.zip" -DestinationPath "$env:TEMP\pt" -Force
+          Copy-Item "$env:TEMP\pt\platform-tools\adb.exe" "AutoProCockpitStudio\tools\adb.exe"
+          Copy-Item "$env:TEMP\pt\platform-tools\AdbWinApi.dll" "AutoProCockpitStudio\tools\AdbWinApi.dll"
+          Copy-Item "$env:TEMP\pt\platform-tools\AdbWinUsbApi.dll" "AutoProCockpitStudio\tools\AdbWinUsbApi.dll"
+          Invoke-WebRequest -Uri "https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar" -OutFile "AutoProCockpitStudio\tools\apktool.jar"
+          Invoke-WebRequest -Uri "https://github.com/patrickfav/uber-apk-signer/releases/download/v1.3.0/uber-apk-signer-1.3.0.jar" -OutFile "AutoProCockpitStudio\tools\uber-apk-signer.jar"
+
+      - name: Compile AutoProCockpitStudio.exe via PyInstaller
+        working-directory: AutoProCockpitStudio
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name AutoProCockpitStudio --add-data "dicts;dicts" --add-data "core;core" --hidden-import core.license_client --hidden-import core.translator --hidden-import core.adb_guard --hidden-import core.apk_pipeline --hidden-import core.toolchain app_gui.py
+
+      - name: Assemble Commercial Windows Pack ZIP
+        shell: pwsh
+        run: |
+          $pack = "dist_pack\AutoProCockpitStudio-Win64"
+          New-Item -ItemType Directory -Force -Path "$pack\tools", "$pack\dicts" | Out-Null
+          Copy-Item "AutoProCockpitStudio\dist\AutoProCockpitStudio.exe" "$pack\AutoProCockpitStudio.exe"
+          Copy-Item "AutoProCockpitStudio\tools\*" "$pack\tools\"
+          Copy-Item "AutoProCockpitStudio\dicts\*" "$pack\dicts\"
+          Copy-Item "AutoProCockpitStudio\README.md" "$pack\README.md"
+          Compress-Archive -Path "$pack\*" -DestinationPath "dist_pack\AutoProCockpitStudio-Win64-Pack.zip" -Force
+
+      - name: Upload Standalone Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoProCockpitStudio-Win64-EXE
+          path: AutoProCockpitStudio/dist/AutoProCockpitStudio.exe
+          retention-days: 90
+
+      - name: Upload Commercial Windows Pack ZIP (EXE + ADB + Apktool + Signer + Dicts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoProCockpitStudio-Win64-Pack
+          path: dist_pack/AutoProCockpitStudio-Win64-Pack.zip
+          retention-days: 90
+
+  build-linux-and-termux:
+    name: Build Linux Binary & Termux/Android Bundle
+    needs: conformity-and-apk-e2e
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install lxml cryptography pyinstaller
+
+      - name: Build Linux Executable
+        working-directory: AutoProCockpitStudio
+        run: |
+          pyinstaller --noconfirm --onefile --name AutoProCockpitStudio-Linux --add-data "dicts:dicts" --add-data "core:core" --hidden-import core.license_client --hidden-import core.translator --hidden-import core.adb_guard --hidden-import core.apk_pipeline --hidden-import core.toolchain cli.py
+          ./dist/AutoProCockpitStudio-Linux hwid
+
+      - name: Package Termux / Android Portable Bundle
+        run: |
+          mkdir -p /tmp/termux_pkg/AutoProCockpitStudio
+          cp -r AutoProCockpitStudio/core AutoProCockpitStudio/dicts AutoProCockpitStudio/termux /tmp/termux_pkg/AutoProCockpitStudio/
+          cp AutoProCockpitStudio/cli.py AutoProCockpitStudio/README.md AutoProCockpitStudio/requirements.txt /tmp/termux_pkg/AutoProCockpitStudio/
+          chmod +x /tmp/termux_pkg/AutoProCockpitStudio/cli.py /tmp/termux_pkg/AutoProCockpitStudio/termux/*.sh
+          (cd /tmp/termux_pkg && zip -r "${GITHUB_WORKSPACE}/autopro-labo-termux-bundle.zip" AutoProCockpitStudio)
+
+      - name: Upload Linux Binary Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoProCockpitStudio-Linux
+          path: AutoProCockpitStudio/dist/AutoProCockpitStudio-Linux
+          retention-days: 90
+
+      - name: Upload Termux / Android Bundle Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: autopro-labo-termux-bundle
+          path: autopro-labo-termux-bundle.zip
+          retention-days: 90

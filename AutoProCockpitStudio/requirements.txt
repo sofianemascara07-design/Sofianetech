@@ -1,0 +1,6 @@
+# AutoPro Cockpit Studio — Dépendances Python
+# Note : le moteur cœur fonctionne aussi en Python 3.9+ stdlib pur (sans dépendance bloquante).
+# Pour les builds PC (.exe / Linux) et CI, installer :
+lxml>=5.2.0
+cryptography>=42.0.0
+pyinstaller>=6.6.0

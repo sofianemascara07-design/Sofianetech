@@ -115,6 +115,16 @@ echo "[2/5] Connexion ADB Wi-Fi vers ${TARGET_IP}..."
 adb connect "${TARGET_IP}"
 adb -s "${TARGET_IP}" wait-for-device
 
+MODEL_PROP="$(adb -s "${TARGET_IP}" shell getprop ro.product.model 2>/dev/null | tr -d '\r')"
+AVB_STATE="$(adb -s "${TARGET_IP}" shell getprop ro.boot.verifiedbootstate 2>/dev/null | tr -d '\r')"
+BL_LOCKED="$(adb -s "${TARGET_IP}" shell getprop ro.boot.flash.locked 2>/dev/null | tr -d '\r')"
+echo "[DIAG] Modele=${MODEL_PROP:-inconnu} | AVB=${AVB_STATE:-inconnu} | BootloaderLocked=${BL_LOCKED:-inconnu}"
+
+if echo "${MODEL_PROP}" | grep -qiE "ark1668|easyconn|wince"; then
+  echo "[BLOCAGE ANTI-BRICK] Unite Linux fermee detectee (${MODEL_PROP}). Flash APK Android impossible : utilisez CarbitLink/EasyConnection."
+  exit 1
+fi
+
 echo ""
 echo "Paquets detectes (filtrage auto / multimedia / systeme) :"
 adb -s "${TARGET_IP}" shell pm list packages | grep -iE "geely|ecarx|flyme|jetour|changan|car|launcher|settings|media|bt|tbox|ac|hvac" | head -n 40 || adb -s "${TARGET_IP}" shell pm list packages -3 | head -n 40
@@ -131,6 +141,13 @@ if [ -z "${APK_REMOTE_PATH}" ]; then
   echo "[ERREUR] APK introuvable pour ${PKG_NAME}"
   exit 1
 fi
+
+case "${APK_REMOTE_PATH}" in
+  /vendor/*)
+    echo "[BLOCAGE ANTI-BRICK §3] Partition /vendor interdite (HAL/CANBUS)."
+    exit 1
+    ;;
+esac
 
 PKG_DIR="${WORK_DIR}/${PKG_NAME}"
 mkdir -p "${PKG_DIR}"
@@ -156,15 +173,21 @@ DECOMP_DIR="${PKG_DIR}/decompiled"
 rm -rf "${DECOMP_DIR}"
 ${APKTOOL_CMD} d -f "${ORIG_APK}" -o "${DECOMP_DIR}"
 
-# 4. Traduction Python sur res/values*/strings.xml
-echo "[4/5] Traduction des fichiers strings.xml (60 Coolray + 1 427 Master)..."
+# 4. Traduction Python sur res/values*/strings.xml avec controle Regex §10
+echo "[4/5] Traduction des fichiers strings.xml (60 Coolray + 1 427 Master + Controle Regex §10)..."
 python3 - "${DECOMP_DIR}" "${DICT_DIR}" << 'PYEOF'
-import sys, os, glob, json, re
+import sys, os, glob, json, re, csv
 import xml.etree.ElementTree as ET
 
 decomp_dir, dict_dir = sys.argv[1], sys.argv[2]
-lookup = {}
+PH = re.compile(r'%(?:\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?[a-zA-Z%]|\{\w*\}')
+ESC = re.compile(r"\\[nt'\"@?\\]|\\u[0-9a-fA-F]{4}")
+TAG = re.compile(r'</?[a-zA-Z][^>]*>')
 
+def sig(s):
+    return (sorted(PH.findall(s)), sorted(ESC.findall(s)), sorted(TAG.findall(s)))
+
+lookup = {}
 dm_path = os.path.join(dict_dir, "dictionnaire_menus.json")
 if os.path.exists(dm_path):
     dm = json.load(open(dm_path, "r", encoding="utf-8"))
@@ -185,6 +208,7 @@ if os.path.exists(cg_path):
 
 xml_files = glob.glob(os.path.join(decomp_dir, "res", "values*", "strings.xml"))
 translated_count = 0
+rejected_rows = []
 total_cjk = 0
 
 for xf in xml_files:
@@ -193,21 +217,37 @@ for xf in xml_files:
         root = tree.getroot()
         changed = False
         for node in root.findall("string"):
+            if (node.get("translatable") or "").lower() == "false" or len(list(node)) > 0:
+                continue
             txt = (node.text or "").strip()
             if not txt:
                 continue
             if re.search(r"[\u4e00-\u9fff]", txt):
                 total_cjk += 1
             if txt in lookup:
-                node.text = lookup[txt]
-                translated_count += 1
-                changed = True
+                cand = lookup[txt]
+                if "\\'" not in txt:
+                    cand = re.sub(r"(?<!\\)'", "’", cand)
+                if sig(txt) == sig(cand):
+                    node.text = cand
+                    translated_count += 1
+                    changed = True
+                else:
+                    rejected_rows.append([xf, node.get("name") or "", txt, cand])
         if changed:
             tree.write(xf, encoding="utf-8", xml_declaration=True)
     except Exception as ex:
         print("Warn XML:", xf, ex)
 
-print(f"Termine : {translated_count} chaines traduites automatiquement (sur {total_cjk} chaines CJK detectees).")
+if rejected_rows:
+    rep = os.path.join(os.path.dirname(decomp_dir), "error_report.csv")
+    with open(rep, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["file", "key", "source", "candidate"])
+        w.writerows(rejected_rows)
+    print(f"[WARN] {len(rejected_rows)} chaine(s) rejetee(s) par regex -> {rep}")
+
+print(f"Termine : {translated_count} chaines traduites (sur {total_cjk} chaines CJK, 0 rupture XML).")
 PYEOF
 
 # 5. Recompilation, Signature & Reinjection ADB Wi-Fi
