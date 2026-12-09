@@ -47,7 +47,8 @@ jobs:
 
       - name: Build Real Sample APK & Verify End-to-End Translation + Signing
         run: |
-          set -e
+          set -eo pipefail
+          {
           BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
           PLATFORM_JAR=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -n 1)
           export PATH="$BUILD_TOOLS:$ANDROID_HOME/platform-tools:$PATH"
@@ -114,6 +115,20 @@ jobs:
           java -jar AutoProCockpitStudio/tools/apktool.jar d -f /tmp/e2e_sample/out/sample_unsigned_translated_signed.apk -o /tmp/e2e_sample/check_decomp
           grep -q "Pression d’huile basse" /tmp/e2e_sample/check_decomp/res/values/strings.xml
           grep -q "com.autopro.cockpit" /tmp/e2e_sample/check_decomp/res/values/strings.xml
+          } 2>&1 | tee /tmp/e2e_step.log
+
+      - name: Publish E2E Failure Summary
+        if: failure()
+        run: |
+          if [ -f /tmp/e2e_step.log ]; then
+            echo "### Erreur E2E Studio" >> "$GITHUB_STEP_SUMMARY"
+            tail -n 60 /tmp/e2e_step.log >> "$GITHUB_STEP_SUMMARY"
+            python3 -c '
+          log = open("/tmp/e2e_step.log", errors="ignore").read()
+          tail = " | ".join([l.strip() for l in log.splitlines()[-15:] if l.strip()])
+          print("::error::" + tail[:1500])
+          ' || true
+          fi
 
   build-windows-exe:
     name: Build Windows 64-bit EXE & Commercial Pack

@@ -241,9 +241,11 @@ def run_apk_pipeline(
     signed_apk = output_dir / f"{input_apk.stem}_translated_signed.apk"
 
     if tc.uber_signer_jar and tc.java and not custom_keystore and not tc.apksigner:
-        # uber-apk-signer zipaligns & signs with debug/custom keystore automatically
+        # uber-apk-signer zipaligns & signs with debug keystore automatically
         log("[4/5] Alignement + Signature APK via uber-apk-signer...")
         uber_out = work_dir / "uber_out"
+        if uber_out.exists():
+            shutil.rmtree(uber_out, ignore_errors=True)
         uber_out.mkdir(parents=True, exist_ok=True)
         u_cmd = [
             tc.java,
@@ -254,7 +256,6 @@ def run_apk_pipeline(
             "--out",
             str(uber_out),
             "--allowResign",
-            "--overwrite",
         ]
         rc, out = _run_cmd(u_cmd, log_cb=log, timeout=180)
         produced = list(uber_out.glob("*.apk"))
@@ -281,9 +282,37 @@ def run_apk_pipeline(
         ks_tuple = custom_keystore or ensure_workshop_keystore(output_dir.parent, tc)
         ks_path, store_pass, alias, key_pass = ks_tuple
 
-        if tc.uber_signer_jar and tc.java:
+        if tc.apksigner:
+            log("[4/5] Signature APK (apksigner v1/v2/v3)...")
+            shutil.copy2(source_for_sign, signed_apk)
+            s_cmd = [
+                tc.apksigner,
+                "sign",
+                "--ks",
+                str(ks_path),
+                "--ks-key-alias",
+                alias,
+                "--ks-pass",
+                f"pass:{store_pass}",
+                "--key-pass",
+                f"pass:{key_pass}",
+                "--v1-signing-enabled",
+                "true",
+                "--v2-signing-enabled",
+                "true",
+                "--v3-signing-enabled",
+                "true",
+                str(signed_apk),
+            ]
+            rc_s, out_s = _run_cmd(s_cmd, log_cb=log, timeout=180)
+            if rc_s != 0:
+                res.errors.append(f"Échec signature apksigner : {out_s}")
+                return res
+        elif tc.uber_signer_jar and tc.java:
             log("[4/5] Signature APK avec keystore atelier (uber-apk-signer)...")
             uber_out = work_dir / "uber_out"
+            if uber_out.exists():
+                shutil.rmtree(uber_out, ignore_errors=True)
             uber_out.mkdir(parents=True, exist_ok=True)
             u_cmd = [
                 tc.java,
@@ -302,8 +331,9 @@ def run_apk_pipeline(
                 "--ksKeyPass",
                 key_pass,
                 "--allowResign",
-                "--overwrite",
             ]
+            if res.verified_zipalign:
+                u_cmd.append("--skipZipAlign")
             rc_s, out_s = _run_cmd(u_cmd, log_cb=log, timeout=180)
             produced = list(uber_out.glob("*.apk"))
             if rc_s != 0 or not produced:
@@ -312,26 +342,6 @@ def run_apk_pipeline(
             shutil.copy2(produced[0], signed_apk)
             res.verified_signature = True
             res.verified_zipalign = True
-        elif tc.apksigner:
-            log("[4/5] Signature APK (apksigner v1/v2/v3)...")
-            shutil.copy2(source_for_sign, signed_apk)
-            s_cmd = [
-                tc.apksigner,
-                "sign",
-                "--ks",
-                str(ks_path),
-                "--ks-key-alias",
-                alias,
-                "--ks-pass",
-                f"pass:{store_pass}",
-                "--key-pass",
-                f"pass:{key_pass}",
-                str(signed_apk),
-            ]
-            rc_s, out_s = _run_cmd(s_cmd, log_cb=log, timeout=180)
-            if rc_s != 0:
-                res.errors.append(f"Échec signature apksigner : {out_s}")
-                return res
         else:
             res.errors.append("Aucun outil de signature disponible.")
             return res
@@ -355,7 +365,7 @@ def run_apk_pipeline(
             return res
     elif tc.uber_signer_jar and tc.java:
         rc_uc, out_uc = _run_cmd(
-            [tc.java, "-jar", tc.uber_signer_jar, "--verify", "--apks", str(signed_apk)],
+            [tc.java, "-jar", tc.uber_signer_jar, "--onlyVerify", "--apks", str(signed_apk)],
             log_cb=log,
         )
         res.verified_signature = rc_uc == 0
