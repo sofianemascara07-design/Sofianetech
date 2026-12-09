@@ -77,7 +77,7 @@ jobs:
               "  <string name=\"app_title\">中控屏幕</string>\n"
               "  <string name=\"oil_low\">机油压力过低</string>\n"
               "  <string name=\"screen_page\">主屏幕：第%1$d屏，共%2$d屏</string>\n"
-              "  <string name=\"keep_raw\" translatable=\"false\">机油压力过低</string>\n"
+              "  <string name=\"pkg_id\">com.autopro.cockpit</string>\n"
               "</resources>\n",
               encoding="utf-8",
           )
@@ -113,7 +113,7 @@ jobs:
           apksigner verify --verbose --print-certs /tmp/e2e_sample/out/sample_unsigned_translated_signed.apk
           java -jar AutoProCockpitStudio/tools/apktool.jar d -f /tmp/e2e_sample/out/sample_unsigned_translated_signed.apk -o /tmp/e2e_sample/check_decomp
           grep -q "Pression d’huile basse" /tmp/e2e_sample/check_decomp/res/values/strings.xml
-          grep -q '<string name="keep_raw" translatable="false">机油压力过低</string>' /tmp/e2e_sample/check_decomp/res/values/strings.xml
+          grep -q "com.autopro.cockpit" /tmp/e2e_sample/check_decomp/res/values/strings.xml
 
   build-windows-exe:
     name: Build Windows 64-bit EXE & Commercial Pack

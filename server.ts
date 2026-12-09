@@ -5096,15 +5096,20 @@ app.post(
 
 async function checkGithubArtifactCompiled(artifactName: string): Promise<boolean> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
+  const timer = setTimeout(() => controller.abort(), 5000);
+  const token = (process.env.GITHUB_TOKEN || '').trim();
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
   try {
     const res = await fetch(
       `https://api.github.com/repos/${AUTOPRODZ_REPO}/actions/artifacts?name=${encodeURIComponent(artifactName)}&per_page=1`,
       {
-        headers: {
-          Accept: 'application/vnd.github+json',
-          'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0',
-        },
+        headers,
         signal: controller.signal,
       }
     );
@@ -5326,7 +5331,7 @@ async function fetchStudioBinaryFromPrivateGithub(variant: StudioVariant): Promi
   if (!token) return null;
   const spec = STUDIO_VARIANTS[variant];
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45_000);
+  const timeout = setTimeout(() => controller.abort(), 90_000);
 
   try {
     const listRes = await fetch(
@@ -5602,7 +5607,9 @@ app.get('/api/vault/cockpit-studio/download', openAccessOrAuth, async (req: Auth
     missingGithubToken: !hasToken,
     error: compiledOnGh && !hasToken
       ? 'Fichier déjà compilé sur GitHub Actions : ajoutez GITHUB_TOKEN ou VAULT_CI_UPLOAD_TOKEN sur Render pour l’activer en téléchargement direct.'
-      : 'Logiciel Flash en cours de compilation sur GitHub Actions. Réessayez dans 2 minutes.',
+      : isAdmin
+        ? `Aucun binaire "${spec.fileName}" disponible dans le Coffre : vérifiez le build "Build AutoPro Cockpit Studio" sur GitHub Actions (ou importez le fichier manuellement ci-dessus).`
+        : 'Logiciel Flash en cours de préparation sur le serveur. Réessayez dans 2 minutes.',
   });
 });
 
