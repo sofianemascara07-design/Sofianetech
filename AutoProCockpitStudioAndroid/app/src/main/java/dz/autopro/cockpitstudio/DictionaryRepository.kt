@@ -49,8 +49,8 @@ class DictionaryRepository {
             val obj = entries.optJSONObject(i) ?: continue
             val zh = obj.optString("zh").trim()
             val fr = obj.optString("fr").trim()
-            if (zh.isNotEmpty() && fr.isNotEmpty()) {
-                frMap.putIfAbsent(zh, fr)
+            if (zh.isNotEmpty() && fr.isNotEmpty() && !frMap.containsKey(zh)) {
+                frMap[zh] = fr
             }
         }
     }

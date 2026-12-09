@@ -61,7 +61,7 @@ class StudioEngineTest {
                 zos.closeEntry()
 
                 zos.putNextEntry(ZipEntry("AndroidManifest.xml"))
-                zos.write("manifest_stub".toByteArray())
+                zos.write(buildMinimalBinaryManifest("dz.autopro.test"))
                 zos.closeEntry()
             }
 
@@ -77,7 +77,7 @@ class StudioEngineTest {
 
             // Vérifier la signature cryptographique v1/v2/v3 via Google ApkVerifier
             val verifyRes = ApkVerifier.Builder(report.signedApkFile).build().verify()
-            assertTrue("Signed APK must verify cleanly", verifyRes.isVerified)
+            assertTrue("Signed APK must verify cleanly: ${verifyRes.allErrors}", verifyRes.isVerified)
 
             // Vérifier que resources.arsc est bien STORED (non compressé)
             ZipFile(report.signedApkFile).use { zf ->
@@ -135,6 +135,91 @@ class StudioEngineTest {
             bb.putInt(tableHeaderSize + poolHeaderSize + i * 4, offsets[i])
         }
         System.arraycopy(stringsBlob, 0, out, tableHeaderSize + stringsStart, stringsBlob.size)
+        return out
+    }
+
+    private fun buildMinimalBinaryManifest(packageName: String): ByteArray {
+        val strings = listOf("manifest", "package", packageName)
+        val strOut = ByteArrayOutputStream()
+        val offsets = IntArray(strings.size)
+        for (i in strings.indices) {
+            offsets[i] = strOut.size()
+            val s = strings[i]
+            val utf16 = s.toByteArray(Charsets.UTF_16LE)
+            strOut.write(s.length and 0xFF)
+            strOut.write((s.length ushr 8) and 0xFF)
+            strOut.write(utf16)
+            strOut.write(0)
+            strOut.write(0)
+        }
+        while (strOut.size() % 4 != 0) strOut.write(0)
+        val stringsBlob = strOut.toByteArray()
+
+        val poolHeaderSize = 28
+        val stringsStart = poolHeaderSize + strings.size * 4
+        val poolSize = stringsStart + stringsBlob.size
+        val startElemSize = 16 + 20 + 20
+        val endElemSize = 24
+        val totalSize = 8 + poolSize + startElemSize + endElemSize
+
+        val out = ByteArray(totalSize)
+        val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+
+        // ResXMLTree_header (8 bytes)
+        bb.putShort(0, 0x0003)
+        bb.putShort(2, 8)
+        bb.putInt(4, totalSize)
+
+        // ResStringPool_header (UTF-16LE)
+        val poolOff = 8
+        bb.putShort(poolOff, 0x0001)
+        bb.putShort(poolOff + 2, poolHeaderSize.toShort())
+        bb.putInt(poolOff + 4, poolSize)
+        bb.putInt(poolOff + 8, strings.size)
+        bb.putInt(poolOff + 12, 0)
+        bb.putInt(poolOff + 16, 0)
+        bb.putInt(poolOff + 20, stringsStart)
+        bb.putInt(poolOff + 24, 0)
+        for (i in offsets.indices) {
+            bb.putInt(poolOff + poolHeaderSize + i * 4, offsets[i])
+        }
+        System.arraycopy(stringsBlob, 0, out, poolOff + stringsStart, stringsBlob.size)
+
+        // RES_XML_START_ELEMENT_TYPE (<manifest package="...">)
+        val startOff = poolOff + poolSize
+        bb.putShort(startOff, 0x0102)
+        bb.putShort(startOff + 2, 16)
+        bb.putInt(startOff + 4, startElemSize)
+        bb.putInt(startOff + 8, 1) // lineNumber
+        bb.putInt(startOff + 12, -1) // comment
+        bb.putInt(startOff + 16, -1) // ns
+        bb.putInt(startOff + 20, 0) // name = "manifest"
+        bb.putShort(startOff + 24, 20) // attributeStart
+        bb.putShort(startOff + 26, 20) // attributeSize
+        bb.putShort(startOff + 28, 1) // attributeCount
+        bb.putShort(startOff + 30, 0) // idIndex
+        bb.putShort(startOff + 32, 0) // classIndex
+        bb.putShort(startOff + 34, 0) // styleIndex
+        // Attribute 0: package="..."
+        val attrOff = startOff + 36
+        bb.putInt(attrOff, -1) // ns
+        bb.putInt(attrOff + 4, 1) // name = "package"
+        bb.putInt(attrOff + 8, 2) // rawValue = packageName
+        bb.putShort(attrOff + 12, 8) // typedValue.size
+        bb.put(attrOff + 14, 0) // typedValue.res0
+        bb.put(attrOff + 15, 0x03) // typedValue.dataType = TYPE_STRING
+        bb.putInt(attrOff + 16, 2) // typedValue.data = packageName
+
+        // RES_XML_END_ELEMENT_TYPE (</manifest>)
+        val endOff = startOff + startElemSize
+        bb.putShort(endOff, 0x0103)
+        bb.putShort(endOff + 2, 16)
+        bb.putInt(endOff + 4, endElemSize)
+        bb.putInt(endOff + 8, 1)
+        bb.putInt(endOff + 12, -1)
+        bb.putInt(endOff + 16, -1)
+        bb.putInt(endOff + 20, 0)
+
         return out
     }
 }

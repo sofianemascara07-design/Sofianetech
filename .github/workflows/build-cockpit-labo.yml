@@ -381,11 +381,27 @@ jobs:
             -PANDROID_KEYSTORE_ALIAS="$ANDROID_KEYSTORE_ALIAS" \
             -PANDROID_KEY_ALIAS="$ANDROID_KEY_ALIAS" \
             -PANDROID_KEY_PASSWORD="$ANDROID_KEY_PASSWORD" \
-            --no-daemon
+            --no-daemon 2>&1 | tee /tmp/gradle-studio.log
           cp app/build/outputs/apk/release/app-release.apk "${GITHUB_WORKSPACE}/AutoProCockpitStudio.apk"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then
             "$APKSIGNER" verify --verbose --print-certs "${GITHUB_WORKSPACE}/AutoProCockpitStudio.apk"
+          fi
+
+      - name: Publish Gradle Failure Summary
+        if: failure()
+        run: |
+          if [ -f /tmp/gradle-studio.log ]; then
+            echo "### Erreur Gradle AutoProCockpitStudio.apk" >> "$GITHUB_STEP_SUMMARY"
+            echo '```text' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 100 /tmp/gradle-studio.log >> "$GITHUB_STEP_SUMMARY" || true
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            python3 -c '
+          log = open("/tmp/gradle-studio.log", errors="ignore").read()
+          lines = [l.strip() for l in log.splitlines() if any(k in l for k in ["e: ", "FAILURE:", "Execution failed", "FAILED", "AssertionError", "Exception", "error:", "Unresolved reference", "> "])]
+          msg = " | ".join(lines[:15]) if lines else " | ".join(log.splitlines()[-15:])
+          print("::error::" + msg[:1500])
+          ' || true
           fi
 
       - name: Upload Signed Android Studio APK Artifact

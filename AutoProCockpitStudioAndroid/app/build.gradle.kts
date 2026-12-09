@@ -24,9 +24,8 @@ val ksFile = if (ksPath.isNotBlank()) File(ksPath) else null
 val hasReleaseKeystore =
     ksFile != null && ksFile.isFile && ksFile.length() > 0L && ksStorePass.isNotBlank() && ksAlias.isNotBlank()
 
-val licenseApiBase = (System.getenv("LICENSE_API_BASE")
-    ?: project.findProperty("LICENSE_API_BASE")?.toString()
-    ?: "https://autopro-suitebacken.onrender.com")
+val licenseApiBase = propOrEnv("LICENSE_API_BASE")
+    .ifEmpty { "https://autopro-suitebacken.onrender.com" }
     .trimEnd('/')
     .replace("\"", "\\\"")
 
@@ -79,6 +78,12 @@ android {
 
     buildFeatures {
         buildConfig = true
+    }
+
+    testOptions {
+        unitTests {
+            isReturnDefaultValues = true
+        }
     }
 
     compileOptions {
