@@ -164,6 +164,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.android.tools.build:apksig:8.5.2")
+    implementation("org.smali:dexlib2:2.5.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

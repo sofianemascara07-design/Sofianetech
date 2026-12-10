@@ -23,6 +23,7 @@ data class ApkBuildReport(
     val totalStrings: Int,
     val translatedStrings: Int,
     val xmlFilesTranslated: Int,
+    val dexStringsTranslated: Int,
     val cloudTranslatedStrings: Int,
     val skippedStrings: Int,
     val blockedErrors: Int,
@@ -46,13 +47,17 @@ object ApkPipeline {
         }
     }
 
+    private val DEX_NAME_REGEX = Regex("""^classes\d*\.dex$""", RegexOption.IGNORE_CASE)
+
     fun isTranslatableResXml(entryName: String): Boolean {
         val lower = entryName.lowercase()
         if (!lower.endsWith(".xml")) return false
-        return lower.startsWith("res/layout") ||
-            lower.startsWith("res/menu") ||
-            lower.startsWith("res/xml") ||
-            lower.startsWith("res/navigation")
+        if (lower == "androidmanifest.xml") return false
+        return lower.startsWith("res/") || lower.startsWith("r/")
+    }
+
+    fun isDexEntry(entryName: String): Boolean {
+        return DEX_NAME_REGEX.matches(entryName.trim())
     }
 
     fun processAndSign(
@@ -75,8 +80,10 @@ object ApkPipeline {
 
         var cloudTranslatedCount = 0
         if (cloudBatchTranslator != null) {
-            onProgress?.invoke("Analyse des chaînes chinoises restantes (ARSC + XML)...")
-            val missingCjk = LinkedHashSet<String>()
+            onProgress?.invoke("Analyse complète (ARSC + XML + code DEX)...")
+            val arscXmlMissing = LinkedHashSet<String>()
+            val dexMissing = LinkedHashSet<String>()
+            val tempDexScan = File(workDir, "_scan_tmp.dex")
             ZipFile(inputApk).use { zipScan ->
                 val entries = zipScan.entries()
                 while (entries.hasMoreElements()) {
@@ -85,21 +92,29 @@ object ApkPipeline {
                     val name = entry.name
                     if (name == "resources.arsc") {
                         val bytes = zipScan.getInputStream(entry).use { it.readBytes() }
-                        ArscBinaryTranslator.collectUntranslatedCjk(bytes, false, dict, lang, missingCjk)
+                        ArscBinaryTranslator.collectUntranslatedCjk(bytes, false, dict, lang, arscXmlMissing)
                     } else if (isTranslatableResXml(name)) {
                         val bytes = zipScan.getInputStream(entry).use { it.readBytes() }
-                        ArscBinaryTranslator.collectUntranslatedCjk(bytes, true, dict, lang, missingCjk)
+                        ArscBinaryTranslator.collectUntranslatedCjk(bytes, true, dict, lang, arscXmlMissing)
+                    } else if (isDexEntry(name)) {
+                        onProgress?.invoke("Analyse bytecode $name...")
+                        zipScan.getInputStream(entry).use { ins ->
+                            tempDexScan.outputStream().use { out -> ins.copyTo(out) }
+                        }
+                        DexBinaryTranslator.collectUntranslatedCjk(tempDexScan, dict, lang, dexMissing)
                     }
                 }
             }
+            tempDexScan.delete()
 
-            if (missingCjk.isNotEmpty()) {
-                // Prioriser d'abord les libellés d'écran (courts/moyens) puis les textes longs (max 360)
-                val ordered = missingCjk
-                    .filter { it.length <= 600 }
-                    .sortedBy { it.length }
-                    .take(360)
-                val batches = ordered.chunked(30)
+            // Prioriser les chaînes UI ARSC/XML puis les chaînes DEX triées par longueur (écrans + boutons d'abord)
+            val prioritized = LinkedHashSet<String>()
+            arscXmlMissing.filter { it.length <= 600 }.sortedBy { it.length }.forEach { prioritized.add(it) }
+            dexMissing.filter { it.length <= 600 }.sortedBy { it.length }.forEach { prioritized.add(it) }
+
+            if (prioritized.isNotEmpty()) {
+                val ordered = prioritized.take(450)
+                val batches = ordered.chunked(45)
                 for ((idx, batch) in batches.withIndex()) {
                     onProgress?.invoke("Traduction Cloud AutoPro : lot ${idx + 1}/${batches.size} (${batch.size} textes)...")
                     val translated = runCatching { cloudBatchTranslator(batch) }.getOrDefault(emptyMap())
@@ -113,14 +128,17 @@ object ApkPipeline {
 
         val alignedUnsigned = File(workDir, "aligned_unsigned.apk")
         val signedApk = File(workDir, "AutoPro_Cockpit_Translated_Signed.apk")
+        val tempDexIn = File(workDir, "_dex_in.dex")
+        val tempDexOut = File(workDir, "_dex_out.dex")
 
         var totalStrings = 0
         var translatedStrings = 0
         var xmlFilesTranslated = 0
+        var dexStringsTranslated = 0
         var skippedStrings = 0
         var blockedErrors = 0
 
-        onProgress?.invoke("Réécriture ARSC + Layouts XML + Alignement ZIP...")
+        onProgress?.invoke("Réécriture ARSC + XML + DEX + Alignement ZIP...")
         ZipFile(inputApk).use { zipIn ->
             CountingOutputStream(BufferedOutputStream(FileOutputStream(alignedUnsigned))).use { countOut ->
                 ZipOutputStream(countOut).use { zipOut ->
@@ -131,27 +149,45 @@ object ApkPipeline {
                         if (srcEntry.isDirectory) continue
                         if (isSignatureFile(name)) continue
 
-                        val rawBytes = zipIn.getInputStream(srcEntry).use { it.readBytes() }
                         val finalBytes: ByteArray
-                        if (name == "resources.arsc") {
-                            val res = ArscBinaryTranslator.translate(rawBytes, dict, lang)
-                            totalStrings += res.totalStrings
-                            translatedStrings += res.translatedCount
-                            skippedStrings += res.skippedStyledOrSystem
-                            blockedErrors += res.errorCount
-                            finalBytes = res.bytes
-                        } else if (isTranslatableResXml(name)) {
-                            val res = ArscBinaryTranslator.translateBinaryXml(rawBytes, dict, lang)
-                            if (res.translatedCount > 0) {
-                                xmlFilesTranslated++
+                        if (isDexEntry(name)) {
+                            onProgress?.invoke("Traduction $name (Compose/Kotlin/Java)...")
+                            zipIn.getInputStream(srcEntry).use { ins ->
+                                tempDexIn.outputStream().use { out -> ins.copyTo(out) }
+                            }
+                            val dexRes = DexBinaryTranslator.translateDexFile(tempDexIn, tempDexOut, dict, lang)
+                            totalStrings += dexRes.totalDexStringsScanned
+                            if (dexRes.modified && tempDexOut.exists()) {
+                                translatedStrings += dexRes.translatedCount
+                                dexStringsTranslated += dexRes.translatedCount
+                                finalBytes = tempDexOut.readBytes()
+                            } else {
+                                finalBytes = tempDexIn.readBytes()
+                            }
+                            tempDexIn.delete()
+                            tempDexOut.delete()
+                        } else {
+                            val rawBytes = zipIn.getInputStream(srcEntry).use { it.readBytes() }
+                            if (name == "resources.arsc") {
+                                val res = ArscBinaryTranslator.translate(rawBytes, dict, lang)
                                 totalStrings += res.totalStrings
                                 translatedStrings += res.translatedCount
                                 skippedStrings += res.skippedStyledOrSystem
                                 blockedErrors += res.errorCount
+                                finalBytes = res.bytes
+                            } else if (isTranslatableResXml(name)) {
+                                val res = ArscBinaryTranslator.translateBinaryXml(rawBytes, dict, lang)
+                                if (res.translatedCount > 0) {
+                                    xmlFilesTranslated++
+                                    totalStrings += res.totalStrings
+                                    translatedStrings += res.translatedCount
+                                    skippedStrings += res.skippedStyledOrSystem
+                                    blockedErrors += res.errorCount
+                                }
+                                finalBytes = res.bytes
+                            } else {
+                                finalBytes = rawBytes
                             }
-                            finalBytes = res.bytes
-                        } else {
-                            finalBytes = rawBytes
                         }
 
                         val shouldStore = name == "resources.arsc" ||
@@ -185,6 +221,8 @@ object ApkPipeline {
                 }
             }
         }
+        tempDexIn.delete()
+        tempDexOut.delete()
 
         onProgress?.invoke("Signature cryptographique v1 + v2 + v3...")
         val (privKey, cert) = loadSignerKeystore(signerP12Stream)
@@ -210,6 +248,7 @@ object ApkPipeline {
             totalStrings = totalStrings,
             translatedStrings = translatedStrings,
             xmlFilesTranslated = xmlFilesTranslated,
+            dexStringsTranslated = dexStringsTranslated,
             cloudTranslatedStrings = cloudTranslatedCount,
             skippedStrings = skippedStrings,
             blockedErrors = blockedErrors,

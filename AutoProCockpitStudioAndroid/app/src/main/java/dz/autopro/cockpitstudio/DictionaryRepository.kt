@@ -101,6 +101,19 @@ class DictionaryRepository {
             if (RegexParityGuard.verifyParity(source, candidate).first) return candidate
         }
 
+        // 1b. Motifs numériques d'assistant ("第 2 步" -> "Étape 2")
+        val diStep = Regex("""^第\s*(\d+)\s*步$""").matchEntire(core)
+        if (diStep != null) {
+            val n = diStep.groupValues[1]
+            val stepText = when (lang) {
+                TargetLang.FR -> "Étape $n"
+                TargetLang.EN -> "Step $n"
+                TargetLang.AR -> "الخطوة $n"
+            }
+            val candidate = "$leading${RegexParityGuard.sanitizeTranslation(stepText)}$trailing"
+            if (RegexParityGuard.verifyParity(source, candidate).first) return candidate
+        }
+
         // 2. Replace embedded CJK runs when ALL CJK segments match known dictionary entries
         // e.g. "步骤 1 / 6" -> "Étape 1 / 6", "步骤 %1$d / %2$d" -> "Étape %1$d / %2$d"
         if (core.length <= 64) {

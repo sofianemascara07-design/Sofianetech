@@ -1,6 +1,23 @@
 package dz.autopro.cockpitstudio
 
 import com.android.apksig.ApkVerifier
+import org.jf.dexlib2.AccessFlags
+import org.jf.dexlib2.DexFileFactory
+import org.jf.dexlib2.Opcode
+import org.jf.dexlib2.Opcodes
+import org.jf.dexlib2.iface.instruction.formats.Instruction21c
+import org.jf.dexlib2.iface.reference.StringReference
+import org.jf.dexlib2.iface.value.StringEncodedValue
+import org.jf.dexlib2.immutable.ImmutableClassDef
+import org.jf.dexlib2.immutable.ImmutableField
+import org.jf.dexlib2.immutable.ImmutableMethod
+import org.jf.dexlib2.immutable.ImmutableMethodImplementation
+import org.jf.dexlib2.immutable.instruction.ImmutableInstruction10x
+import org.jf.dexlib2.immutable.instruction.ImmutableInstruction21c
+import org.jf.dexlib2.immutable.reference.ImmutableStringReference
+import org.jf.dexlib2.immutable.value.ImmutableStringEncodedValue
+import org.jf.dexlib2.writer.io.FileDataStore
+import org.jf.dexlib2.writer.pool.DexPool
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -54,12 +71,17 @@ class StudioEngineTest {
         extraFile.inputStream().use { dict.loadExtraJson(it) }
         assertTrue(dict.totalEntries >= 1400)
         assertEquals("Étape 1 / 6", dict.translate("步骤 1 / 6", TargetLang.FR))
+        assertEquals("Étape 2", dict.translate("第 2 步", TargetLang.FR))
 
         val arsc = buildMinimalUtf8Arsc(listOf("导航", "保存", "com.android.settings"))
         val layoutXml = buildMinimalBinaryLayoutXml(listOf("LinearLayout", "TextView", "工具准备", "首页"))
+        val dummyDex = File.createTempFile("studio_test_in_", ".dex")
         val dummyApk = File.createTempFile("studio_test_in_", ".apk")
         val workDir = File(dummyApk.parentFile, "studio_test_work_${System.nanoTime()}")
+        val outDexCheck = File.createTempFile("studio_test_out_", ".dex")
         try {
+            buildMinimalTestDex(dummyDex)
+
             ZipOutputStream(dummyApk.outputStream()).use { zos ->
                 zos.putNextEntry(ZipEntry("resources.arsc"))
                 zos.write(arsc)
@@ -67,6 +89,10 @@ class StudioEngineTest {
 
                 zos.putNextEntry(ZipEntry("res/layout/activity_home.xml"))
                 zos.write(layoutXml)
+                zos.closeEntry()
+
+                zos.putNextEntry(ZipEntry("classes.dex"))
+                zos.write(dummyDex.readBytes())
                 zos.closeEntry()
 
                 zos.putNextEntry(ZipEntry("AndroidManifest.xml"))
@@ -82,8 +108,9 @@ class StudioEngineTest {
             }
 
             assertTrue(report.signedApkFile.exists())
-            assertEquals(4, report.translatedStrings)
+            assertEquals(6, report.translatedStrings)
             assertEquals(1, report.xmlFilesTranslated)
+            assertEquals(2, report.dexStringsTranslated)
 
             // Vérifier la signature cryptographique v1/v2/v3 via Google ApkVerifier
             val verifyRes = ApkVerifier.Builder(report.signedApkFile)
@@ -95,7 +122,7 @@ class StudioEngineTest {
                 verifyRes.isVerified
             )
 
-            // Vérifier que resources.arsc est bien STORED (non compressé) et que res/layout XML est traduit
+            // Vérifier ARSC (STORED), res/layout XML et classes.dex traduits et valides
             ZipFile(report.signedApkFile).use { zf ->
                 val arscEntry = zf.getEntry("resources.arsc")
                 assertNotNull(arscEntry)
@@ -110,11 +137,79 @@ class StudioEngineTest {
                 assertTrue(outXmlText.contains("LinearLayout"))
                 assertTrue(outXmlText.contains("Préparation des outils"))
                 assertTrue(outXmlText.contains("Accueil"))
+
+                val dexEntry = zf.getEntry("classes.dex")
+                assertNotNull(dexEntry)
+                zf.getInputStream(dexEntry).use { ins ->
+                    outDexCheck.outputStream().use { out -> ins.copyTo(out) }
+                }
+                val parsedDex = DexFileFactory.loadDexFile(outDexCheck, null)
+                val dexStrings = HashSet<String>()
+                for (cls in parsedDex.classes) {
+                    for (field in cls.fields) {
+                        (field.initialValue as? StringEncodedValue)?.let { dexStrings.add(it.value) }
+                    }
+                    for (m in cls.methods) {
+                        m.implementation?.instructions?.forEach { ins ->
+                            if (ins is Instruction21c && ins.opcode == Opcode.CONST_STRING) {
+                                (ins.reference as? StringReference)?.let { dexStrings.add(it.string) }
+                            }
+                        }
+                    }
+                }
+                assertTrue("const-string in DEX must be translated", dexStrings.contains("Instructions de première utilisation"))
+                assertTrue("static String field in DEX must be translated", dexStrings.contains("J\u2019ai compris"))
+                assertTrue("ASCII key in DEX must stay untouched", dexStrings.contains("com.autopro.test.key"))
             }
         } finally {
+            dummyDex.delete()
+            outDexCheck.delete()
             dummyApk.delete()
             workDir.deleteRecursively()
         }
+    }
+
+    private fun buildMinimalTestDex(outFile: File) {
+        val className = "Ldz/autopro/MyCarScreenKt;"
+        val field = ImmutableField(
+            className,
+            "BTN_OK",
+            "Ljava/lang/String;",
+            AccessFlags.PUBLIC.value or AccessFlags.STATIC.value or AccessFlags.FINAL.value,
+            ImmutableStringEncodedValue("我已了解"),
+            null
+        )
+        val method = ImmutableMethod(
+            className,
+            "renderHome",
+            emptyList(),
+            "V",
+            AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
+            null,
+            ImmutableMethodImplementation(
+                2,
+                listOf(
+                    ImmutableInstruction21c(Opcode.CONST_STRING, 0, ImmutableStringReference("首次使用说明")),
+                    ImmutableInstruction21c(Opcode.CONST_STRING, 1, ImmutableStringReference("com.autopro.test.key")),
+                    ImmutableInstruction10x(Opcode.RETURN_VOID)
+                ),
+                null,
+                null
+            )
+        )
+        val cls = ImmutableClassDef(
+            className,
+            AccessFlags.PUBLIC.value,
+            "Ljava/lang/Object;",
+            null,
+            null,
+            null,
+            listOf(field),
+            listOf(method)
+        )
+        val pool = DexPool(Opcodes.getDefault())
+        pool.internClass(cls)
+        pool.writeTo(FileDataStore(outFile))
     }
 
     private fun buildMinimalUtf8Arsc(strings: List<String>): ByteArray {

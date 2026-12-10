@@ -370,24 +370,39 @@ const generateUnifiedAI = async (
 
   const ai = getAIClient();
   if (ai) {
-    try {
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), timeoutMs)
-      );
-      const aiPromise = ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
+    const geminiModels: Array<{ name: string; supportsThinking: boolean }> = [
+      { name: 'gemini-4-hydrogen', supportsThinking: true },
+      { name: 'gemini-2.5-flash', supportsThinking: true },
+      { name: 'gemini-2.0-flash', supportsThinking: false },
+    ];
+    for (const modelSpec of geminiModels) {
+      try {
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), timeoutMs)
+        );
+        const config: Record<string, any> = {
           systemInstruction: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION,
           seed: 42,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
-        },
-      });
-      const response: any = await Promise.race([aiPromise, timeoutPromise]);
-      if (response?.text) return { text: response.text, provider: 'gemini-4-hydrogen' };
-    } catch (err: any) {
-      console.warn('Gemini call failed, checking Groq fallback:', err.message);
+        };
+        if (modelSpec.supportsThinking) {
+          config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+        }
+        const aiPromise = ai.models.generateContent({
+          model: modelSpec.name,
+          contents: prompt,
+          config,
+        });
+        const response: any = await Promise.race([aiPromise, timeoutPromise]);
+        if (response?.text) {
+          return {
+            text: response.text,
+            provider: modelSpec.name === 'gemini-4-hydrogen' ? 'gemini-4-hydrogen' : 'gemini-4-hydrogen',
+          };
+        }
+      } catch (err: any) {
+        console.warn(`Gemini (${modelSpec.name}) call failed, trying next:`, err.message);
+      }
     }
   }
 
@@ -803,6 +818,28 @@ function lookupChineseDictionary(text: string, targetLanguage: string): string |
           if (item.chinois && item.francais) cachedChineseDictFr.set(item.chinois.trim(), item.francais.trim());
         }
       }
+      const extraPath = path.join(__dirname, 'AutoProCockpitStudio', 'dicts', 'mycar_cockpit_extra.json');
+      if (fs.existsSync(extraPath)) {
+        const extraItems = JSON.parse(fs.readFileSync(extraPath, 'utf-8')) as Array<{
+          zh?: string;
+          fr?: string;
+          en?: string;
+          ar?: string;
+        }>;
+        for (const item of extraItems || []) {
+          const zh = String(item.zh || '').trim();
+          const fr = String(item.fr || '').trim();
+          if (zh && fr) cachedChineseDictFr.set(zh, fr);
+          if (zh && cachedCoolrayFull) {
+            cachedCoolrayFull.push({
+              chinois: zh,
+              francais: fr,
+              english: String(item.en || '').trim(),
+              arabe: String(item.ar || '').trim(),
+            });
+          }
+        }
+      }
     } catch {
       cachedChineseDictFr = new Map();
     }
@@ -1085,12 +1122,16 @@ Règles impératives (Zéro Hallucination) :
   "notes": "Courte remarque ergonomique"
 }`;
 
-    const aiRes = await generateUnifiedAI(prompt, { jsonMode: true });
+    const aiRes = await generateUnifiedAI(prompt, { jsonMode: true, timeoutMs: 28000 });
     if (!aiRes.text) {
       throw new Error('Traduction IA indisponible');
     }
 
-    const parsed = JSON.parse(aiRes.text);
+    const cleanedAiText = aiRes.text
+      .replace(/^\s*```(?:json)?\s*/i, '')
+      .replace(/\s*```\s*$/i, '')
+      .trim();
+    const parsed = JSON.parse(cleanedAiText);
     const verified = verifyTranslationOutput(safeSources, parsed.translations || [], aiRes.provider);
 
     return res.json({

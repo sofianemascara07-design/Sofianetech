@@ -406,8 +406,8 @@ class MainActivity : AppCompatActivity() {
                     btnInstallApk.alpha = 1f
                     btnShareWhatsapp.isEnabled = true
                     btnShareWhatsapp.alpha = 1f
-                    tvBuildResult.text = "Prêt ! ${report.translatedStrings} chaînes traduites (dont ${report.cloudTranslatedStrings} Cloud · ${report.xmlFilesTranslated} XML layout) · Signé v1+v2+v3 (${report.outputSizeBytes / 1024} Ko)\nBackup SHA256: ${report.backupSha256.take(12)}..."
-                    appendLog("APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions, ${report.xmlFilesTranslated} XML).")
+                    tvBuildResult.text = "Prêt ! ${report.translatedStrings} chaînes traduites (DEX: ${report.dexStringsTranslated} · XML: ${report.xmlFilesTranslated} · Cloud: ${report.cloudTranslatedStrings}) · Signé v1+v2+v3 (${report.outputSizeBytes / 1024} Ko)\nBackup SHA256: ${report.backupSha256.take(12)}..."
+                    appendLog("APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions : ${report.dexStringsTranslated} DEX, ${report.xmlFilesTranslated} XML).")
                 }
             } catch (exc: Exception) {
                 runOnUiThread {

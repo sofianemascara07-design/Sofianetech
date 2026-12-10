@@ -8,6 +8,7 @@
 
     <application
         android:allowBackup="false"
+        android:largeHeap="true"
         android:usesCleartextTraffic="true"
         android:icon="@drawable/ic_launcher_studio"
         android:roundIcon="@drawable/ic_launcher_studio"

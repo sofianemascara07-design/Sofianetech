@@ -2,7 +2,13 @@
 -keep class androidx.core.content.FileProvider { *; }
 -keep class androidx.core.app.CoreComponentFactory { *; }
 -keep class com.android.apksig.** { *; }
+-keep class org.jf.dexlib2.** { *; }
 -dontwarn com.android.apksig.**
+-dontwarn org.jf.dexlib2.**
+-dontwarn com.google.common.**
+-dontwarn com.google.j2objc.**
+-dontwarn sun.misc.**
+-dontwarn org.codehaus.**
 -dontwarn java.lang.invoke.**
 -dontwarn javax.annotation.**
 -dontwarn org.checkerframework.**
