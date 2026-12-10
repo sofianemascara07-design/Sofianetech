@@ -114,22 +114,23 @@ def load_bundled_dictionaries(
         except Exception:
             pass
 
-    extra_path = ddir / "mycar_cockpit_extra.json"
-    if extra_path.exists():
-        try:
-            items = json.loads(extra_path.read_text(encoding="utf-8"))
-            for item in items:
-                zh = (item.get("zh") or "").strip()
-                if lang.startswith("en"):
-                    val = (item.get("en") or "").strip()
-                elif lang.startswith("ar"):
-                    val = (item.get("ar") or "").strip()
-                else:
-                    val = (item.get("fr") or "").strip()
-                if zh and val:
-                    lookup[zh] = val
-        except Exception:
-            pass
+    for extra_name in ("mycar_cockpit_extra.json", "adb_settings_dict.json"):
+        extra_path = ddir / extra_name
+        if extra_path.exists():
+            try:
+                items = json.loads(extra_path.read_text(encoding="utf-8"))
+                for item in items:
+                    zh = (item.get("zh") or "").strip()
+                    if lang.startswith("en"):
+                        val = (item.get("en") or "").strip()
+                    elif lang.startswith("ar"):
+                        val = (item.get("ar") or "").strip()
+                    else:
+                        val = (item.get("fr") or "").strip()
+                    if zh and val:
+                        lookup[zh] = val
+            except Exception:
+                pass
 
     return lookup
 

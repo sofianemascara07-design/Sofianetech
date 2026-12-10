@@ -72,9 +72,18 @@ class StudioEngineTest {
         val extraFile = File("src/main/assets/dicts/mycar_cockpit_extra.json")
         assertTrue("Extra MyCar dictionary asset must exist", extraFile.exists())
         extraFile.inputStream().use { dict.loadExtraJson(it) }
-        assertTrue(dict.totalEntries >= 1400)
+        val adbFile = File("src/main/assets/dicts/adb_settings_dict.json")
+        assertTrue("ADB Settings dictionary asset must exist", adbFile.exists())
+        adbFile.inputStream().use { dict.loadExtraJson(it) }
+        assertTrue(dict.totalEntries >= 1580)
         assertEquals("Étape 1 / 6", dict.translate("步骤 1 / 6", TargetLang.FR))
         assertEquals("Étape 2", dict.translate("第 2 步", TargetLang.FR))
+        assertEquals("Débogage USB", dict.translate("USB调试", TargetLang.FR))
+        assertEquals("Débogage Wi-Fi (WLAN)", dict.translate("通过WLAN调试", TargetLang.FR))
+        assertEquals("Autoriser le débogage ADB en mode Charge uniquement", dict.translate("仅充电模式下允许ADB调试", TargetLang.FR))
+        assertEquals("Plus que %d étapes pour activer le mode développeur", dict.translate("只需再执行 %d 步操作即可进入开发者模式", TargetLang.FR))
+        assertEquals("ADB Port: %d", dict.translate("ADB 端口: %d", TargetLang.FR))
+        assertEquals("ADB Port: %d", dict.translate("ADB 端口：%d", TargetLang.FR))
 
         val arsc = buildMinimalUtf8Arsc(listOf("导航", "保存", "com.android.settings"))
         val layoutXml = buildMinimalBinaryLayoutXml(listOf("LinearLayout", "TextView", "工具准备", "首页"))
@@ -294,6 +303,9 @@ class StudioEngineTest {
             assertEquals(listOf(20, 5), batchSizes)
             assertEquals(18, report.cloudTranslatedStrings)
             assertEquals(18, report.arscStringsTranslated)
+            assertEquals(7, report.remainingUntranslatedCount)
+            assertNotNull(report.missingStringsFile)
+            assertTrue(report.missingStringsFile!!.exists())
             assertTrue(report.cloudDiagnosticNote.contains("HTTP 503"))
             assertTrue(logs.any { it.contains("HTTP 503") })
             assertTrue(logs.any { it.contains("Rejet regex Cloud") })
@@ -301,6 +313,21 @@ class StudioEngineTest {
             dummyApk.delete()
             workDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun importsCustomJsonDictionaryAndRejectsBrokenPlaceholders() {
+        val dict = DictionaryRepository()
+        val customJson = """
+            [
+              {"zh": "自定义ADB选项", "fr": "Option ADB personnalisée %d", "en": "Custom ADB %d", "ar": "خيار %d"},
+              {"zh": "正常ADB菜单", "fr": "Menu ADB normal", "en": "Normal ADB Menu", "ar": "قائمة ADB"}
+            ]
+        """.trimIndent()
+        val imported = dict.loadFlexibleJson(customJson.byteInputStream(Charsets.UTF_8))
+        assertEquals(1, imported)
+        assertEquals("Menu ADB normal", dict.translate("正常ADB菜单", TargetLang.FR))
+        assertEquals(null, dict.translate("自定义ADB选项", TargetLang.FR))
     }
 
     private fun buildMinimalTestDex(outFile: File) {

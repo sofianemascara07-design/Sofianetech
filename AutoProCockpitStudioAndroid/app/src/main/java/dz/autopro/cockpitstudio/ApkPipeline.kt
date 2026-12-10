@@ -31,7 +31,9 @@ data class ApkBuildReport(
     val translatedItemsSummary: List<String> = emptyList(),
     val arscStringsTranslated: Int = 0,
     val xmlStringsTranslated: Int = 0,
-    val cloudDiagnosticNote: String = ""
+    val cloudDiagnosticNote: String = "",
+    val remainingUntranslatedCount: Int = 0,
+    val missingStringsFile: File? = null
 )
 
 object ApkPipeline {
@@ -276,6 +278,7 @@ object ApkPipeline {
         var skippedStrings = 0
         var blockedErrors = 0
         val translatedItemsSummary = ArrayList<String>()
+        val remainingMissing = LinkedHashSet<String>()
 
         onProgress?.invoke("Réécriture ARSC + XML + DEX + Alignement ZIP...")
         ZipFile(inputApk).use { zipIn ->
@@ -296,6 +299,8 @@ object ApkPipeline {
                             }
                             val dexRes = DexBinaryTranslator.translateDexFile(tempDexIn, tempDexOut, dict, lang)
                             totalStrings += dexRes.totalDexStringsScanned
+                            val activeDexFile = if (dexRes.modified && tempDexOut.exists()) tempDexOut else tempDexIn
+                            DexBinaryTranslator.collectUntranslatedCjk(activeDexFile, dict, lang, remainingMissing)
                             if (dexRes.modified && tempDexOut.exists()) {
                                 translatedStrings += dexRes.translatedCount
                                 dexStringsTranslated += dexRes.translatedCount
@@ -317,6 +322,7 @@ object ApkPipeline {
                                 blockedErrors += res.errorCount
                                 res.translatedItems.take(50).forEach { translatedItemsSummary.add("[ARSC] $it") }
                                 finalBytes = res.bytes
+                                ArscBinaryTranslator.collectUntranslatedCjk(finalBytes, false, dict, lang, remainingMissing)
                             } else if (isTranslatableResXml(name)) {
                                 val res = ArscBinaryTranslator.translateBinaryXml(rawBytes, dict, lang)
                                 if (res.translatedCount > 0) {
@@ -329,6 +335,7 @@ object ApkPipeline {
                                     res.translatedItems.take(50).forEach { translatedItemsSummary.add("[$name] $it") }
                                 }
                                 finalBytes = res.bytes
+                                ArscBinaryTranslator.collectUntranslatedCjk(finalBytes, true, dict, lang, remainingMissing)
                             } else {
                                 finalBytes = rawBytes
                             }
@@ -385,6 +392,34 @@ object ApkPipeline {
 
         alignedUnsigned.delete()
 
+        if (cloudTranslatedCount > 0) {
+            runCatching {
+                val saved = dict.flushLearnedCache()
+                if (saved > 0) {
+                    onLog?.invoke("Mémoire locale mise à jour : $saved traduction(s) Cloud enregistrées hors-ligne.")
+                }
+            }
+        }
+
+        val missingFile: File? = if (remainingMissing.isNotEmpty()) {
+            runCatching {
+                val outMissing = File(workDir, "chaines_manquantes.json")
+                val arr = org.json.JSONArray()
+                remainingMissing.sortedBy { it.length }.forEach { zh ->
+                    arr.put(org.json.JSONObject().apply {
+                        put("zh", zh)
+                        put("fr", "")
+                        put("en", "")
+                        put("ar", "")
+                    })
+                }
+                outMissing.writeText(arr.toString(2), Charsets.UTF_8)
+                outMissing
+            }.getOrNull()
+        } else {
+            null
+        }
+
         val cloudDiagnosticNote = buildString {
             if (cloudFailureReasons.isNotEmpty()) {
                 append(cloudFailureReasons.first())
@@ -411,7 +446,9 @@ object ApkPipeline {
             translatedItemsSummary = translatedItemsSummary,
             arscStringsTranslated = arscStringsTranslated,
             xmlStringsTranslated = xmlStringsTranslated,
-            cloudDiagnosticNote = cloudDiagnosticNote
+            cloudDiagnosticNote = cloudDiagnosticNote,
+            remainingUntranslatedCount = remainingMissing.size,
+            missingStringsFile = missingFile
         )
     }
 

@@ -48,16 +48,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvBuildResult: TextView
     private lateinit var btnInstallApk: Button
     private lateinit var btnShareWhatsapp: Button
+    private lateinit var btnImportDict: Button
+    private lateinit var btnExportMissing: Button
     private lateinit var etAdbIp: EditText
     private lateinit var btnPingAdb: Button
     private lateinit var tvLogs: TextView
 
     private var selectedInputApkFile: File? = null
     private var lastSignedApkFile: File? = null
+    private var lastMissingStringsFile: File? = null
 
     private val pickApkLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             copyPickedApk(uri)
+        }
+    }
+
+    private val pickDictLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            importCustomDictionary(uri)
         }
     }
 
@@ -222,6 +231,23 @@ class MainActivity : AppCompatActivity() {
         actionRow.addView(btnInstallApk, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
         actionRow.addView(btnShareWhatsapp, LinearLayout.LayoutParams(0, dp(44), 1f))
 
+        val dictRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        btnImportDict = makeButton("Importer Dico (.JSON)", "#1E293B", "#22D3EE").apply {
+            setOnClickListener {
+                pickDictLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+            }
+        }
+        btnExportMissing = makeButton("Exporter Manquantes", "#1E293B", "#FBBF24").apply {
+            isEnabled = false
+            alpha = 0.45f
+            setOnClickListener { shareMissingStrings() }
+        }
+        dictRow.addView(btnImportDict, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) })
+        dictRow.addView(btnExportMissing, LinearLayout.LayoutParams(0, dp(40), 1f))
+
         workSection.addView(step1Title)
         workSection.addView(btnPickApk, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)))
         workSection.addView(tvSelectedApk)
@@ -231,6 +257,7 @@ class MainActivity : AppCompatActivity() {
         workSection.addView(btnTranslateSign, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)))
         workSection.addView(tvBuildResult)
         workSection.addView(actionRow)
+        workSection.addView(dictRow)
         container.addView(workSection, cardLp())
 
         // Card 4: Test connexion ADB Wi-Fi autoradio
@@ -419,21 +446,30 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
                 lastSignedApkFile = report.signedApkFile
+                lastMissingStringsFile = report.missingStringsFile
                 runOnUiThread {
                     btnTranslateSign.isEnabled = true
                     btnInstallApk.isEnabled = true
                     btnInstallApk.alpha = 1f
                     btnShareWhatsapp.isEnabled = true
                     btnShareWhatsapp.alpha = 1f
+                    val hasMissing = report.missingStringsFile != null && report.remainingUntranslatedCount > 0
+                    btnExportMissing.isEnabled = hasMissing
+                    btnExportMissing.alpha = if (hasMissing) 1f else 0.45f
                     val cloudNoteLine = if (report.cloudDiagnosticNote.isNotBlank()) {
                         "\nCloud : ${report.cloudDiagnosticNote}"
                     } else {
                         ""
                     }
+                    val missingLine = if (report.remainingUntranslatedCount > 0) {
+                        " · Restantes CJK: ${report.remainingUntranslatedCount}"
+                    } else {
+                        ""
+                    }
                     tvBuildResult.text =
-                        "Prêt ! ${report.translatedStrings} chaînes traduites (ARSC: ${report.arscStringsTranslated} · DEX: ${report.dexStringsTranslated} · XML: ${report.xmlStringsTranslated} [${report.xmlFilesTranslated} f.] · Cloud: ${report.cloudTranslatedStrings}) · Signé v1+v2+v3 (${report.outputSizeBytes / 1024} Ko)$cloudNoteLine\nBackup SHA256: ${report.backupSha256.take(12)}..."
+                        "Prêt ! ${report.translatedStrings} chaînes traduites (ARSC: ${report.arscStringsTranslated} · DEX: ${report.dexStringsTranslated} · XML: ${report.xmlStringsTranslated} [${report.xmlFilesTranslated} f.] · Cloud: ${report.cloudTranslatedStrings}$missingLine) · Signé v1+v2+v3 (${report.outputSizeBytes / 1024} Ko)$cloudNoteLine\nBackup SHA256: ${report.backupSha256.take(12)}..."
                     appendLog(
-                        "APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions = ${report.arscStringsTranslated} ARSC + ${report.dexStringsTranslated} DEX + ${report.xmlStringsTranslated} XML, dont ${report.cloudTranslatedStrings} via Cloud)."
+                        "APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions = ${report.arscStringsTranslated} ARSC + ${report.dexStringsTranslated} DEX + ${report.xmlStringsTranslated} XML, Cloud: ${report.cloudTranslatedStrings}, restantes: ${report.remainingUntranslatedCount})."
                     )
                 }
             } catch (exc: Exception) {
@@ -475,6 +511,70 @@ class MainActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(shareIntent, "Envoyer l'APK au client"))
+    }
+
+    private fun shareMissingStrings() {
+        val f = lastMissingStringsFile ?: return
+        if (!f.exists()) return
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, "Chaînes chinoises restantes à traduire (AutoPro Cockpit Studio).")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(shareIntent, "Exporter chaines_manquantes.json"))
+    }
+
+    private fun importCustomDictionary(uri: Uri) {
+        executor.execute {
+            runCatching {
+                val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (dictRepo.totalEntries == 0) {
+                    dictRepo.loadFromAndroidAssets(this)
+                }
+                val added = dictRepo.saveCustomDictionaryJson(this, raw)
+                runOnUiThread {
+                    appendLog("Dictionnaire personnalisé importé : +$added entrées validées (total ${dictRepo.totalEntries}).")
+                }
+            }.onFailure { exc ->
+                runOnUiThread {
+                    appendLog("Échec import dictionnaire JSON : ${exc.message}")
+                }
+            }
+        }
+    }
+
+    private fun shareMissingStrings() {
+        val f = lastMissingStringsFile ?: return
+        if (!f.exists()) return
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, "Chaînes chinoises restantes à traduire (AutoPro Cockpit Studio).")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(shareIntent, "Exporter chaines_manquantes.json"))
+    }
+
+    private fun importCustomDictionary(uri: Uri) {
+        executor.execute {
+            runCatching {
+                val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (dictRepo.totalEntries == 0) {
+                    dictRepo.loadFromAndroidAssets(this)
+                }
+                val added = dictRepo.saveCustomDictionaryJson(this, raw)
+                runOnUiThread {
+                    appendLog("Dictionnaire personnalisé importé : +$added entrées validées (total ${dictRepo.totalEntries}).")
+                }
+            }.onFailure { exc ->
+                runOnUiThread {
+                    appendLog("Échec import dictionnaire JSON : ${exc.message}")
+                }
+            }
+        }
     }
 
     private fun pingAdbWifi() {

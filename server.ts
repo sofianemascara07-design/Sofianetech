@@ -824,25 +824,27 @@ function lookupChineseDictionary(text: string, targetLanguage: string): string |
           if (item.chinois && item.francais) cachedChineseDictFr.set(item.chinois.trim(), item.francais.trim());
         }
       }
-      const extraPath = path.join(__dirname, 'AutoProCockpitStudio', 'dicts', 'mycar_cockpit_extra.json');
-      if (fs.existsSync(extraPath)) {
-        const extraItems = JSON.parse(fs.readFileSync(extraPath, 'utf-8')) as Array<{
-          zh?: string;
-          fr?: string;
-          en?: string;
-          ar?: string;
-        }>;
-        for (const item of extraItems || []) {
-          const zh = String(item.zh || '').trim();
-          const fr = String(item.fr || '').trim();
-          if (zh && fr) cachedChineseDictFr.set(zh, fr);
-          if (zh && cachedCoolrayFull) {
-            cachedCoolrayFull.push({
-              chinois: zh,
-              francais: fr,
-              english: String(item.en || '').trim(),
-              arabe: String(item.ar || '').trim(),
-            });
+      for (const extraName of ['mycar_cockpit_extra.json', 'adb_settings_dict.json']) {
+        const extraPath = path.join(__dirname, 'AutoProCockpitStudio', 'dicts', extraName);
+        if (fs.existsSync(extraPath)) {
+          const extraItems = JSON.parse(fs.readFileSync(extraPath, 'utf-8')) as Array<{
+            zh?: string;
+            fr?: string;
+            en?: string;
+            ar?: string;
+          }>;
+          for (const item of extraItems || []) {
+            const zh = String(item.zh || '').trim();
+            const fr = String(item.fr || '').trim();
+            if (zh && fr) cachedChineseDictFr.set(zh, fr);
+            if (zh && cachedCoolrayFull) {
+              cachedCoolrayFull.push({
+                chinois: zh,
+                francais: fr,
+                english: String(item.en || '').trim(),
+                arabe: String(item.ar || '').trim(),
+              });
+            }
           }
         }
       }

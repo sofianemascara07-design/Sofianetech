@@ -3,6 +3,7 @@ package dz.autopro.cockpitstudio
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 
@@ -14,19 +15,42 @@ enum class TargetLang(val code: String, val label: String, val apiName: String) 
 
 class DictionaryRepository {
 
-    private val frMap = ConcurrentHashMap<String, String>(2048)
-    private val enMap = ConcurrentHashMap<String, String>(512)
-    private val arMap = ConcurrentHashMap<String, String>(512)
+    private val frMap = ConcurrentHashMap<String, String>(2560)
+    private val enMap = ConcurrentHashMap<String, String>(768)
+    private val arMap = ConcurrentHashMap<String, String>(768)
+    private val learnedFr = ConcurrentHashMap<String, String>()
+    private val learnedEn = ConcurrentHashMap<String, String>()
+    private val learnedAr = ConcurrentHashMap<String, String>()
     private val cjkRunRegex = Regex("""[\u4E00-\u9FFF\u3400-\u4DBF]+""")
 
+    private var learnedCacheFile: File? = null
+
     val totalEntries: Int
-        get() = frMap.size
+        get() = maxOf(frMap.size, enMap.size, arMap.size)
 
     fun loadFromAndroidAssets(context: Context) {
         context.assets.open("dicts/dictionnaire_menus.json").use { loadMasterJson(it) }
         context.assets.open("dicts/coolrayGlossary.json").use { loadCoolrayJson(it) }
         runCatching {
             context.assets.open("dicts/mycar_cockpit_extra.json").use { loadExtraJson(it) }
+        }
+        runCatching {
+            context.assets.open("dicts/adb_settings_dict.json").use { loadExtraJson(it) }
+        }
+
+        val userDir = File(context.filesDir, "dicts").apply { mkdirs() }
+        val learnedFile = File(userDir, "cloud_learned_dict.json")
+        learnedCacheFile = learnedFile
+        if (learnedFile.exists()) {
+            runCatching {
+                learnedFile.inputStream().use { loadLearnedJson(it) }
+            }
+        }
+        val customFile = File(userDir, "custom_user_dict.json")
+        if (customFile.exists()) {
+            runCatching {
+                customFile.inputStream().use { loadFlexibleJson(it) }
+            }
         }
     }
 
@@ -60,8 +84,91 @@ class DictionaryRepository {
         }
     }
 
-    fun loadExtraJson(stream: InputStream) {
+    fun loadExtraJson(stream: InputStream): Int {
         val raw = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val arr = JSONArray(raw)
+        var added = 0
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val zh = obj.optString("zh").trim()
+            if (zh.isEmpty()) continue
+            val fr = obj.optString("fr").trim()
+            val en = obj.optString("en").trim()
+            val ar = obj.optString("ar").trim()
+            if (fr.isNotEmpty()) { frMap[zh] = fr; added++ }
+            if (en.isNotEmpty()) { enMap[zh] = en; added++ }
+            if (ar.isNotEmpty()) { arMap[zh] = ar; added++ }
+        }
+        return added
+    }
+
+    fun loadFlexibleJson(stream: InputStream, targetLangIfFlat: TargetLang = TargetLang.FR): Int {
+        val raw = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
+        if (raw.isEmpty()) return 0
+        var count = 0
+        if (raw.startsWith("[")) {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val zh = obj.optString("zh").ifBlank { obj.optString("chinois") }.trim()
+                if (zh.isEmpty()) continue
+                val fr = obj.optString("fr").ifBlank { obj.optString("francais") }.trim()
+                val en = obj.optString("en").ifBlank { obj.optString("english") }.trim()
+                val ar = obj.optString("ar").ifBlank { obj.optString("arabe") }.trim()
+                var entryAdded = false
+                if (fr.isNotEmpty() && RegexParityGuard.verifyParity(zh, RegexParityGuard.sanitizeTranslation(fr)).first) {
+                    frMap[zh] = fr
+                    entryAdded = true
+                }
+                if (en.isNotEmpty() && RegexParityGuard.verifyParity(zh, RegexParityGuard.sanitizeTranslation(en)).first) {
+                    enMap[zh] = en
+                    entryAdded = true
+                }
+                if (ar.isNotEmpty() && RegexParityGuard.verifyParity(zh, RegexParityGuard.sanitizeTranslation(ar)).first) {
+                    arMap[zh] = ar
+                    entryAdded = true
+                }
+                if (entryAdded) count++
+            }
+            return count
+        }
+
+        val root = JSONObject(raw)
+        val entrees = root.optJSONArray("entrees")
+        if (entrees != null) {
+            for (i in 0 until entrees.length()) {
+                val obj = entrees.optJSONObject(i) ?: continue
+                val zh = obj.optString("zh").trim()
+                val fr = obj.optString("fr").trim()
+                if (zh.isNotEmpty() && fr.isNotEmpty() &&
+                    RegexParityGuard.verifyParity(zh, RegexParityGuard.sanitizeTranslation(fr)).first
+                ) {
+                    frMap[zh] = fr
+                    count++
+                }
+            }
+            return count
+        }
+
+        val keys = root.keys()
+        while (keys.hasNext()) {
+            val zh = keys.next().trim()
+            val dst = root.optString(zh, "").trim()
+            if (zh.isEmpty() || dst.isEmpty() || RegexParityGuard.containsCjk(dst)) continue
+            if (!RegexParityGuard.verifyParity(zh, RegexParityGuard.sanitizeTranslation(dst)).first) continue
+            when (targetLangIfFlat) {
+                TargetLang.FR -> frMap[zh] = dst
+                TargetLang.EN -> enMap[zh] = dst
+                TargetLang.AR -> arMap[zh] = dst
+            }
+            count++
+        }
+        return count
+    }
+
+    private fun loadLearnedJson(stream: InputStream) {
+        val raw = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
+        if (!raw.startsWith("[")) return
         val arr = JSONArray(raw)
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
@@ -70,9 +177,9 @@ class DictionaryRepository {
             val fr = obj.optString("fr").trim()
             val en = obj.optString("en").trim()
             val ar = obj.optString("ar").trim()
-            if (fr.isNotEmpty()) frMap[zh] = fr
-            if (en.isNotEmpty()) enMap[zh] = en
-            if (ar.isNotEmpty()) arMap[zh] = ar
+            if (fr.isNotEmpty()) { frMap[zh] = fr; learnedFr[zh] = fr }
+            if (en.isNotEmpty()) { enMap[zh] = en; learnedEn[zh] = en }
+            if (ar.isNotEmpty()) { arMap[zh] = ar; learnedAr[zh] = ar }
         }
     }
 
@@ -81,10 +188,74 @@ class DictionaryRepository {
         val dst = translated.trim()
         if (src.isEmpty() || dst.isEmpty()) return
         when (lang) {
-            TargetLang.FR -> frMap[src] = dst
-            TargetLang.EN -> enMap[src] = dst
-            TargetLang.AR -> arMap[src] = dst
+            TargetLang.FR -> { frMap[src] = dst; learnedFr[src] = dst }
+            TargetLang.EN -> { enMap[src] = dst; learnedEn[src] = dst }
+            TargetLang.AR -> { arMap[src] = dst; learnedAr[src] = dst }
         }
+    }
+
+    fun flushLearnedCache(): Int {
+        val file = learnedCacheFile ?: return 0
+        val allKeys = LinkedHashSet<String>().apply {
+            addAll(learnedFr.keys)
+            addAll(learnedEn.keys)
+            addAll(learnedAr.keys)
+        }
+        if (allKeys.isEmpty()) return 0
+        val arr = JSONArray()
+        for (zh in allKeys) {
+            arr.put(JSONObject().apply {
+                put("zh", zh)
+                learnedFr[zh]?.let { put("fr", it) }
+                learnedEn[zh]?.let { put("en", it) }
+                learnedAr[zh]?.let { put("ar", it) }
+            })
+        }
+        file.parentFile?.mkdirs()
+        file.writeText(arr.toString(2), Charsets.UTF_8)
+        return allKeys.size
+    }
+
+    fun saveCustomDictionaryJson(context: Context, rawJson: String): Int {
+        val count = loadFlexibleJson(rawJson.byteInputStream(Charsets.UTF_8))
+        if (count > 0) {
+            val userDir = File(context.filesDir, "dicts").apply { mkdirs() }
+            val customFile = File(userDir, "custom_user_dict.json")
+            // Fusionner avec l'existant dans learned/custom
+            val existing = HashMap<String, JSONObject>()
+            if (customFile.exists()) {
+                runCatching {
+                    val prev = JSONArray(customFile.readText(Charsets.UTF_8))
+                    for (i in 0 until prev.length()) {
+                        val o = prev.optJSONObject(i) ?: continue
+                        val k = o.optString("zh").trim()
+                        if (k.isNotEmpty()) existing[k] = o
+                    }
+                }
+            }
+            runCatching {
+                val parsed = JSONArray(rawJson.trim())
+                for (i in 0 until parsed.length()) {
+                    val o = parsed.optJSONObject(i) ?: continue
+                    val k = o.optString("zh").ifBlank { o.optString("chinois") }.trim()
+                    if (k.isNotEmpty()) {
+                        existing[k] = JSONObject().apply {
+                            put("zh", k)
+                            val fr = o.optString("fr").ifBlank { o.optString("francais") }.trim()
+                            val en = o.optString("en").ifBlank { o.optString("english") }.trim()
+                            val ar = o.optString("ar").ifBlank { o.optString("arabe") }.trim()
+                            if (fr.isNotEmpty()) put("fr", fr)
+                            if (en.isNotEmpty()) put("en", en)
+                            if (ar.isNotEmpty()) put("ar", ar)
+                        }
+                    }
+                }
+                val outArr = JSONArray()
+                existing.values.forEach { outArr.put(it) }
+                customFile.writeText(outArr.toString(2), Charsets.UTF_8)
+            }
+        }
+        return count
     }
 
     fun translate(source: String, lang: TargetLang): String? {
@@ -115,8 +286,8 @@ class DictionaryRepository {
         }
 
         // 2. Replace embedded CJK runs when ALL CJK segments match known dictionary entries
-        // e.g. "步骤 1 / 6" -> "Étape 1 / 6", "步骤 %1$d / %2$d" -> "Étape %1$d / %2$d"
-        if (core.length <= 64) {
+        // e.g. "步骤 1 / 6" -> "Étape 1 / 6", "ADB 端口: %d" -> "ADB Port: %d"
+        if (core.length <= 180) {
             val replaced = replaceCompleteCjkRuns(core, lang)
             if (replaced != null && !RegexParityGuard.containsCjk(replaced)) {
                 val candidate = "$leading${RegexParityGuard.sanitizeTranslation(replaced)}$trailing"
@@ -164,13 +335,15 @@ class DictionaryRepository {
         for (match in cjkRunRegex.findAll(core)) {
             out.append(core, lastEnd, match.range.first)
             val run = match.value
-            val tr = lookupCore(run, lang) ?: return null
+            val tr = lookupCore(run, lang) ?: decomposeCompoundCjkRun(run, lang) ?: return null
             if (out.isNotEmpty() && !out.last().isWhitespace()) {
                 out.append(' ')
             }
             out.append(tr)
             val nextIdx = match.range.last + 1
-            if (nextIdx < core.length && !core[nextIdx].isWhitespace() && core[nextIdx] != ':' && core[nextIdx] != '：') {
+            if (nextIdx < core.length && !core[nextIdx].isWhitespace() &&
+                core[nextIdx] !in charArrayOf(':', '：', ',', '，', '。', '；', '!', '！', '?', '？', ')')
+            ) {
                 out.append(' ')
             }
             matchedAny = true
@@ -179,11 +352,38 @@ class DictionaryRepository {
         if (!matchedAny) return null
         out.append(core, lastEnd, core.length)
         return out.toString()
-            .replace("：", ":")
+            .replace("：", ": ")
+            .replace("，", ", ")
+            .replace("、", ", ")
+            .replace("；", "; ")
+            .replace("。", ".")
+            .replace("！", "!")
+            .replace("？", "?")
             .replace("（", "(")
             .replace("）", ")")
             .replace(Regex("""\s{2,}"""), " ")
             .trim()
+    }
+
+    private fun decomposeCompoundCjkRun(run: String, lang: TargetLang): String? {
+        if (run.length !in 3..18) return null
+        val n = run.length
+        val dp = arrayOfNulls<List<String>>(n + 1)
+        dp[0] = emptyList()
+        for (i in 0 until n) {
+            val prefix = dp[i] ?: continue
+            // Priorité aux plus longs segments (>= 2 caractères)
+            for (end in n downTo (i + 2)) {
+                val sub = run.substring(i, end)
+                val tr = lookupCore(sub, lang) ?: continue
+                val candidate = prefix + tr
+                val prev = dp[end]
+                if (prev == null || candidate.size < prev.size) {
+                    dp[end] = candidate
+                }
+            }
+        }
+        return dp[n]?.joinToString(" ")
     }
 
     private fun lookupCore(core: String, lang: TargetLang): String? {
