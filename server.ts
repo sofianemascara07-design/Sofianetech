@@ -4782,13 +4782,47 @@ const isAllowedGithubArtifactHost = (rawUrl: string): boolean => {
       host === 'github.com' ||
       host === 'pipelines.actions.githubusercontent.com' ||
       host.endsWith('.actions.githubusercontent.com') ||
-      host === 'objects.githubusercontent.com' ||
+      host.endsWith('.githubusercontent.com') ||
+      host.endsWith('.githubassets.com') ||
       host.endsWith('.blob.core.windows.net')
     );
   } catch {
     return false;
   }
 };
+
+function readZip64ExtraSizes(
+  extraBuf: Buffer,
+  needUncomp: boolean,
+  needComp: boolean,
+  needOffset: boolean
+): { uncomp?: number; comp?: number; offset?: number } {
+  let pos = 0;
+  while (pos + 4 <= extraBuf.length) {
+    const headerId = extraBuf.readUInt16LE(pos);
+    const dataSize = extraBuf.readUInt16LE(pos + 2);
+    pos += 4;
+    if (pos + dataSize > extraBuf.length) break;
+    if (headerId === 0x0001) {
+      let cur = pos;
+      const out: { uncomp?: number; comp?: number; offset?: number } = {};
+      if (needUncomp && cur + 8 <= pos + dataSize) {
+        out.uncomp = Number(extraBuf.readBigUInt64LE(cur));
+        cur += 8;
+      }
+      if (needComp && cur + 8 <= pos + dataSize) {
+        out.comp = Number(extraBuf.readBigUInt64LE(cur));
+        cur += 8;
+      }
+      if (needOffset && cur + 8 <= pos + dataSize) {
+        out.offset = Number(extraBuf.readBigUInt64LE(cur));
+      }
+      return out;
+    }
+    pos += dataSize;
+  }
+  return {};
+}
 
 function extractEntryFromZipBuffer(
   zipBuf: Buffer,
@@ -4806,9 +4840,21 @@ function extractEntryFromZipBuffer(
   }
   if (eocdOffset < 0) return null;
 
-  const cdSize = zipBuf.readUInt32LE(eocdOffset + 12);
-  const cdOffset = zipBuf.readUInt32LE(eocdOffset + 16);
-  if (cdOffset + cdSize > eocdOffset) return null;
+  let cdSize = zipBuf.readUInt32LE(eocdOffset + 12);
+  let cdOffset = zipBuf.readUInt32LE(eocdOffset + 16);
+
+  if ((cdSize === 0xffffffff || cdOffset === 0xffffffff) && eocdOffset >= 20) {
+    const locOffset = eocdOffset - 20;
+    if (zipBuf.readUInt32LE(locOffset) === 0x07064b50) {
+      const z64EocdOffset = Number(zipBuf.readBigUInt64LE(locOffset + 8));
+      if (z64EocdOffset >= 0 && z64EocdOffset + 56 <= zipBuf.length && zipBuf.readUInt32LE(z64EocdOffset) === 0x06064b50) {
+        cdSize = Number(zipBuf.readBigUInt64LE(z64EocdOffset + 40));
+        cdOffset = Number(zipBuf.readBigUInt64LE(z64EocdOffset + 48));
+      }
+    }
+  }
+
+  if (cdOffset < 0 || cdOffset + cdSize > eocdOffset) return null;
 
   let pos = cdOffset;
   const cdEnd = cdOffset + cdSize;
@@ -4816,16 +4862,30 @@ function extractEntryFromZipBuffer(
   while (pos + 46 <= cdEnd) {
     if (zipBuf.readUInt32LE(pos) !== 0x02014b50) break;
     const method = zipBuf.readUInt16LE(pos + 10);
-    const compressedSize = zipBuf.readUInt32LE(pos + 20);
-    const uncompressedSize = zipBuf.readUInt32LE(pos + 24);
+    let compressedSize = zipBuf.readUInt32LE(pos + 20);
+    let uncompressedSize = zipBuf.readUInt32LE(pos + 24);
     const fileNameLen = zipBuf.readUInt16LE(pos + 28);
     const extraLen = zipBuf.readUInt16LE(pos + 30);
     const commentLen = zipBuf.readUInt16LE(pos + 32);
-    const localHeaderOffset = zipBuf.readUInt32LE(pos + 42);
+    let localHeaderOffset = zipBuf.readUInt32LE(pos + 42);
     const nameEnd = pos + 46 + fileNameLen;
-    if (nameEnd > cdEnd) break;
+    const extraEnd = nameEnd + extraLen;
+    if (extraEnd + commentLen > cdEnd) break;
     const entryName = zipBuf.toString('utf8', pos + 46, nameEnd);
-    pos = nameEnd + extraLen + commentLen;
+    const cdExtraBuf = zipBuf.subarray(nameEnd, extraEnd);
+    pos = extraEnd + commentLen;
+
+    if (uncompressedSize === 0xffffffff || compressedSize === 0xffffffff || localHeaderOffset === 0xffffffff) {
+      const z64 = readZip64ExtraSizes(
+        cdExtraBuf,
+        uncompressedSize === 0xffffffff,
+        compressedSize === 0xffffffff,
+        localHeaderOffset === 0xffffffff
+      );
+      if (z64.uncomp !== undefined) uncompressedSize = z64.uncomp;
+      if (z64.comp !== undefined) compressedSize = z64.comp;
+      if (z64.offset !== undefined) localHeaderOffset = z64.offset;
+    }
 
     if (!matcher(entryName)) continue;
     if (uncompressedSize <= 0 || uncompressedSize > maxEntryBytes) continue;
@@ -5326,9 +5386,11 @@ function parseStudioVariant(raw: unknown): StudioVariant {
   return 'win64-pack';
 }
 
-async function fetchStudioBinaryFromPrivateGithub(variant: StudioVariant): Promise<Buffer | null> {
+async function fetchStudioBinaryFromPrivateGithub(
+  variant: StudioVariant
+): Promise<{ buffer: Buffer | null; reason?: string }> {
   const token = (process.env.GITHUB_TOKEN || '').trim();
-  if (!token) return null;
+  if (!token) return { buffer: null, reason: 'GITHUB_TOKEN absent' };
   const spec = STUDIO_VARIANTS[variant];
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 90_000);
@@ -5345,23 +5407,25 @@ async function fetchStudioBinaryFromPrivateGithub(variant: StudioVariant): Promi
         signal: controller.signal,
       }
     );
-    if (!listRes.ok) return null;
+    if (!listRes.ok) return { buffer: null, reason: `GitHub API list HTTP ${listRes.status}` };
     const listJson: any = await listRes.json();
     const artifact = Array.isArray(listJson?.artifacts) ? listJson.artifacts[0] : null;
     if (!artifact || artifact.expired || typeof artifact.archive_download_url !== 'string') {
-      return null;
+      return { buffer: null, reason: 'Artifact introuvable ou expiré' };
     }
 
     const artifactId = Number(artifact.id) || 0;
     const cached = studioCiArtifactCache.get(variant);
     if (cached && cached.artifactId === artifactId && Date.now() < cached.expiresAtMs) {
-      return cached.buffer;
+      return { buffer: cached.buffer };
     }
 
     let currentUrl: string = artifact.archive_download_url;
     let downloadRes: Response | null = null;
     for (let hop = 0; hop < 5; hop++) {
-      if (!isAllowedGithubArtifactHost(currentUrl)) return null;
+      if (!isAllowedGithubArtifactHost(currentUrl)) {
+        return { buffer: null, reason: `Hôte redirection bloqué (${new URL(currentUrl).hostname})` };
+      }
       const host = new URL(currentUrl).hostname.toLowerCase();
       const headers: Record<string, string> = { 'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0' };
       if (host === 'api.github.com') {
@@ -5371,14 +5435,19 @@ async function fetchStudioBinaryFromPrivateGithub(variant: StudioVariant): Promi
       const resp = await fetch(currentUrl, { redirect: 'manual', headers, signal: controller.signal });
       if (resp.status >= 300 && resp.status < 400) {
         const loc = resp.headers.get('location');
-        if (!loc) return null;
+        if (!loc) return { buffer: null, reason: 'Redirection sans Location' };
         currentUrl = new URL(loc, currentUrl).toString();
         continue;
       }
       downloadRes = resp;
       break;
     }
-    if (!downloadRes || !downloadRes.ok || !downloadRes.body) return null;
+    if (!downloadRes || !downloadRes.ok || !downloadRes.body) {
+      return {
+        buffer: null,
+        reason: `Téléchargement artifact HTTP ${downloadRes?.status ?? 'inconnu'} (vérifiez droit repo/actions:read sur GITHUB_TOKEN)`,
+      };
+    }
 
     const MAX_BYTES = 180 * 1024 * 1024;
     const chunks: Buffer[] = [];
@@ -5391,7 +5460,7 @@ async function fetchStudioBinaryFromPrivateGithub(variant: StudioVariant): Promi
         totalBytes += value.byteLength;
         if (totalBytes > MAX_BYTES) {
           controller.abort();
-          return null;
+          return { buffer: null, reason: 'Taille artifact > 180 Mo' };
         }
         chunks.push(Buffer.from(value));
       }
@@ -5402,16 +5471,18 @@ async function fetchStudioBinaryFromPrivateGithub(variant: StudioVariant): Promi
     const extracted =
       extractEntryFromZipBuffer(outerZip, (n) => path.basename(n).toLowerCase() === targetLower, MAX_BYTES) ||
       extractEntryFromZipBuffer(outerZip, (n) => !n.endsWith('/'), MAX_BYTES);
-    if (!extracted || extracted.length < 4096) return null;
+    if (!extracted || extracted.length < 4096) {
+      return { buffer: null, reason: `Extraction ZIP impossible (${outerZip.length} octets lus)` };
+    }
 
     studioCiArtifactCache.set(variant, {
       artifactId,
       buffer: extracted,
       expiresAtMs: Date.now() + 20 * 60_000,
     });
-    return extracted;
-  } catch {
-    return null;
+    return { buffer: extracted };
+  } catch (err: any) {
+    return { buffer: null, reason: err?.message || 'Erreur réseau GitHub' };
   } finally {
     clearTimeout(timeout);
   }
@@ -5590,25 +5661,27 @@ app.get('/api/vault/cockpit-studio/download', openAccessOrAuth, async (req: Auth
     return res.sendFile(localFile.filePath);
   }
 
-  const ghBuf = await fetchStudioBinaryFromPrivateGithub(variant);
-  if (ghBuf) {
+  const ghFetch = await fetchStudioBinaryFromPrivateGithub(variant);
+  if (ghFetch.buffer) {
     res.setHeader('Content-Type', spec.mime);
     res.setHeader('Content-Disposition', `attachment; filename="${spec.fileName}"`);
-    res.setHeader('Content-Length', String(ghBuf.length));
+    res.setHeader('Content-Length', String(ghFetch.buffer.length));
     res.setHeader('Cache-Control', 'no-store');
-    return res.send(ghBuf);
+    return res.send(ghFetch.buffer);
   }
 
   const compiledOnGh = await checkGithubArtifactCompiled(spec.artifactName);
   const hasToken = Boolean((process.env.GITHUB_TOKEN || '').trim());
+  const reasonSuffix = isAdmin && ghFetch.reason ? ` (${ghFetch.reason})` : '';
   return res.status(503).json({
     success: false,
     compiledOnGithub: compiledOnGh,
     missingGithubToken: !hasToken,
+    diagnostic: isAdmin ? ghFetch.reason : undefined,
     error: compiledOnGh && !hasToken
       ? 'Fichier déjà compilé sur GitHub Actions : ajoutez GITHUB_TOKEN ou VAULT_CI_UPLOAD_TOKEN sur Render pour l’activer en téléchargement direct.'
       : isAdmin
-        ? `Aucun binaire "${spec.fileName}" disponible dans le Coffre : vérifiez le build "Build AutoPro Cockpit Studio" sur GitHub Actions (ou importez le fichier manuellement ci-dessus).`
+        ? `Aucun binaire "${spec.fileName}" disponible dans le Coffre${reasonSuffix} : vérifiez le build "Build AutoPro Cockpit Studio" sur GitHub Actions (ou importez le fichier manuellement ci-dessus).`
         : 'Logiciel Flash en cours de préparation sur le serveur. Réessayez dans 2 minutes.',
   });
 });
