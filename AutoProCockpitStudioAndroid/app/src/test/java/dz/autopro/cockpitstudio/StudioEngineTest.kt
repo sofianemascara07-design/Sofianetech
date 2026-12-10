@@ -49,15 +49,24 @@ class StudioEngineTest {
         val masterFile = File("src/main/assets/dicts/dictionnaire_menus.json")
         assertTrue("Master dictionary asset must exist", masterFile.exists())
         masterFile.inputStream().use { dict.loadMasterJson(it) }
-        assertTrue(dict.totalEntries >= 1000)
+        val extraFile = File("src/main/assets/dicts/mycar_cockpit_extra.json")
+        assertTrue("Extra MyCar dictionary asset must exist", extraFile.exists())
+        extraFile.inputStream().use { dict.loadExtraJson(it) }
+        assertTrue(dict.totalEntries >= 1400)
+        assertEquals("Étape 1 / 6", dict.translate("步骤 1 / 6", TargetLang.FR))
 
         val arsc = buildMinimalUtf8Arsc(listOf("导航", "保存", "com.android.settings"))
+        val layoutXml = buildMinimalBinaryLayoutXml(listOf("LinearLayout", "TextView", "工具准备", "首页"))
         val dummyApk = File.createTempFile("studio_test_in_", ".apk")
         val workDir = File(dummyApk.parentFile, "studio_test_work_${System.nanoTime()}")
         try {
             ZipOutputStream(dummyApk.outputStream()).use { zos ->
                 zos.putNextEntry(ZipEntry("resources.arsc"))
                 zos.write(arsc)
+                zos.closeEntry()
+
+                zos.putNextEntry(ZipEntry("res/layout/activity_home.xml"))
+                zos.write(layoutXml)
                 zos.closeEntry()
 
                 zos.putNextEntry(ZipEntry("AndroidManifest.xml"))
@@ -73,7 +82,8 @@ class StudioEngineTest {
             }
 
             assertTrue(report.signedApkFile.exists())
-            assertEquals(2, report.translatedStrings)
+            assertEquals(4, report.translatedStrings)
+            assertEquals(1, report.xmlFilesTranslated)
 
             // Vérifier la signature cryptographique v1/v2/v3 via Google ApkVerifier
             val verifyRes = ApkVerifier.Builder(report.signedApkFile)
@@ -85,7 +95,7 @@ class StudioEngineTest {
                 verifyRes.isVerified
             )
 
-            // Vérifier que resources.arsc est bien STORED (non compressé)
+            // Vérifier que resources.arsc est bien STORED (non compressé) et que res/layout XML est traduit
             ZipFile(report.signedApkFile).use { zf ->
                 val arscEntry = zf.getEntry("resources.arsc")
                 assertNotNull(arscEntry)
@@ -93,6 +103,13 @@ class StudioEngineTest {
                 val outArsc = zf.getInputStream(arscEntry).use { it.readBytes() }
                 assertTrue(String(outArsc, Charsets.UTF_8).contains("Navigation"))
                 assertTrue(String(outArsc, Charsets.UTF_8).contains("Enregistrer"))
+
+                val xmlEntry = zf.getEntry("res/layout/activity_home.xml")
+                assertNotNull(xmlEntry)
+                val outXmlText = String(zf.getInputStream(xmlEntry).use { it.readBytes() }, Charsets.UTF_16LE)
+                assertTrue(outXmlText.contains("LinearLayout"))
+                assertTrue(outXmlText.contains("Préparation des outils"))
+                assertTrue(outXmlText.contains("Accueil"))
             }
         } finally {
             dummyApk.delete()
@@ -226,6 +243,49 @@ class StudioEngineTest {
         bb.putInt(endOff + 16, -1)
         bb.putInt(endOff + 20, 0)
 
+        return out
+    }
+
+    private fun buildMinimalBinaryLayoutXml(strings: List<String>): ByteArray {
+        val strOut = ByteArrayOutputStream()
+        val offsets = IntArray(strings.size)
+        for (i in strings.indices) {
+            offsets[i] = strOut.size()
+            val s = strings[i]
+            val utf16 = s.toByteArray(Charsets.UTF_16LE)
+            strOut.write(s.length and 0xFF)
+            strOut.write((s.length ushr 8) and 0xFF)
+            strOut.write(utf16)
+            strOut.write(0)
+            strOut.write(0)
+        }
+        while (strOut.size() % 4 != 0) strOut.write(0)
+        val stringsBlob = strOut.toByteArray()
+
+        val poolHeaderSize = 28
+        val stringsStart = poolHeaderSize + strings.size * 4
+        val poolSize = stringsStart + stringsBlob.size
+        val totalSize = 8 + poolSize
+
+        val out = ByteArray(totalSize)
+        val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+        bb.putShort(0, 0x0003)
+        bb.putShort(2, 8)
+        bb.putInt(4, totalSize)
+
+        val poolOff = 8
+        bb.putShort(poolOff, 0x0001)
+        bb.putShort(poolOff + 2, poolHeaderSize.toShort())
+        bb.putInt(poolOff + 4, poolSize)
+        bb.putInt(poolOff + 8, strings.size)
+        bb.putInt(poolOff + 12, 0)
+        bb.putInt(poolOff + 16, 0)
+        bb.putInt(poolOff + 20, stringsStart)
+        bb.putInt(poolOff + 24, 0)
+        for (i in offsets.indices) {
+            bb.putInt(poolOff + poolHeaderSize + i * 4, offsets[i])
+        }
+        System.arraycopy(stringsBlob, 0, out, poolOff + stringsStart, stringsBlob.size)
         return out
     }
 }

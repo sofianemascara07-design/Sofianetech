@@ -232,6 +232,52 @@ class LicenseManager(private val context: Context) {
         }.getOrDefault(true)
     }
 
+    fun translateBatchRemote(
+        bearerToken: String,
+        sources: List<String>,
+        targetLang: TargetLang,
+        appName: String = "Cockpit APK"
+    ): Map<String, String> {
+        if (bearerToken.isBlank() || sources.isEmpty()) return emptyMap()
+
+        val sourceArr = org.json.JSONArray()
+        val keyToSource = HashMap<String, String>(sources.size)
+        sources.forEachIndexed { idx, txt ->
+            val key = "k_$idx"
+            keyToSource[key] = txt
+            sourceArr.put(JSONObject().apply {
+                put("key", key)
+                put("text", txt)
+            })
+        }
+
+        val payload = JSONObject().apply {
+            put("targetLanguage", targetLang.apiName)
+            put("appName", appName)
+            put("sourceStrings", sourceArr)
+        }
+
+        val (code, json) = httpPostJson("/api/translate/ai", payload, bearerToken, 40_000)
+        if (code !in 200..299) return emptyMap()
+
+        val translatedObj = json.optJSONObject("translatedStrings") ?: return emptyMap()
+        val result = HashMap<String, String>(sources.size)
+        val keys = translatedObj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val src = keyToSource[k] ?: continue
+            val dst = translatedObj.optString(k, "").trim()
+            if (dst.isEmpty()) continue
+            // Rejeter le marqueur de repli sans IA "[Français] ..." ou les chaînes restées en chinois
+            if (dst.startsWith("[${targetLang.apiName}]") || RegexParityGuard.containsCjk(dst)) continue
+            val cleanDst = RegexParityGuard.sanitizeTranslation(dst)
+            if (RegexParityGuard.verifyParity(src, cleanDst).first) {
+                result[src] = cleanDst
+            }
+        }
+        return result
+    }
+
     fun clearCache(reason: String = "Déconnecté") {
         val hwid = getDeviceHwid()
         prefs.edit().clear().putString("hwid", hwid).apply()

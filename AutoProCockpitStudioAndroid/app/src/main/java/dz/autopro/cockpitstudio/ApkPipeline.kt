@@ -22,6 +22,8 @@ data class ApkBuildReport(
     val backupSha256: String,
     val totalStrings: Int,
     val translatedStrings: Int,
+    val xmlFilesTranslated: Int,
+    val cloudTranslatedStrings: Int,
     val skippedStrings: Int,
     val blockedErrors: Int,
     val outputSizeBytes: Long
@@ -44,12 +46,23 @@ object ApkPipeline {
         }
     }
 
+    fun isTranslatableResXml(entryName: String): Boolean {
+        val lower = entryName.lowercase()
+        if (!lower.endsWith(".xml")) return false
+        return lower.startsWith("res/layout") ||
+            lower.startsWith("res/menu") ||
+            lower.startsWith("res/xml") ||
+            lower.startsWith("res/navigation")
+    }
+
     fun processAndSign(
         inputApk: File,
         workDir: File,
         dict: DictionaryRepository,
         lang: TargetLang,
-        signerP12Stream: InputStream
+        signerP12Stream: InputStream,
+        cloudBatchTranslator: ((List<String>) -> Map<String, String>)? = null,
+        onProgress: ((String) -> Unit)? = null
     ): ApkBuildReport {
         AntiBrickGuard.validateTargetApkPath(inputApk.absolutePath)?.let {
             throw SecurityException(it)
@@ -60,14 +73,54 @@ object ApkPipeline {
         inputApk.copyTo(backupFile, overwrite = true)
         val backupSha = sha256File(backupFile)
 
+        var cloudTranslatedCount = 0
+        if (cloudBatchTranslator != null) {
+            onProgress?.invoke("Analyse des chaînes chinoises restantes (ARSC + XML)...")
+            val missingCjk = LinkedHashSet<String>()
+            ZipFile(inputApk).use { zipScan ->
+                val entries = zipScan.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (entry.isDirectory) continue
+                    val name = entry.name
+                    if (name == "resources.arsc") {
+                        val bytes = zipScan.getInputStream(entry).use { it.readBytes() }
+                        ArscBinaryTranslator.collectUntranslatedCjk(bytes, false, dict, lang, missingCjk)
+                    } else if (isTranslatableResXml(name)) {
+                        val bytes = zipScan.getInputStream(entry).use { it.readBytes() }
+                        ArscBinaryTranslator.collectUntranslatedCjk(bytes, true, dict, lang, missingCjk)
+                    }
+                }
+            }
+
+            if (missingCjk.isNotEmpty()) {
+                // Prioriser d'abord les libellés d'écran (courts/moyens) puis les textes longs (max 360)
+                val ordered = missingCjk
+                    .filter { it.length <= 600 }
+                    .sortedBy { it.length }
+                    .take(360)
+                val batches = ordered.chunked(30)
+                for ((idx, batch) in batches.withIndex()) {
+                    onProgress?.invoke("Traduction Cloud AutoPro : lot ${idx + 1}/${batches.size} (${batch.size} textes)...")
+                    val translated = runCatching { cloudBatchTranslator(batch) }.getOrDefault(emptyMap())
+                    for ((src, dst) in translated) {
+                        dict.putCloudTranslation(src, lang, dst)
+                        cloudTranslatedCount++
+                    }
+                }
+            }
+        }
+
         val alignedUnsigned = File(workDir, "aligned_unsigned.apk")
         val signedApk = File(workDir, "AutoPro_Cockpit_Translated_Signed.apk")
 
         var totalStrings = 0
         var translatedStrings = 0
+        var xmlFilesTranslated = 0
         var skippedStrings = 0
         var blockedErrors = 0
 
+        onProgress?.invoke("Réécriture ARSC + Layouts XML + Alignement ZIP...")
         ZipFile(inputApk).use { zipIn ->
             CountingOutputStream(BufferedOutputStream(FileOutputStream(alignedUnsigned))).use { countOut ->
                 ZipOutputStream(countOut).use { zipOut ->
@@ -82,10 +135,20 @@ object ApkPipeline {
                         val finalBytes: ByteArray
                         if (name == "resources.arsc") {
                             val res = ArscBinaryTranslator.translate(rawBytes, dict, lang)
-                            totalStrings = res.totalStrings
-                            translatedStrings = res.translatedCount
-                            skippedStrings = res.skippedStyledOrSystem
-                            blockedErrors = res.errorCount
+                            totalStrings += res.totalStrings
+                            translatedStrings += res.translatedCount
+                            skippedStrings += res.skippedStyledOrSystem
+                            blockedErrors += res.errorCount
+                            finalBytes = res.bytes
+                        } else if (isTranslatableResXml(name)) {
+                            val res = ArscBinaryTranslator.translateBinaryXml(rawBytes, dict, lang)
+                            if (res.translatedCount > 0) {
+                                xmlFilesTranslated++
+                                totalStrings += res.totalStrings
+                                translatedStrings += res.translatedCount
+                                skippedStrings += res.skippedStyledOrSystem
+                                blockedErrors += res.errorCount
+                            }
                             finalBytes = res.bytes
                         } else {
                             finalBytes = rawBytes
@@ -123,6 +186,7 @@ object ApkPipeline {
             }
         }
 
+        onProgress?.invoke("Signature cryptographique v1 + v2 + v3...")
         val (privKey, cert) = loadSignerKeystore(signerP12Stream)
         val signerConfig = ApkSigner.SignerConfig.Builder("AUTOPRO_DZ", privKey, listOf(cert)).build()
         val signerBuilder = ApkSigner.Builder(listOf(signerConfig))
@@ -145,6 +209,8 @@ object ApkPipeline {
             backupSha256 = backupSha,
             totalStrings = totalStrings,
             translatedStrings = translatedStrings,
+            xmlFilesTranslated = xmlFilesTranslated,
+            cloudTranslatedStrings = cloudTranslatedCount,
             skippedStrings = skippedStrings,
             blockedErrors = blockedErrors,
             outputSizeBytes = signedApk.length()

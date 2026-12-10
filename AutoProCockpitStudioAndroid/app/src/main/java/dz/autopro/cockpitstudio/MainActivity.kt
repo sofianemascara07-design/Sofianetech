@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -42,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var workSection: LinearLayout
     private lateinit var tvSelectedApk: TextView
     private lateinit var spinnerLang: Spinner
+    private lateinit var cbCloudTranslate: CheckBox
     private lateinit var btnTranslateSign: Button
     private lateinit var tvBuildResult: TextView
     private lateinit var btnInstallApk: Button
@@ -187,6 +189,13 @@ class MainActivity : AppCompatActivity() {
             )
             setBackgroundColor(Color.parseColor("#020617"))
         }
+        cbCloudTranslate = CheckBox(this).apply {
+            text = "Traduire aussi accueil & longs textes via Cloud AutoPro"
+            isChecked = true
+            textSize = 12f
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setPadding(0, dp(4), 0, dp(8))
+        }
         btnTranslateSign = makeButton("2. Traduire + Aligner + Signer l'APK", "#10B981", "#020617").apply {
             setOnClickListener { runApkTranslation() }
         }
@@ -217,7 +226,8 @@ class MainActivity : AppCompatActivity() {
         workSection.addView(btnPickApk, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)))
         workSection.addView(tvSelectedApk)
         workSection.addView(langLabel)
-        workSection.addView(spinnerLang, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { bottomMargin = dp(10) })
+        workSection.addView(spinnerLang, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { bottomMargin = dp(4) })
+        workSection.addView(cbCloudTranslate)
         workSection.addView(btnTranslateSign, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)))
         workSection.addView(tvBuildResult)
         workSection.addView(actionRow)
@@ -266,6 +276,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun activateKeyAsync() {
         val key = etLicenseKey.text.toString().trim()
+        if (key.isEmpty()) {
+            appendLog("Collez votre clé client AutoPro DZ avant d'appuyer sur Activer.")
+            return
+        }
         btnActivate.isEnabled = false
         appendLog("Activation de la clé auprès du serveur AutoPro...")
         executor.execute {
@@ -346,6 +360,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val lang = TargetLang.values()[spinnerLang.selectedItemPosition]
+        val useCloud = cbCloudTranslate.isChecked
         btnTranslateSign.isEnabled = false
         tvBuildResult.text = "Traitement en cours (vérification session + traduction + signature APK)..."
         executor.execute {
@@ -364,8 +379,25 @@ class MainActivity : AppCompatActivity() {
                     dictRepo.loadFromAndroidAssets(this)
                 }
                 val outDir = File(filesDir, "exports").apply { mkdirs() }
+                val cloudFn: ((List<String>) -> Map<String, String>)? = if (useCloud && live.token.isNotBlank()) {
+                    { batch -> licenseManager.translateBatchRemote(live.token, batch, lang, input.nameWithoutExtension) }
+                } else {
+                    null
+                }
                 val report = assets.open("signer/autopro_apk_signer.p12").use { p12 ->
-                    ApkPipeline.processAndSign(input, outDir, dictRepo, lang, p12)
+                    ApkPipeline.processAndSign(
+                        inputApk = input,
+                        workDir = outDir,
+                        dict = dictRepo,
+                        lang = lang,
+                        signerP12Stream = p12,
+                        cloudBatchTranslator = cloudFn,
+                        onProgress = { statusMsg ->
+                            runOnUiThread {
+                                tvBuildResult.text = statusMsg
+                            }
+                        }
+                    )
                 }
                 lastSignedApkFile = report.signedApkFile
                 runOnUiThread {
@@ -374,8 +406,8 @@ class MainActivity : AppCompatActivity() {
                     btnInstallApk.alpha = 1f
                     btnShareWhatsapp.isEnabled = true
                     btnShareWhatsapp.alpha = 1f
-                    tvBuildResult.text = "Prêt ! ${report.translatedStrings}/${report.totalStrings} chaînes traduites · Signé v1+v2+v3 (${report.outputSizeBytes / 1024} Ko)\nBackup SHA256: ${report.backupSha256.take(12)}..."
-                    appendLog("APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions).")
+                    tvBuildResult.text = "Prêt ! ${report.translatedStrings} chaînes traduites (dont ${report.cloudTranslatedStrings} Cloud · ${report.xmlFilesTranslated} XML layout) · Signé v1+v2+v3 (${report.outputSizeBytes / 1024} Ko)\nBackup SHA256: ${report.backupSha256.take(12)}..."
+                    appendLog("APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions, ${report.xmlFilesTranslated} XML).")
                 }
             } catch (exc: Exception) {
                 runOnUiThread {
