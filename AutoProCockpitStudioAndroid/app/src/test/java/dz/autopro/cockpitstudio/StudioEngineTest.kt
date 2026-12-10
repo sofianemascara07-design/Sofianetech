@@ -81,7 +81,7 @@ class StudioEngineTest {
                 .build()
                 .verify()
             assertTrue(
-                "Signed APK must verify cleanly: errors=${verifyRes.allErrors} warnings=${verifyRes.allWarnings}",
+                "Signed APK must verify cleanly: errors=${verifyRes.allErrors} warnings=${verifyRes.warnings}",
                 verifyRes.isVerified
             )
 
