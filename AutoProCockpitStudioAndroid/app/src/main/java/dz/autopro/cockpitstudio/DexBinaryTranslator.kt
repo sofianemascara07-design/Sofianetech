@@ -26,7 +26,8 @@ import java.io.File
 data class DexTranslateResult(
     val modified: Boolean,
     val totalDexStringsScanned: Int,
-    val translatedCount: Int
+    val translatedCount: Int,
+    val translatedItems: List<String> = emptyList()
 )
 
 object DexBinaryTranslator {
@@ -101,7 +102,16 @@ object DexBinaryTranslator {
             ?: return DexTranslateResult(modified = false, totalDexStringsScanned = 0, translatedCount = 0)
 
         var scanned = 0
-        var previewMatches = 0
+        val translatedItems = ArrayList<String>()
+        val translationCache = HashMap<String, String?>(256)
+
+        fun cachedTranslate(raw: String): String? {
+            if (translationCache.containsKey(raw)) return translationCache[raw]
+            val tr = translateSafe(raw, dict, lang)
+            translationCache[raw] = tr
+            return tr
+        }
+
         for (cls in dex.classes) {
             for (field in cls.fields) {
                 val initVal = field.initialValue
@@ -109,7 +119,10 @@ object DexBinaryTranslator {
                     val s = initVal.value
                     if (!shouldSkipDexLiteral(s)) {
                         scanned++
-                        if (translateSafe(s, dict, lang) != null) previewMatches++
+                        val tr = cachedTranslate(s)
+                        if (tr != null) {
+                            translatedItems.add("field:${cls.type}->${field.name}: $s -> $tr")
+                        }
                     }
                 }
             }
@@ -127,18 +140,20 @@ object DexBinaryTranslator {
                         val s = ref.string
                         if (!shouldSkipDexLiteral(s)) {
                             scanned++
-                            if (translateSafe(s, dict, lang) != null) previewMatches++
+                            val tr = cachedTranslate(s)
+                            if (tr != null) {
+                                translatedItems.add("const-string:${cls.type}->${method.name}: $s -> $tr")
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (previewMatches == 0) {
+        if (translatedItems.isEmpty()) {
             return DexTranslateResult(modified = false, totalDexStringsScanned = scanned, translatedCount = 0)
         }
 
-        var actualTranslated = 0
         val written = runCatching {
             val rewriter = DexRewriter(object : RewriterModule() {
                 override fun getInstructionRewriter(rewriters: Rewriters): Rewriter<Instruction> {
@@ -146,9 +161,8 @@ object DexBinaryTranslator {
                         override fun rewrite(instruction: Instruction): Instruction {
                             if (instruction is Instruction21c && instruction.opcode == Opcode.CONST_STRING) {
                                 val ref = instruction.reference as? StringReference
-                                val tr = ref?.let { translateSafe(it.string, dict, lang) }
+                                val tr = ref?.let { cachedTranslate(it.string) }
                                 if (tr != null) {
-                                    actualTranslated++
                                     return ImmutableInstruction21c(
                                         Opcode.CONST_STRING,
                                         instruction.registerA,
@@ -157,9 +171,8 @@ object DexBinaryTranslator {
                                 }
                             } else if (instruction is Instruction31c && instruction.opcode == Opcode.CONST_STRING_JUMBO) {
                                 val ref = instruction.reference as? StringReference
-                                val tr = ref?.let { translateSafe(it.string, dict, lang) }
+                                val tr = ref?.let { cachedTranslate(it.string) }
                                 if (tr != null) {
-                                    actualTranslated++
                                     return ImmutableInstruction31c(
                                         Opcode.CONST_STRING_JUMBO,
                                         instruction.registerA,
@@ -178,9 +191,8 @@ object DexBinaryTranslator {
                             val rewritten = super.rewrite(field)
                             val initVal = rewritten.initialValue
                             if (initVal is StringEncodedValue) {
-                                val tr = translateSafe(initVal.value, dict, lang)
+                                val tr = cachedTranslate(initVal.value)
                                 if (tr != null) {
-                                    actualTranslated++
                                     return object : Field by rewritten {
                                         override fun getInitialValue(): EncodedValue = ImmutableStringEncodedValue(tr)
                                     }
@@ -208,7 +220,8 @@ object DexBinaryTranslator {
         return DexTranslateResult(
             modified = true,
             totalDexStringsScanned = scanned,
-            translatedCount = actualTranslated
+            translatedCount = translatedItems.size,
+            translatedItems = translatedItems
         )
     }
 }

@@ -9,7 +9,8 @@ data class ArscTranslateResult(
     val totalStrings: Int,
     val translatedCount: Int,
     val skippedStyledOrSystem: Int,
-    val errorCount: Int
+    val errorCount: Int,
+    val translatedItems: List<String> = emptyList()
 )
 
 object ArscBinaryTranslator {
@@ -150,6 +151,7 @@ object ArscBinaryTranslator {
         var skippedCount = 0
         var errorCount = 0
         val outputStrings = ArrayList<String>(meta.stringCount)
+        val translatedItems = ArrayList<String>()
 
         for (i in 0 until meta.stringCount) {
             val original = decodedStrings[i]
@@ -165,6 +167,7 @@ object ArscBinaryTranslator {
                 if (ok) {
                     outputStrings.add(translated)
                     translatedCount++
+                    translatedItems.add("$original -> $translated")
                 } else {
                     outputStrings.add(original)
                     errorCount++
@@ -245,7 +248,8 @@ object ArscBinaryTranslator {
             totalStrings = meta.stringCount,
             translatedCount = translatedCount,
             skippedStyledOrSystem = skippedCount,
-            errorCount = errorCount
+            errorCount = errorCount,
+            translatedItems = translatedItems
         )
     }
 

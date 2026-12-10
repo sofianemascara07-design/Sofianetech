@@ -110,9 +110,10 @@ class StudioEngineTest {
             }
 
             assertTrue(report.signedApkFile.exists())
-            assertEquals(6, report.translatedStrings)
-            assertEquals(1, report.xmlFilesTranslated)
-            assertEquals(2, report.dexStringsTranslated)
+            val countedDetails = report.translatedItemsSummary.joinToString("\n")
+            assertEquals("Counted items:\n$countedDetails", 6, report.translatedStrings)
+            assertEquals("XML count mismatch:\n$countedDetails", 1, report.xmlFilesTranslated)
+            assertEquals("DEX count mismatch:\n$countedDetails", 2, report.dexStringsTranslated)
 
             // Vérifier la signature cryptographique v1/v2/v3 via Google ApkVerifier
             val verifyRes = ApkVerifier.Builder(report.signedApkFile)

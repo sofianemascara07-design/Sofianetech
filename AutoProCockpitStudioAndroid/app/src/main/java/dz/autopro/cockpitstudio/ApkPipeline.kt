@@ -27,7 +27,8 @@ data class ApkBuildReport(
     val cloudTranslatedStrings: Int,
     val skippedStrings: Int,
     val blockedErrors: Int,
-    val outputSizeBytes: Long
+    val outputSizeBytes: Long,
+    val translatedItemsSummary: List<String> = emptyList()
 )
 
 object ApkPipeline {
@@ -137,6 +138,7 @@ object ApkPipeline {
         var dexStringsTranslated = 0
         var skippedStrings = 0
         var blockedErrors = 0
+        val translatedItemsSummary = ArrayList<String>()
 
         onProgress?.invoke("Réécriture ARSC + XML + DEX + Alignement ZIP...")
         ZipFile(inputApk).use { zipIn ->
@@ -160,6 +162,7 @@ object ApkPipeline {
                             if (dexRes.modified && tempDexOut.exists()) {
                                 translatedStrings += dexRes.translatedCount
                                 dexStringsTranslated += dexRes.translatedCount
+                                dexRes.translatedItems.take(50).forEach { translatedItemsSummary.add("[$name] $it") }
                                 finalBytes = tempDexOut.readBytes()
                             } else {
                                 finalBytes = tempDexIn.readBytes()
@@ -174,6 +177,7 @@ object ApkPipeline {
                                 translatedStrings += res.translatedCount
                                 skippedStrings += res.skippedStyledOrSystem
                                 blockedErrors += res.errorCount
+                                res.translatedItems.take(50).forEach { translatedItemsSummary.add("[ARSC] $it") }
                                 finalBytes = res.bytes
                             } else if (isTranslatableResXml(name)) {
                                 val res = ArscBinaryTranslator.translateBinaryXml(rawBytes, dict, lang)
@@ -183,6 +187,7 @@ object ApkPipeline {
                                     translatedStrings += res.translatedCount
                                     skippedStrings += res.skippedStyledOrSystem
                                     blockedErrors += res.errorCount
+                                    res.translatedItems.take(50).forEach { translatedItemsSummary.add("[$name] $it") }
                                 }
                                 finalBytes = res.bytes
                             } else {
@@ -252,7 +257,8 @@ object ApkPipeline {
             cloudTranslatedStrings = cloudTranslatedCount,
             skippedStrings = skippedStrings,
             blockedErrors = blockedErrors,
-            outputSizeBytes = signedApk.length()
+            outputSizeBytes = signedApk.length(),
+            translatedItemsSummary = translatedItemsSummary
         )
     }
 
