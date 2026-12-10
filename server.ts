@@ -352,18 +352,20 @@ type UnifiedAiProvider = AiVerificationReport['provider'];
 const generateUnifiedAI = async (
   prompt: string,
   options?: { jsonMode?: boolean; timeoutMs?: number }
-): Promise<{ text: string | null; provider: UnifiedAiProvider }> => {
+): Promise<{ text: string | null; provider: UnifiedAiProvider; errorReason?: string }> => {
   const jsonMode = Boolean(options?.jsonMode);
   const timeoutMs = options?.timeoutMs || 15000;
   const preferGroq =
     (process.env.AI_PROVIDER || '').toLowerCase() === 'groq' ||
     (!process.env.GEMINI_API_KEY && Boolean(process.env.GROQ_API_KEY));
+  let lastError = '';
 
   if (preferGroq) {
     try {
       const groqText = await callGroqAI(prompt, jsonMode, timeoutMs);
       if (groqText) return { text: groqText, provider: 'groq-deterministic' };
     } catch (err: any) {
+      lastError = `Groq:${String(err.message || err).slice(0, 100)}`;
       console.warn('Groq primary call failed, checking Gemini fallback:', err.message);
     }
   }
@@ -402,6 +404,7 @@ const generateUnifiedAI = async (
           };
         }
       } catch (err: any) {
+        lastError = `${modelSpec.name}:${String(err.message || err).slice(0, 100)}`;
         console.warn(`Gemini (${modelSpec.name}) call failed, trying next:`, err.message);
       }
     }
@@ -412,11 +415,12 @@ const generateUnifiedAI = async (
       const groqText = await callGroqAI(prompt, jsonMode, timeoutMs);
       if (groqText) return { text: groqText, provider: 'groq-deterministic' };
     } catch (err: any) {
+      lastError = `Groq:${String(err.message || err).slice(0, 100)}`;
       console.warn('Groq fallback failed:', err.message);
     }
   }
 
-  return { text: null, provider: 'offline-verified-rules' };
+  return { text: null, provider: 'offline-verified-rules', errorReason: lastError || 'no-keys' };
 };
 
 // API: AI Diagnostic Expert (with post-generation code & URL anti-hallucination guardrails)
@@ -1125,7 +1129,7 @@ Règles impératives (Zéro Hallucination) :
 
     const aiRes = await generateUnifiedAI(prompt, { jsonMode: true, timeoutMs: 28000 });
     if (!aiRes.text) {
-      throw new Error('Traduction IA indisponible');
+      throw new Error(`Traduction IA indisponible (${aiRes.errorReason || 'no-ai'})`);
     }
 
     const cleanedAiText = aiRes.text
@@ -1141,7 +1145,8 @@ Règles impératives (Zéro Hallucination) :
       aiVerification: verified.aiVerification,
     });
   } catch (error: any) {
-    console.error('Error or spike demand in /api/translate/ai, using verified terminology fallback:', error.message);
+    const errBrief = String(error?.message || '').replace(/key=[^&\s]+/gi, 'key=***').slice(0, 140);
+    console.error('Error or spike demand in /api/translate/ai, using verified terminology fallback:', errBrief);
     const { targetLanguage, sourceStrings = [], appName } = req.body || {};
     const safeSources: Array<{ key: string; text: string }> = Array.isArray(sourceStrings) ? sourceStrings : [];
     const arabicDict: Record<string, string> = {
@@ -1175,7 +1180,7 @@ Règles impératives (Zéro Hallucination) :
     const verified = verifyTranslationOutput(safeSources, rawTranslations, 'offline-verified-rules');
     return res.status(200).json({
       translatedStrings: verified.translatedMap,
-      notes: `Traduction sécurisée (${targetLanguage}) pour ${appName || 'Application Auto'}.`,
+      notes: `Traduction sécurisée (${targetLanguage}) pour ${appName || 'Application Auto'}${errBrief ? ` · ${errBrief}` : ''}`,
       aiVerification: verified.aiVerification,
     });
   }

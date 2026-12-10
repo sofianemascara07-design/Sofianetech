@@ -3,8 +3,10 @@ package dz.autopro.cockpitstudio
 import com.android.apksig.ApkVerifier
 import org.jf.dexlib2.AccessFlags
 import org.jf.dexlib2.DexFileFactory
+import org.jf.dexlib2.HiddenApiRestriction
 import org.jf.dexlib2.Opcode
 import org.jf.dexlib2.Opcodes
+import org.jf.dexlib2.iface.Annotation
 import org.jf.dexlib2.iface.instruction.formats.Instruction21c
 import org.jf.dexlib2.iface.reference.StringReference
 import org.jf.dexlib2.iface.value.StringEncodedValue
@@ -177,8 +179,8 @@ class StudioEngineTest {
             "Ljava/lang/String;",
             AccessFlags.PUBLIC.value or AccessFlags.STATIC.value or AccessFlags.FINAL.value,
             ImmutableStringEncodedValue("我已了解"),
-            null,
-            null
+            emptySet<Annotation>(),
+            emptySet<HiddenApiRestriction>()
         )
         val method = ImmutableMethod(
             className,
@@ -186,8 +188,8 @@ class StudioEngineTest {
             emptyList(),
             "V",
             AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
-            null,
-            null,
+            emptySet<Annotation>(),
+            emptySet<HiddenApiRestriction>(),
             ImmutableMethodImplementation(
                 2,
                 listOf(
@@ -195,17 +197,17 @@ class StudioEngineTest {
                     ImmutableInstruction21c(Opcode.CONST_STRING, 1, ImmutableStringReference("com.autopro.test.key")),
                     ImmutableInstruction10x(Opcode.RETURN_VOID)
                 ),
-                null,
-                null
+                emptyList(),
+                emptyList()
             )
         )
         val cls = ImmutableClassDef(
             className,
             AccessFlags.PUBLIC.value,
             "Ljava/lang/Object;",
+            emptyList<String>(),
             null,
-            null,
-            null,
+            emptySet<Annotation>(),
             listOf(field),
             listOf(method)
         )
