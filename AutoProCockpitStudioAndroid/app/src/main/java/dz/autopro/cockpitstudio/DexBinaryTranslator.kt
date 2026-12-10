@@ -35,7 +35,7 @@ object DexBinaryTranslator {
     private fun shouldSkipDexLiteral(value: String): Boolean {
         val trimmed = value.trim()
         if (RegexParityGuard.shouldSkip(trimmed)) return true
-        if (trimmed.length > 600) return true
+        if (trimmed.length > 2000) return true
         if (trimmed.startsWith("L") && trimmed.endsWith(";")) return true
         if (trimmed.startsWith("^") || trimmed.contains("(?")) return true
         val upper = trimmed.uppercase()

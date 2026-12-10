@@ -41,6 +41,12 @@ object RegexParityGuard {
             return false to "Balises XML/HTML différentes: $srcTags != $dstTags"
         }
 
+        val srcNewlines = source.count { it == '\n' }
+        val dstNewlines = target.count { it == '\n' }
+        if (srcNewlines != dstNewlines) {
+            return false to "Sauts de ligne (\\n) différents: $srcNewlines != $dstNewlines"
+        }
+
         return true to "OK"
     }
 }

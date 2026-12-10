@@ -28,7 +28,10 @@ data class ApkBuildReport(
     val skippedStrings: Int,
     val blockedErrors: Int,
     val outputSizeBytes: Long,
-    val translatedItemsSummary: List<String> = emptyList()
+    val translatedItemsSummary: List<String> = emptyList(),
+    val arscStringsTranslated: Int = 0,
+    val xmlStringsTranslated: Int = 0,
+    val cloudDiagnosticNote: String = ""
 )
 
 object ApkPipeline {
@@ -61,6 +64,30 @@ object ApkPipeline {
         return DEX_NAME_REGEX.matches(entryName.trim())
     }
 
+    internal fun chunkForCloud(
+        items: List<String>,
+        maxItems: Int = 20,
+        maxChars: Int = 4800
+    ): List<List<String>> {
+        if (items.isEmpty()) return emptyList()
+        val batches = ArrayList<List<String>>()
+        var current = ArrayList<String>(maxItems)
+        var currentChars = 0
+        for (item in items) {
+            if (current.size >= maxItems || (current.isNotEmpty() && currentChars + item.length > maxChars)) {
+                batches.add(current)
+                current = ArrayList(maxItems)
+                currentChars = 0
+            }
+            current.add(item)
+            currentChars += item.length
+        }
+        if (current.isNotEmpty()) {
+            batches.add(current)
+        }
+        return batches
+    }
+
     fun processAndSign(
         inputApk: File,
         workDir: File,
@@ -68,7 +95,9 @@ object ApkPipeline {
         lang: TargetLang,
         signerP12Stream: InputStream,
         cloudBatchTranslator: ((List<String>) -> Map<String, String>)? = null,
-        onProgress: ((String) -> Unit)? = null
+        onProgress: ((String) -> Unit)? = null,
+        cloudBatchDiagnosticTranslator: ((batch: List<String>, batchIndex: Int, totalBatches: Int) -> CloudBatchOutcome)? = null,
+        onLog: ((String) -> Unit)? = null
     ): ApkBuildReport {
         AntiBrickGuard.validateTargetApkPath(inputApk.absolutePath)?.let {
             throw SecurityException(it)
@@ -79,8 +108,21 @@ object ApkPipeline {
         inputApk.copyTo(backupFile, overwrite = true)
         val backupSha = sha256File(backupFile)
 
+        val effectiveCloudRunner: ((List<String>, Int, Int) -> CloudBatchOutcome)? = when {
+            cloudBatchDiagnosticTranslator != null -> cloudBatchDiagnosticTranslator
+            cloudBatchTranslator != null -> { batch, _, _ ->
+                runCatching { CloudBatchOutcome(translations = cloudBatchTranslator(batch)) }
+                    .getOrElse { exc ->
+                        CloudBatchOutcome(errorReason = "Erreur Cloud : ${exc.message ?: exc.javaClass.simpleName}")
+                    }
+            }
+            else -> null
+        }
+
         var cloudTranslatedCount = 0
-        if (cloudBatchTranslator != null) {
+        var cloudRegexRejectedTotal = 0
+        val cloudFailureReasons = LinkedHashSet<String>()
+        if (effectiveCloudRunner != null) {
             onProgress?.invoke("Analyse complète (ARSC + XML + code DEX)...")
             val arscXmlMissing = LinkedHashSet<String>()
             val dexMissing = LinkedHashSet<String>()
@@ -108,20 +150,113 @@ object ApkPipeline {
             }
             tempDexScan.delete()
 
-            // Prioriser les chaînes UI ARSC/XML puis les chaînes DEX triées par longueur (écrans + boutons d'abord)
+            // Prioriser les chaînes UI ARSC/XML puis les chaînes DEX triées par longueur (écrans + boutons puis longs textes)
             val prioritized = LinkedHashSet<String>()
-            arscXmlMissing.filter { it.length <= 600 }.sortedBy { it.length }.forEach { prioritized.add(it) }
-            dexMissing.filter { it.length <= 600 }.sortedBy { it.length }.forEach { prioritized.add(it) }
+            arscXmlMissing.filter { it.length <= 2000 }.sortedBy { it.length }.forEach { prioritized.add(it) }
+            dexMissing.filter { it.length <= 2000 }.sortedBy { it.length }.forEach { prioritized.add(it) }
 
-            if (prioritized.isNotEmpty()) {
-                val ordered = prioritized.take(450)
-                val batches = ordered.chunked(45)
-                for ((idx, batch) in batches.withIndex()) {
-                    onProgress?.invoke("Traduction Cloud AutoPro : lot ${idx + 1}/${batches.size} (${batch.size} textes)...")
-                    val translated = runCatching { cloudBatchTranslator(batch) }.getOrDefault(emptyMap())
-                    for ((src, dst) in translated) {
-                        dict.putCloudTranslation(src, lang, dst)
+            if (prioritized.isEmpty()) {
+                onLog?.invoke("Cloud AutoPro : aucune chaîne chinoise restante à envoyer.")
+            } else {
+                val ordered = prioritized.take(600)
+                val batches = chunkForCloud(ordered, maxItems = 20, maxChars = 4800)
+                onLog?.invoke("Cloud AutoPro : ${ordered.size} chaînes détectées -> ${batches.size} lots (max 20/lot · 1er appel 65s pour réveil Render).")
+
+                var consecutiveAiUnavailable = 0
+                var consecutiveTransportErrors = 0
+                val batchQueue = ArrayDeque<List<String>>(batches)
+                var logicalBatchIdx = 0
+                val initialTotal = batches.size
+
+                while (batchQueue.isNotEmpty()) {
+                    val batch = batchQueue.removeFirst()
+                    val displayTotal = maxOf(initialTotal, logicalBatchIdx + batchQueue.size + 1)
+                    val waitHint = if (logicalBatchIdx == 0) " (réveil serveur Render, jusqu'à 65s...)" else ""
+                    onProgress?.invoke("Traduction Cloud AutoPro : lot ${logicalBatchIdx + 1}/$displayTotal (${batch.size} textes)$waitHint")
+
+                    val outcome = runCatching {
+                        effectiveCloudRunner(batch, logicalBatchIdx, displayTotal)
+                    }.getOrElse { exc ->
+                        CloudBatchOutcome(errorReason = "Exception Cloud : ${exc.message ?: exc.javaClass.simpleName}")
+                    }
+
+                    // Si corps trop gros (HTTP 413) et lot > 1 texte, découper automatiquement en 2 sous-lots
+                    if (outcome.bodyTooLarge && batch.size > 1) {
+                        val mid = batch.size / 2
+                        val left = batch.subList(0, mid)
+                        val right = batch.subList(mid, batch.size)
+                        onLog?.invoke("Lot ${logicalBatchIdx + 1} : HTTP 413 (corps trop gros pour ${batch.size} textes), découpage automatique en ${left.size}+${right.size}.")
+                        cloudFailureReasons.add("HTTP 413 découpé (${left.size}+${right.size})")
+                        batchQueue.addFirst(right)
+                        batchQueue.addFirst(left)
+                        logicalBatchIdx++
+                        continue
+                    }
+
+                    var batchAccepted = 0
+                    var localRegexRejected = 0
+                    for ((src, rawDst) in outcome.translations) {
+                        val normalizedDst = rawDst
+                            .replace("\r\n", "\n")
+                            .replace("\r", "\n")
+                            .trim(' ', '\t')
+                        if (normalizedDst.isBlank() ||
+                            normalizedDst.startsWith("[${lang.apiName}]") ||
+                            RegexParityGuard.containsCjk(normalizedDst)
+                        ) {
+                            localRegexRejected++
+                            continue
+                        }
+                        val cleanDst = RegexParityGuard.sanitizeTranslation(normalizedDst)
+                        val parity = RegexParityGuard.verifyParity(src, cleanDst)
+                        if (!parity.first) {
+                            localRegexRejected++
+                            onLog?.invoke("Rejet regex Cloud (${parity.second}) : ${src.take(40)}")
+                            continue
+                        }
+                        dict.putCloudTranslation(src, lang, cleanDst)
                         cloudTranslatedCount++
+                        batchAccepted++
+                    }
+
+                    val totalBatchRejected = outcome.rejectedRegexCount + localRegexRejected
+                    cloudRegexRejectedTotal += totalBatchRejected
+
+                    if (outcome.errorReason != null) {
+                        cloudFailureReasons.add(outcome.errorReason)
+                        onLog?.invoke("Cloud lot ${logicalBatchIdx + 1}/$displayTotal échoué : ${outcome.errorReason} (tentatives: ${outcome.attemptsUsed})")
+                    } else if (totalBatchRejected > 0 || outcome.fallbackPrefixCount > 0) {
+                        onLog?.invoke("Cloud lot ${logicalBatchIdx + 1}/$displayTotal : +$batchAccepted validé(s), $totalBatchRejected rejeté(s) regex, ${outcome.fallbackPrefixCount} non traduit(s).")
+                    } else {
+                        onLog?.invoke("Cloud lot ${logicalBatchIdx + 1}/$displayTotal : +$batchAccepted traduction(s) validée(s).")
+                    }
+
+                    if (outcome.authRejected) {
+                        onLog?.invoke("Arrêt Cloud : jeton refusé ou session expirée.")
+                        break
+                    }
+                    if (outcome.aiUnavailableOnServer) {
+                        consecutiveAiUnavailable++
+                        if (consecutiveAiUnavailable >= 2) {
+                            onLog?.invoke("Arrêt Cloud : IA indisponible côté serveur sur 2 lots consécutifs.")
+                            break
+                        }
+                    } else {
+                        consecutiveAiUnavailable = 0
+                    }
+                    if (batchAccepted == 0 && (outcome.serverSleepingOrTimeout || outcome.httpCode < 0)) {
+                        consecutiveTransportErrors++
+                        if (consecutiveTransportErrors >= 3) {
+                            onLog?.invoke("Arrêt Cloud : 3 échecs réseau/délai consécutifs.")
+                            break
+                        }
+                    } else if (batchAccepted > 0) {
+                        consecutiveTransportErrors = 0
+                    }
+
+                    logicalBatchIdx++
+                    if (batchQueue.isNotEmpty() && batchAccepted > 0) {
+                        runCatching { Thread.sleep(250L) }
                     }
                 }
             }
@@ -134,7 +269,9 @@ object ApkPipeline {
 
         var totalStrings = 0
         var translatedStrings = 0
+        var arscStringsTranslated = 0
         var xmlFilesTranslated = 0
+        var xmlStringsTranslated = 0
         var dexStringsTranslated = 0
         var skippedStrings = 0
         var blockedErrors = 0
@@ -175,6 +312,7 @@ object ApkPipeline {
                                 val res = ArscBinaryTranslator.translate(rawBytes, dict, lang)
                                 totalStrings += res.totalStrings
                                 translatedStrings += res.translatedCount
+                                arscStringsTranslated += res.translatedCount
                                 skippedStrings += res.skippedStyledOrSystem
                                 blockedErrors += res.errorCount
                                 res.translatedItems.take(50).forEach { translatedItemsSummary.add("[ARSC] $it") }
@@ -183,6 +321,7 @@ object ApkPipeline {
                                 val res = ArscBinaryTranslator.translateBinaryXml(rawBytes, dict, lang)
                                 if (res.translatedCount > 0) {
                                     xmlFilesTranslated++
+                                    xmlStringsTranslated += res.translatedCount
                                     totalStrings += res.totalStrings
                                     translatedStrings += res.translatedCount
                                     skippedStrings += res.skippedStyledOrSystem
@@ -246,6 +385,17 @@ object ApkPipeline {
 
         alignedUnsigned.delete()
 
+        val cloudDiagnosticNote = buildString {
+            if (cloudFailureReasons.isNotEmpty()) {
+                append(cloudFailureReasons.first())
+                if (cloudFailureReasons.size > 1) {
+                    append(" (+${cloudFailureReasons.size - 1} autre(s))")
+                }
+            } else if (cloudRegexRejectedTotal > 0) {
+                append("$cloudRegexRejectedTotal rejet(s) RegexParity (%s/%d/\\n)")
+            }
+        }
+
         return ApkBuildReport(
             signedApkFile = signedApk,
             backupFile = backupFile,
@@ -258,7 +408,10 @@ object ApkPipeline {
             skippedStrings = skippedStrings,
             blockedErrors = blockedErrors,
             outputSizeBytes = signedApk.length(),
-            translatedItemsSummary = translatedItemsSummary
+            translatedItemsSummary = translatedItemsSummary,
+            arscStringsTranslated = arscStringsTranslated,
+            xmlStringsTranslated = xmlStringsTranslated,
+            cloudDiagnosticNote = cloudDiagnosticNote
         )
     }
 

@@ -159,9 +159,9 @@ const authBruteForceLimiter = createRateLimiter({
 
 const aiQuotaLimiter = createRateLimiter({
   windowMs: 60 * 1000,
-  max: 25,
+  max: 60,
   keyPrefix: 'ai',
-  message: 'Limite de requêtes IA atteinte (25/min). Patientez quelques secondes.',
+  message: 'Limite de requêtes IA atteinte (60/min). Patientez quelques secondes.',
 });
 
 const globalApiLimiter = createRateLimiter({
@@ -371,12 +371,13 @@ const generateUnifiedAI = async (
   }
 
   const ai = getAIClient();
+  const modelErrors: string[] = [];
+  if (lastError) modelErrors.push(lastError);
   if (ai) {
     const geminiModels: Array<{ name: string; fullConfig: boolean }> = [
       { name: 'gemini-4-hydrogen', fullConfig: true },
+      { name: 'gemini-3.5-flash-lite', fullConfig: false },
       { name: 'gemini-2.5-flash', fullConfig: false },
-      { name: 'gemini-2.5-flash-lite', fullConfig: false },
-      { name: 'gemini-2.0-flash', fullConfig: false },
     ];
     for (const modelSpec of geminiModels) {
       try {
@@ -404,7 +405,7 @@ const generateUnifiedAI = async (
           };
         }
       } catch (err: any) {
-        lastError = `${modelSpec.name}:${String(err.message || err).slice(0, 100)}`;
+        modelErrors.push(`${modelSpec.name}:${String(err.message || err).slice(0, 70)}`);
         console.warn(`Gemini (${modelSpec.name}) call failed, trying next:`, err.message);
       }
     }
@@ -415,12 +416,12 @@ const generateUnifiedAI = async (
       const groqText = await callGroqAI(prompt, jsonMode, timeoutMs);
       if (groqText) return { text: groqText, provider: 'groq-deterministic' };
     } catch (err: any) {
-      lastError = `Groq:${String(err.message || err).slice(0, 100)}`;
+      modelErrors.push(`Groq:${String(err.message || err).slice(0, 70)}`);
       console.warn('Groq fallback failed:', err.message);
     }
   }
 
-  return { text: null, provider: 'offline-verified-rules', errorReason: lastError || 'no-keys' };
+  return { text: null, provider: 'offline-verified-rules', errorReason: modelErrors.join(' | ') || 'no-keys' };
 };
 
 // API: AI Diagnostic Expert (with post-generation code & URL anti-hallucination guardrails)

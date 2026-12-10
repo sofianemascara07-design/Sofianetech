@@ -20,6 +20,7 @@ import org.jf.dexlib2.immutable.reference.ImmutableStringReference
 import org.jf.dexlib2.immutable.value.ImmutableStringEncodedValue
 import org.jf.dexlib2.writer.io.FileDataStore
 import org.jf.dexlib2.writer.pool.DexPool
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -112,7 +113,9 @@ class StudioEngineTest {
             assertTrue(report.signedApkFile.exists())
             val countedDetails = report.translatedItemsSummary.joinToString("\n")
             assertEquals("Counted items:\n$countedDetails", 6, report.translatedStrings)
-            assertEquals("XML count mismatch:\n$countedDetails", 1, report.xmlFilesTranslated)
+            assertEquals("ARSC count mismatch:\n$countedDetails", 2, report.arscStringsTranslated)
+            assertEquals("XML file count mismatch:\n$countedDetails", 1, report.xmlFilesTranslated)
+            assertEquals("XML string count mismatch:\n$countedDetails", 2, report.xmlStringsTranslated)
             assertEquals("DEX count mismatch:\n$countedDetails", 2, report.dexStringsTranslated)
 
             // Vérifier la signature cryptographique v1/v2/v3 via Google ApkVerifier
@@ -167,6 +170,134 @@ class StudioEngineTest {
         } finally {
             dummyDex.delete()
             outDexCheck.delete()
+            dummyApk.delete()
+            workDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsCloudTranslationsWithInvalidPlaceholdersOrNewlines() {
+        assertFalse(RegexParityGuard.verifyParity("你好 %s %d", "Bonjour %s").first)
+        assertFalse(RegexParityGuard.verifyParity("第一行\n第二行", "Ligne 1 Ligne 2").first)
+        assertTrue(RegexParityGuard.verifyParity("第一行 %s\n第二行 %d", "Ligne 1 %s\nLigne 2 %d").first)
+
+        val keyToSource = mapOf(
+            "k_0" to "车辆速度 %d km/h",
+            "k_1" to "提示 %s",
+            "k_2" to "第一行\n第二行",
+            "k_3" to "系统正常"
+        )
+        val json = JSONObject(
+            """
+            {
+              "translatedStrings": {
+                "k_0": "Vitesse véhicule %s km/h",
+                "k_1": "Alerte sans variable",
+                "k_2": "Ligne 1 sans saut",
+                "k_3": "Système normal"
+              },
+              "notes": "Test parity",
+              "aiVerification": { "provider": "gemini-2.5-flash" }
+            }
+            """.trimIndent()
+        )
+        val outcome = LicenseManager.parseAndVerifyCloudResponse(keyToSource, json, TargetLang.FR, 200, 1)
+        assertEquals(1, outcome.translations.size)
+        assertEquals("Système normal", outcome.translations["系统正常"])
+        assertEquals(3, outcome.rejectedRegexCount)
+
+        val fallbackJson = JSONObject(
+            """
+            {
+              "translatedStrings": {
+                "k_3": "[Français] 系统正常"
+              },
+              "notes": "Traduction IA indisponible (404)",
+              "aiVerification": { "provider": "offline-verified-rules" }
+            }
+            """.trimIndent()
+        )
+        val fallbackOutcome = LicenseManager.parseAndVerifyCloudResponse(
+            mapOf("k_3" to "系统正常"),
+            fallbackJson,
+            TargetLang.FR,
+            200,
+            1
+        )
+        assertTrue(fallbackOutcome.translations.isEmpty())
+        assertTrue(fallbackOutcome.aiUnavailableOnServer)
+        assertNotNull(fallbackOutcome.errorReason)
+        assertTrue(fallbackOutcome.errorReason!!.contains("IA serveur indisponible"))
+    }
+
+    @Test
+    fun batchesCloudStringsByTwentyAndLogsFailureReasons() {
+        val dict = DictionaryRepository()
+        val arscStrings = (1..25).map { idx ->
+            when (idx) {
+                1 -> "云端测试 %s"
+                2 -> "第一行\n第二行"
+                else -> "云端菜单条目$idx"
+            }
+        }
+        val arsc = buildMinimalUtf8Arsc(arscStrings)
+        val dummyApk = File.createTempFile("studio_cloud_in_", ".apk")
+        val workDir = File(dummyApk.parentFile, "studio_cloud_work_${System.nanoTime()}")
+        try {
+            ZipOutputStream(dummyApk.outputStream()).use { zos ->
+                zos.putNextEntry(ZipEntry("resources.arsc"))
+                zos.write(arsc)
+                zos.closeEntry()
+
+                zos.putNextEntry(ZipEntry("AndroidManifest.xml"))
+                zos.write(buildMinimalBinaryManifest("dz.autopro.cloudtest"))
+                zos.closeEntry()
+            }
+
+            val p12File = File("src/main/assets/signer/autopro_apk_signer.p12")
+            assertTrue("PKCS12 signer keystore must exist", p12File.exists())
+
+            val batchSizes = ArrayList<Int>()
+            val logs = ArrayList<String>()
+            val report = p12File.inputStream().use { p12 ->
+                ApkPipeline.processAndSign(
+                    inputApk = dummyApk,
+                    workDir = workDir,
+                    dict = dict,
+                    lang = TargetLang.FR,
+                    signerP12Stream = p12,
+                    cloudBatchDiagnosticTranslator = { batch, batchIdx, _ ->
+                        batchSizes.add(batch.size)
+                        if (batchIdx == 0) {
+                            val map = LinkedHashMap<String, String>()
+                            for (s in batch) {
+                                when (s) {
+                                    "云端测试 %s" -> map[s] = "Test Cloud sans variable" // Doit être rejeté par RegexParity
+                                    "第一行\n第二行" -> map[s] = "Ligne 1 Ligne 2" // Doit être rejeté (\n manquant)
+                                    else -> map[s] = "Menu Cloud ${s.removePrefix("云端菜单条目")}"
+                                }
+                            }
+                            CloudBatchOutcome(translations = map, httpCode = 200)
+                        } else {
+                            CloudBatchOutcome(
+                                httpCode = 503,
+                                errorReason = "Serveur Render en réveil / passerelle indisponible (HTTP 503)",
+                                serverSleepingOrTimeout = true,
+                                attemptsUsed = 2
+                            )
+                        }
+                    },
+                    onLog = { logs.add(it) }
+                )
+            }
+
+            assertEquals(listOf(20, 5), batchSizes)
+            assertEquals(18, report.cloudTranslatedStrings)
+            assertEquals(18, report.arscStringsTranslated)
+            assertTrue(report.cloudDiagnosticNote.contains("HTTP 503"))
+            assertTrue(logs.any { it.contains("HTTP 503") })
+            assertTrue(logs.any { it.contains("Rejet regex Cloud") })
+        } finally {
             dummyApk.delete()
             workDir.deleteRecursively()
         }

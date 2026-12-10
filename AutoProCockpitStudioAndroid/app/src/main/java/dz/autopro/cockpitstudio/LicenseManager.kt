@@ -3,12 +3,16 @@ package dz.autopro.cockpitstudio
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 import java.security.MessageDigest
 
 data class LicenseState(
@@ -25,12 +29,106 @@ data class LicenseState(
     val globalDownloadsEnabled: Boolean = true
 )
 
+data class CloudBatchOutcome(
+    val translations: Map<String, String> = emptyMap(),
+    val httpCode: Int = 0,
+    val errorReason: String? = null,
+    val rejectedRegexCount: Int = 0,
+    val rejectedDetails: List<String> = emptyList(),
+    val fallbackPrefixCount: Int = 0,
+    val providerNotes: String = "",
+    val attemptsUsed: Int = 1,
+    val authRejected: Boolean = false,
+    val bodyTooLarge: Boolean = false,
+    val serverSleepingOrTimeout: Boolean = false,
+    val aiUnavailableOnServer: Boolean = false
+)
+
 class LicenseManager(private val context: Context) {
 
     companion object {
         private const val PREFS_NAME = "autopro_cockpit_studio_lic"
         private const val SEAL_PEPPER = "AUTOPRO-COCKPIT-STUDIO-V2-HWID-SEAL"
         private const val OFFLINE_GRACE_MS = 7L * 24L * 3600L * 1000L
+
+        fun parseAndVerifyCloudResponse(
+            keyToSource: Map<String, String>,
+            json: JSONObject,
+            targetLang: TargetLang,
+            httpCode: Int,
+            attemptsUsed: Int = 1
+        ): CloudBatchOutcome {
+            val notes = json.optString("notes", "").trim()
+            val provider = json.optJSONObject("aiVerification")
+                ?.optString("provider", "")
+                ?.trim()
+                .orEmpty()
+            val translatedObj = json.optJSONObject("translatedStrings")
+                ?: return CloudBatchOutcome(
+                    httpCode = httpCode,
+                    errorReason = "Réponse JSON invalide (champ translatedStrings absent, HTTP $httpCode)${if (notes.isNotEmpty()) " · $notes" else ""}",
+                    providerNotes = notes,
+                    attemptsUsed = attemptsUsed
+                )
+
+            val result = HashMap<String, String>(keyToSource.size)
+            val rejectedDetails = ArrayList<String>()
+            var rejectedRegexCount = 0
+            var fallbackPrefixCount = 0
+
+            val keys = translatedObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val src = keyToSource[k] ?: continue
+                val rawDst = translatedObj.optString(k, "")
+                    .replace("\r\n", "\n")
+                    .replace("\r", "\n")
+                val dst = rawDst.trim(' ', '\t')
+                if (dst.isBlank()) continue
+                // Rejeter le marqueur de repli sans IA "[Français] ..." ou les chaînes restées en chinois
+                if (dst.startsWith("[${targetLang.apiName}]") || RegexParityGuard.containsCjk(dst)) {
+                    fallbackPrefixCount++
+                    continue
+                }
+                val cleanDst = RegexParityGuard.sanitizeTranslation(dst)
+                val parity = RegexParityGuard.verifyParity(src, cleanDst)
+                if (!parity.first) {
+                    rejectedRegexCount++
+                    if (rejectedDetails.size < 3) {
+                        rejectedDetails.add("${src.take(24)} (${parity.second})")
+                    }
+                    continue
+                }
+                result[src] = cleanDst
+            }
+
+            var aiUnavailableOnServer = false
+            var errorReason: String? = null
+            if (result.isEmpty()) {
+                if (fallbackPrefixCount > 0 && provider == "offline-verified-rules") {
+                    aiUnavailableOnServer = true
+                    errorReason = "IA serveur indisponible ($fallbackPrefixCount repli(s) [${targetLang.apiName}]) : ${notes.ifBlank { "clé IA ou modèle Gemini indisponible sur Render" }}"
+                } else if (fallbackPrefixCount > 0) {
+                    errorReason = "Cloud a retourné $fallbackPrefixCount texte(s) non traduit(s)${if (notes.isNotEmpty()) " · $notes" else ""}"
+                } else if (rejectedRegexCount > 0) {
+                    errorReason = "Lot rejeté par RegexParity ($rejectedRegexCount rejet(s) : ${rejectedDetails.firstOrNull().orEmpty()})"
+                } else {
+                    errorReason = "Réponse Cloud vide (0 traduction valide, HTTP $httpCode)${if (notes.isNotEmpty()) " · $notes" else ""}"
+                }
+            }
+
+            return CloudBatchOutcome(
+                translations = result,
+                httpCode = httpCode,
+                errorReason = errorReason,
+                rejectedRegexCount = rejectedRegexCount,
+                rejectedDetails = rejectedDetails,
+                fallbackPrefixCount = fallbackPrefixCount,
+                providerNotes = notes,
+                attemptsUsed = attemptsUsed,
+                aiUnavailableOnServer = aiUnavailableOnServer
+            )
+        }
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -238,9 +336,31 @@ class LicenseManager(private val context: Context) {
         targetLang: TargetLang,
         appName: String = "Cockpit APK"
     ): Map<String, String> {
-        if (bearerToken.isBlank() || sources.isEmpty()) return emptyMap()
+        return translateBatchRemoteWithDiagnostics(
+            bearerToken = bearerToken,
+            sources = sources,
+            targetLang = targetLang,
+            appName = appName,
+            isFirstCall = false
+        ).translations
+    }
 
-        val sourceArr = org.json.JSONArray()
+    fun translateBatchRemoteWithDiagnostics(
+        bearerToken: String,
+        sources: List<String>,
+        targetLang: TargetLang,
+        appName: String = "Cockpit APK",
+        isFirstCall: Boolean = false
+    ): CloudBatchOutcome {
+        if (bearerToken.isBlank()) {
+            return CloudBatchOutcome(
+                errorReason = "Jeton de session absent (reconnectez votre licence AutoPro)",
+                authRejected = true
+            )
+        }
+        if (sources.isEmpty()) return CloudBatchOutcome()
+
+        val sourceArr = JSONArray()
         val keyToSource = HashMap<String, String>(sources.size)
         sources.forEachIndexed { idx, txt ->
             val key = "k_$idx"
@@ -257,25 +377,107 @@ class LicenseManager(private val context: Context) {
             put("sourceStrings", sourceArr)
         }
 
-        val (code, json) = httpPostJson("/api/translate/ai", payload, bearerToken, 40_000)
-        if (code !in 200..299) return emptyMap()
+        // Premier appel plus long (65s) + 3 tentatives pour tolérer le réveil à froid de Render
+        val timeoutMs = if (isFirstCall) 65_000 else 45_000
+        val maxAttempts = if (isFirstCall) 3 else 2
 
-        val translatedObj = json.optJSONObject("translatedStrings") ?: return emptyMap()
-        val result = HashMap<String, String>(sources.size)
-        val keys = translatedObj.keys()
-        while (keys.hasNext()) {
-            val k = keys.next()
-            val src = keyToSource[k] ?: continue
-            val dst = translatedObj.optString(k, "").trim()
-            if (dst.isEmpty()) continue
-            // Rejeter le marqueur de repli sans IA "[Français] ..." ou les chaînes restées en chinois
-            if (dst.startsWith("[${targetLang.apiName}]") || RegexParityGuard.containsCjk(dst)) continue
-            val cleanDst = RegexParityGuard.sanitizeTranslation(dst)
-            if (RegexParityGuard.verifyParity(src, cleanDst).first) {
-                result[src] = cleanDst
+        for (attempt in 1..maxAttempts) {
+            val res = httpPostJsonDetailed("/api/translate/ai", payload, bearerToken, timeoutMs)
+            val code = res.code
+            val json = res.json
+
+            if (code in 200..299) {
+                val parsed = parseAndVerifyCloudResponse(keyToSource, json, targetLang, code, attempt)
+                val transientAiSpike = parsed.translations.isEmpty() &&
+                    parsed.aiUnavailableOnServer &&
+                    attempt < maxAttempts &&
+                    (parsed.providerNotes.contains("timeout", ignoreCase = true) ||
+                        parsed.providerNotes.contains("abort", ignoreCase = true) ||
+                        parsed.providerNotes.contains("429") ||
+                        parsed.providerNotes.contains("503"))
+                if (transientAiSpike) {
+                    runCatching { Thread.sleep(2_500L) }
+                    continue
+                }
+                return parsed
             }
+
+            if (code == 401 || code == 403) {
+                val msg = json.optString("message").ifBlank {
+                    json.optString("error", "Jeton refusé ou accès Coffre verrouillé")
+                }
+                return CloudBatchOutcome(
+                    httpCode = code,
+                    errorReason = "Jeton refusé / accès bloqué (HTTP $code) : $msg",
+                    attemptsUsed = attempt,
+                    authRejected = true
+                )
+            }
+
+            if (code == 413) {
+                return CloudBatchOutcome(
+                    httpCode = code,
+                    errorReason = "Corps de requête trop gros (HTTP 413) pour ${sources.size} textes",
+                    attemptsUsed = attempt,
+                    bodyTooLarge = true
+                )
+            }
+
+            if (code == 429) {
+                val retryAfterSec = json.optInt("retryAfterSeconds", 4).coerceIn(2, 12)
+                val msg = json.optString("message").ifBlank {
+                    json.optString("error", "Limite de requêtes IA atteinte")
+                }
+                if (attempt < maxAttempts) {
+                    runCatching { Thread.sleep(retryAfterSec * 1000L) }
+                    continue
+                }
+                return CloudBatchOutcome(
+                    httpCode = code,
+                    errorReason = "Quota IA dépassé (HTTP 429) : $msg",
+                    attemptsUsed = attempt
+                )
+            }
+
+            if (code in 502..504) {
+                if (attempt < maxAttempts) {
+                    runCatching { Thread.sleep(if (isFirstCall) 4_000L else 3_000L) }
+                    continue
+                }
+                return CloudBatchOutcome(
+                    httpCode = code,
+                    errorReason = "Serveur Render en réveil / passerelle indisponible (HTTP $code)",
+                    attemptsUsed = attempt,
+                    serverSleepingOrTimeout = true
+                )
+            }
+
+            if (code >= 400) {
+                val msg = json.optString("message").ifBlank {
+                    json.optString("error", "Erreur serveur HTTP $code")
+                }
+                return CloudBatchOutcome(
+                    httpCode = code,
+                    errorReason = "HTTP $code : $msg",
+                    attemptsUsed = attempt
+                )
+            }
+
+            // code < 0 : timeout ou erreur réseau
+            val timeoutOrWake = code == -2
+            if (attempt < maxAttempts) {
+                runCatching { Thread.sleep(if (isFirstCall) 4_000L else 2_500L) }
+                continue
+            }
+            return CloudBatchOutcome(
+                httpCode = code,
+                errorReason = res.errorMessage ?: "Serveur injoignable",
+                attemptsUsed = attempt,
+                serverSleepingOrTimeout = timeoutOrWake
+            )
         }
-        return result
+
+        return CloudBatchOutcome(errorReason = "Échec Cloud après $maxAttempts tentatives")
     }
 
     fun clearCache(reason: String = "Déconnecté") {
@@ -292,12 +494,28 @@ class LicenseManager(private val context: Context) {
         return md.digest(input.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
 
+    private data class HttpPostResult(
+        val code: Int,
+        val json: JSONObject,
+        val errorMessage: String? = null
+    )
+
     private fun httpPostJson(
         path: String,
         body: JSONObject,
         bearerToken: String?,
         timeoutMs: Int
     ): Pair<Int, JSONObject> {
+        val res = httpPostJsonDetailed(path, body, bearerToken, timeoutMs)
+        return res.code to res.json
+    }
+
+    private fun httpPostJsonDetailed(
+        path: String,
+        body: JSONObject,
+        bearerToken: String?,
+        timeoutMs: Int
+    ): HttpPostResult {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL("$apiBase$path").openConnection() as HttpURLConnection).apply {
@@ -321,10 +539,20 @@ class LicenseManager(private val context: Context) {
                 "{}"
             }
             val parsed = runCatching { JSONObject(raw.ifBlank { "{}" }) }
-                .getOrDefault(JSONObject().put("message", raw))
-            code to parsed
+                .getOrDefault(JSONObject().put("message", raw.take(240)))
+            HttpPostResult(code = code, json = parsed)
+        } catch (exc: SocketTimeoutException) {
+            val msg = "Délai dépassé (${timeoutMs / 1000}s) : serveur Render en veille ou réseau lent"
+            HttpPostResult(code = -2, json = JSONObject().put("message", msg), errorMessage = msg)
+        } catch (exc: UnknownHostException) {
+            val msg = "Serveur introuvable (DNS / hors connexion)"
+            HttpPostResult(code = -3, json = JSONObject().put("message", msg), errorMessage = msg)
+        } catch (exc: ConnectException) {
+            val msg = "Connexion refusée par le serveur AutoPro (${exc.message ?: "port fermé"})"
+            HttpPostResult(code = -4, json = JSONObject().put("message", msg), errorMessage = msg)
         } catch (exc: Exception) {
-            -1 to JSONObject().put("message", "Serveur injoignable (${exc.message ?: "réseau"})")
+            val msg = "Erreur réseau : ${exc.javaClass.simpleName} (${exc.message ?: "inconnue"})"
+            HttpPostResult(code = -1, json = JSONObject().put("message", msg), errorMessage = msg)
         } finally {
             conn?.disconnect()
         }

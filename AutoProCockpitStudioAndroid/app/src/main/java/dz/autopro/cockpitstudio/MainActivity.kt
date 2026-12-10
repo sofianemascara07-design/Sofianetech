@@ -379,11 +379,25 @@ class MainActivity : AppCompatActivity() {
                     dictRepo.loadFromAndroidAssets(this)
                 }
                 val outDir = File(filesDir, "exports").apply { mkdirs() }
-                val cloudFn: ((List<String>) -> Map<String, String>)? = if (useCloud && live.token.isNotBlank()) {
-                    { batch -> licenseManager.translateBatchRemote(live.token, batch, lang, input.nameWithoutExtension) }
-                } else {
-                    null
-                }
+                val cloudDiagFn: ((List<String>, Int, Int) -> CloudBatchOutcome)? =
+                    if (useCloud && live.token.isNotBlank()) {
+                        { batch, batchIdx, _ ->
+                            licenseManager.translateBatchRemoteWithDiagnostics(
+                                bearerToken = live.token,
+                                sources = batch,
+                                targetLang = lang,
+                                appName = input.nameWithoutExtension,
+                                isFirstCall = (batchIdx == 0)
+                            )
+                        }
+                    } else {
+                        if (useCloud && live.token.isBlank()) {
+                            runOnUiThread {
+                                appendLog("Cloud ignoré : jeton de session absent (réactivez votre licence).")
+                            }
+                        }
+                        null
+                    }
                 val report = assets.open("signer/autopro_apk_signer.p12").use { p12 ->
                     ApkPipeline.processAndSign(
                         inputApk = input,
@@ -391,10 +405,15 @@ class MainActivity : AppCompatActivity() {
                         dict = dictRepo,
                         lang = lang,
                         signerP12Stream = p12,
-                        cloudBatchTranslator = cloudFn,
                         onProgress = { statusMsg ->
                             runOnUiThread {
                                 tvBuildResult.text = statusMsg
+                            }
+                        },
+                        cloudBatchDiagnosticTranslator = cloudDiagFn,
+                        onLog = { logMsg ->
+                            runOnUiThread {
+                                appendLog(logMsg)
                             }
                         }
                     )
@@ -406,8 +425,16 @@ class MainActivity : AppCompatActivity() {
                     btnInstallApk.alpha = 1f
                     btnShareWhatsapp.isEnabled = true
                     btnShareWhatsapp.alpha = 1f
-                    tvBuildResult.text = "Prêt ! ${report.translatedStrings} chaînes traduites (DEX: ${report.dexStringsTranslated} · XML: ${report.xmlFilesTranslated} · Cloud: ${report.cloudTranslatedStrings}) · Signé v1+v2+v3 (${report.outputSizeBytes / 1024} Ko)\nBackup SHA256: ${report.backupSha256.take(12)}..."
-                    appendLog("APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions : ${report.dexStringsTranslated} DEX, ${report.xmlFilesTranslated} XML).")
+                    val cloudNoteLine = if (report.cloudDiagnosticNote.isNotBlank()) {
+                        "\nCloud : ${report.cloudDiagnosticNote}"
+                    } else {
+                        ""
+                    }
+                    tvBuildResult.text =
+                        "Prêt ! ${report.translatedStrings} chaînes traduites (ARSC: ${report.arscStringsTranslated} · DEX: ${report.dexStringsTranslated} · XML: ${report.xmlStringsTranslated} [${report.xmlFilesTranslated} f.] · Cloud: ${report.cloudTranslatedStrings}) · Signé v1+v2+v3 (${report.outputSizeBytes / 1024} Ko)$cloudNoteLine\nBackup SHA256: ${report.backupSha256.take(12)}..."
+                    appendLog(
+                        "APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions = ${report.arscStringsTranslated} ARSC + ${report.dexStringsTranslated} DEX + ${report.xmlStringsTranslated} XML, dont ${report.cloudTranslatedStrings} via Cloud)."
+                    )
                 }
             } catch (exc: Exception) {
                 runOnUiThread {
@@ -486,7 +513,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun appendLog(msg: String) {
         val prev = tvLogs.text.toString()
-        val lines = (prev.lines() + "• $msg").takeLast(8)
+        val lines = (prev.lines() + "• $msg").takeLast(15)
         tvLogs.text = lines.joinToString("\n")
     }
 
