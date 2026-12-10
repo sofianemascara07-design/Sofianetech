@@ -192,7 +192,7 @@ object DexBinaryTranslator {
                 }
             })
 
-            val rewrittenDex = rewriter.rewriteDexFile(dex)
+            val rewrittenDex = rewriter.dexFileRewriter.rewrite(dex)
             val pool = DexPool(rewrittenDex.opcodes)
             for (cls in rewrittenDex.classes) {
                 pool.internClass(cls)

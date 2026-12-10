@@ -164,5 +164,11 @@
   { "zh": "必读说明", "fr": "À lire absolument", "en": "Must Read", "ar": "يجب قراءته" },
   { "zh": "在线安装", "fr": "Installation en ligne", "en": "Online Install", "ar": "تثبيت مباشر" },
   { "zh": "本地安装", "fr": "Installation locale", "en": "Local Install", "ar": "تثبيت محلي" },
-  { "zh": "选择 APK", "fr": "Choisir un APK", "en": "Select APK", "ar": "اختر ملف APK" }
+  { "zh": "选择 APK", "fr": "Choisir un APK", "en": "Select APK", "ar": "اختر ملف APK" },
+  { "zh": "适用范围", "fr": "Champ d'application", "en": "Scope & Compatibility", "ar": "نطاق التوافق" },
+  { "zh": "内容主要面向捷途车机，其他车型或版本可能不兼容。", "fr": "Ce contenu est principalement destiné aux postes Jetour ; d'autres modèles ou versions peuvent être incompatibles.", "en": "Content is mainly intended for Jetour head units; other models or versions may not be compatible.", "ar": "المحتوى مخصص أساساً لشاشات جيتور؛ قد لا تتوافق الطرازات أو الإصدارات الأخرى." },
+  { "zh": "资源说明", "fr": "À propos des ressources", "en": "Resource Notice", "ar": "حول الموارد" },
+  { "zh": "应用包来自互联网资源，大部分经过大伦哥测试；请在安装前确认来源、版本和兼容性。", "fr": "Les packs APK proviennent de ressources Internet et ont été majoritairement testés ; vérifiez la source, la version et la compatibilité avant d'installer.", "en": "App packages come from internet sources and are mostly tested; verify source, version, and compatibility before installing.", "ar": "تأتي حزم التطبيقات من مصادر الإنترنت وتم اختبار معظمها؛ يرجى التحقق من المصدر والإصدار والتوافق قبل التثبيت." },
+  { "zh": "版权说明", "fr": "Droits d'auteur", "en": "Copyright Notice", "ar": "حقوق النشر" },
+  { "zh": "如涉及侵权，请联系微信客服 JetourTravel，我们会及时处理。", "fr": "En cas de problème de droits d'auteur, contactez le support pour traitement rapide.", "en": "For copyright inquiries, please contact support for prompt handling.", "ar": "في حال وجود أي مخالفة لحقوق النشر، يرجى التواصل مع الدعم للمعالجة الفورية." }
 ]

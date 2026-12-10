@@ -370,10 +370,11 @@ const generateUnifiedAI = async (
 
   const ai = getAIClient();
   if (ai) {
-    const geminiModels: Array<{ name: string; supportsThinking: boolean }> = [
-      { name: 'gemini-4-hydrogen', supportsThinking: true },
-      { name: 'gemini-2.5-flash', supportsThinking: true },
-      { name: 'gemini-2.0-flash', supportsThinking: false },
+    const geminiModels: Array<{ name: string; fullConfig: boolean }> = [
+      { name: 'gemini-4-hydrogen', fullConfig: true },
+      { name: 'gemini-2.5-flash', fullConfig: false },
+      { name: 'gemini-2.5-flash-lite', fullConfig: false },
+      { name: 'gemini-2.0-flash', fullConfig: false },
     ];
     for (const modelSpec of geminiModels) {
       try {
@@ -382,10 +383,10 @@ const generateUnifiedAI = async (
         );
         const config: Record<string, any> = {
           systemInstruction: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION,
-          seed: 42,
           ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
         };
-        if (modelSpec.supportsThinking) {
+        if (modelSpec.fullConfig) {
+          config.seed = 42;
           config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
         }
         const aiPromise = ai.models.generateContent({
@@ -397,7 +398,7 @@ const generateUnifiedAI = async (
         if (response?.text) {
           return {
             text: response.text,
-            provider: modelSpec.name === 'gemini-4-hydrogen' ? 'gemini-4-hydrogen' : 'gemini-4-hydrogen',
+            provider: 'gemini-4-hydrogen',
           };
         }
       } catch (err: any) {
