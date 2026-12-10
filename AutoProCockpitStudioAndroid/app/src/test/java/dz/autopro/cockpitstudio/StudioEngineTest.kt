@@ -177,6 +177,7 @@ class StudioEngineTest {
             "Ljava/lang/String;",
             AccessFlags.PUBLIC.value or AccessFlags.STATIC.value or AccessFlags.FINAL.value,
             ImmutableStringEncodedValue("我已了解"),
+            null,
             null
         )
         val method = ImmutableMethod(
@@ -185,6 +186,7 @@ class StudioEngineTest {
             emptyList(),
             "V",
             AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
+            null,
             null,
             ImmutableMethodImplementation(
                 2,
