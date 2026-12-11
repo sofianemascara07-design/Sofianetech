@@ -1,5 +1,7 @@
 package dz.autopro.cockpitstudio.pont
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,8 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dz.autopro.cockpitstudio.R
+import java.util.concurrent.Executors
 
 private val PontDarkColors = darkColorScheme(
     primary = Color(0xFF22D3EE),
@@ -33,9 +37,18 @@ private val PontDarkColors = darkColorScheme(
 @Composable
 fun PontScreen(
     onBack: () -> Unit,
-    viewModel: PontAssistantViewModel = remember { PontAssistantViewModel() },
+    viewModel: PontAssistantViewModel? = null,
 ) {
-    val state = viewModel.uiState
+    val appContext = LocalContext.current.applicationContext
+    val resolvedViewModel = viewModel ?: remember(appContext) {
+        val mainHandler = Handler(Looper.getMainLooper())
+        PontAssistantViewModel(
+            adbClient = WifiAdbClient(appContext),
+            ioExecutor = Executors.newSingleThreadExecutor(),
+            mainDispatcher = { task -> mainHandler.post(task) },
+        )
+    }
+    val state = resolvedViewModel.uiState
     val connectedLabel = state.connectedDeviceLabel
     val statusText = if (connectedLabel.isNullOrBlank()) {
         stringResource(id = R.string.pont_status_not_connected)
@@ -73,7 +86,7 @@ fun PontScreen(
                         TextButton(
                             onClick = {
                                 if (state.activeTab == PontTab.ASSISTANT && state.currentStep > 1) {
-                                    viewModel.goToPreviousStep()
+                                    resolvedViewModel.goToPreviousStep()
                                 } else {
                                     onBack()
                                 }
@@ -95,19 +108,19 @@ fun PontScreen(
                 NavigationBar(containerColor = PontDarkColors.surface) {
                     NavigationBarItem(
                         selected = state.activeTab == PontTab.ASSISTANT,
-                        onClick = { viewModel.selectTab(PontTab.ASSISTANT) },
+                        onClick = { resolvedViewModel.selectTab(PontTab.ASSISTANT) },
                         icon = {},
                         label = { Text(text = stringResource(id = R.string.pont_nav_assistant)) },
                     )
                     NavigationBarItem(
                         selected = state.activeTab == PontTab.EXTRAS,
-                        onClick = { viewModel.selectTab(PontTab.EXTRAS) },
+                        onClick = { resolvedViewModel.selectTab(PontTab.EXTRAS) },
                         icon = {},
                         label = { Text(text = stringResource(id = R.string.pont_nav_extras)) },
                     )
                     NavigationBarItem(
                         selected = state.activeTab == PontTab.ME,
-                        onClick = { viewModel.selectTab(PontTab.ME) },
+                        onClick = { resolvedViewModel.selectTab(PontTab.ME) },
                         icon = {},
                         label = { Text(text = stringResource(id = R.string.pont_nav_me)) },
                     )
@@ -124,22 +137,35 @@ fun PontScreen(
                         when (state.currentStep) {
                             1 -> PontStep1Screen(
                                 state = state,
-                                onToggleCable = viewModel::toggleCableReady,
-                                onToggleOtg = viewModel::toggleOtgEnabled,
-                                onToggleAcc = viewModel::toggleAccModeReady,
-                                onToggleParked = viewModel::toggleVehicleParked,
-                                onBatteryMeasured = viewModel::updateBatteryLevel,
-                                onOpenCableHelp = viewModel::openCableHelp,
-                                onCloseCableHelp = viewModel::closeCableHelp,
-                                onReadyClick = { viewModel.proceedFromStep1() },
+                                onToggleCable = resolvedViewModel::toggleCableReady,
+                                onToggleOtg = resolvedViewModel::toggleOtgEnabled,
+                                onToggleAcc = resolvedViewModel::toggleAccModeReady,
+                                onToggleParked = resolvedViewModel::toggleVehicleParked,
+                                onBatteryMeasured = resolvedViewModel::updateBatteryLevel,
+                                onOpenCableHelp = resolvedViewModel::openCableHelp,
+                                onCloseCableHelp = resolvedViewModel::closeCableHelp,
+                                onReadyClick = { resolvedViewModel.proceedFromStep1() },
                             )
                             2 -> PontStep2Screen(
                                 state = state,
-                                onVehiclesLoaded = viewModel::setVehicles,
-                                onSearchQueryChange = viewModel::updateVehicleSearch,
-                                onSelectVehicle = viewModel::selectVehicle,
-                                onToggleAdbConfirmed = viewModel::toggleAdbActivationConfirmed,
-                                onDoneClick = { viewModel.proceedFromStep2() },
+                                onVehiclesLoaded = resolvedViewModel::setVehicles,
+                                onSearchQueryChange = resolvedViewModel::updateVehicleSearch,
+                                onSelectVehicle = resolvedViewModel::selectVehicle,
+                                onToggleAdbConfirmed = resolvedViewModel::toggleAdbActivationConfirmed,
+                                onDoneClick = { resolvedViewModel.proceedFromStep2() },
+                            )
+                            3 -> PontStep3Screen(
+                                state = state,
+                                onInitSavedEndpoint = resolvedViewModel::initWifiEndpointIfDefault,
+                                onIpChange = resolvedViewModel::updateWifiIp,
+                                onPortChange = resolvedViewModel::updateWifiPort,
+                                onPairingCodeChange = resolvedViewModel::updateWifiPairingCode,
+                                onConnectClick = { saveFn ->
+                                    resolvedViewModel.connectWifi(onRememberEndpoint = saveFn)
+                                },
+                                onCancelClick = resolvedViewModel::cancelWifiConnection,
+                                onDisconnectClick = resolvedViewModel::disconnectWifi,
+                                onNextClick = { resolvedViewModel.proceedFromStep3() },
                             )
                             else -> Unit
                         }

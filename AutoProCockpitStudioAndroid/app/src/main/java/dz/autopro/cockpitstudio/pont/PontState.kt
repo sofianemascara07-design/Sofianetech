@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 enum class PontTab {
     ASSISTANT,
@@ -26,6 +28,11 @@ data class PontUiState(
     val vehicleSearchQuery: String = "",
     val selectedVehicle: PontVehicle? = null,
     val adbActivationConfirmed: Boolean = false,
+    val wifiIp: String = "192.168.43.100",
+    val wifiPort: String = "5555",
+    val wifiPairingCode: String = "",
+    val isConnecting: Boolean = false,
+    val connectError: PontConnectErrorUi? = null,
 ) {
     val isBatteryLow: Boolean
         get() = batteryPercent in 0..29
@@ -35,9 +42,19 @@ data class PontUiState(
 
     val canProceedStep2: Boolean
         get() = selectedVehicle != null && adbActivationConfirmed
+
+    val canStartWifiConnect: Boolean
+        get() = !isConnecting && wifiIp.isNotBlank() && (wifiPort.toIntOrNull() in 1..65535)
+
+    val canProceedStep3: Boolean
+        get() = !connectedDeviceLabel.isNullOrBlank()
 }
 
-class PontAssistantViewModel : ViewModel() {
+class PontAssistantViewModel(
+    private val adbClient: AdbClient? = null,
+    private val ioExecutor: Executor = Executors.newSingleThreadExecutor(),
+    private val mainDispatcher: (Runnable) -> Unit = { it.run() },
+) : ViewModel() {
 
     var uiState by mutableStateOf(PontUiState())
         private set
@@ -99,6 +116,91 @@ class PontAssistantViewModel : ViewModel() {
     fun proceedFromStep2(): Boolean {
         if (!uiState.canProceedStep2) return false
         uiState = uiState.copy(currentStep = 3)
+        return true
+    }
+
+    fun initWifiEndpointIfDefault(savedIp: String?, savedPort: Int?) {
+        if (!savedIp.isNullOrBlank()) {
+            uiState = uiState.copy(
+                wifiIp = savedIp,
+                wifiPort = (savedPort ?: 5555).toString(),
+            )
+        }
+    }
+
+    fun updateWifiIp(ip: String) {
+        uiState = uiState.copy(wifiIp = ip, connectError = null)
+    }
+
+    fun updateWifiPort(port: String) {
+        val digits = port.filter { it.isDigit() }.take(5)
+        uiState = uiState.copy(wifiPort = digits, connectError = null)
+    }
+
+    fun updateWifiPairingCode(code: String) {
+        val digits = code.filter { it.isDigit() }.take(6)
+        uiState = uiState.copy(wifiPairingCode = digits)
+    }
+
+    fun connectWifi(
+        timeoutMs: Long = 10_000L,
+        onRememberEndpoint: (String, Int) -> Unit = { _, _ -> },
+    ) {
+        val client = adbClient ?: return
+        val host = uiState.wifiIp.trim()
+        val port = uiState.wifiPort.toIntOrNull() ?: 5555
+        val pair = uiState.wifiPairingCode.trim().ifEmpty { null }
+        if (host.isEmpty() || port !in 1..65535) return
+
+        onRememberEndpoint(host, port)
+        uiState = uiState.copy(
+            isConnecting = true,
+            connectError = null,
+            connectedDeviceLabel = null,
+        )
+
+        ioExecutor.execute {
+            val result = client.connectWifi(
+                host = host,
+                port = port,
+                pairingCode = pair,
+                timeoutMs = timeoutMs,
+            )
+            mainDispatcher {
+                uiState = when (result) {
+                    is AdbConnectResult.Connected -> uiState.copy(
+                        isConnecting = false,
+                        connectedDeviceLabel = result.deviceLabel,
+                        connectError = null,
+                    )
+                    is AdbConnectResult.Failed -> uiState.copy(
+                        isConnecting = false,
+                        connectedDeviceLabel = null,
+                        connectError = mapAdbFailureToStringRes(result.cause, result.detail),
+                    )
+                    AdbConnectResult.Cancelled -> uiState.copy(
+                        isConnecting = false,
+                        connectedDeviceLabel = null,
+                        connectError = null,
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelWifiConnection() {
+        adbClient?.cancelCurrentConnection()
+        uiState = uiState.copy(isConnecting = false, connectError = null)
+    }
+
+    fun disconnectWifi() {
+        adbClient?.disconnect()
+        uiState = uiState.copy(connectedDeviceLabel = null, connectError = null)
+    }
+
+    fun proceedFromStep3(): Boolean {
+        if (!uiState.canProceedStep3) return false
+        uiState = uiState.copy(currentStep = 4)
         return true
     }
 

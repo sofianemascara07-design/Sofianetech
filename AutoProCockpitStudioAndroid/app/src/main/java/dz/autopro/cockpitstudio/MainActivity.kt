@@ -25,10 +25,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.FileProvider
+import dz.autopro.cockpitstudio.pont.AdbClient
 import dz.autopro.cockpitstudio.pont.PontScreen
+import dz.autopro.cockpitstudio.pont.WifiAdbClient
 import java.io.File
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -36,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var licenseManager: LicenseManager
     private val dictRepo = DictionaryRepository()
     private val executor = Executors.newSingleThreadExecutor()
+    private val adbClient: AdbClient by lazy { WifiAdbClient(applicationContext) }
 
     private lateinit var tvLicenseBadge: TextView
     private lateinit var tvHwid: TextView
@@ -604,12 +605,7 @@ class MainActivity : AppCompatActivity() {
         if (host.isEmpty()) return
         appendLog("Test connexion TCP vers $host:$port...")
         executor.execute {
-            val ok = runCatching {
-                Socket().use { s ->
-                    s.connect(InetSocketAddress(host, port), 3000)
-                    true
-                }
-            }.getOrDefault(false)
+            val ok = adbClient.isTcpPortOpen(host, port, 3000)
             runOnUiThread {
                 appendLog(
                     if (ok) "Port ADB $host:$port OUVERT : le poste voiture est prêt sur le Wi-Fi !"
