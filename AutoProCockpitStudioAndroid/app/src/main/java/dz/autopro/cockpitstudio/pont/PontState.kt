@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class PontTab {
     ASSISTANT,
@@ -37,6 +38,17 @@ data class PontUiState(
     val isPrechecking: Boolean = false,
     val precheckEvaluation: PrecheckEvaluation? = null,
     val precheckErrorLostConnection: Boolean = false,
+    val catalogApps: List<CatalogApp> = emptyList(),
+    val isLoadingCatalog: Boolean = false,
+    val catalogError: Boolean = false,
+    val installedAppVersions: Map<String, String> = emptyMap(),
+    val selectedAppIds: Set<String> = emptySet(),
+    val isInstalling: Boolean = false,
+    val currentInstallAppName: String? = null,
+    val currentInstallStage: InstallStage? = null,
+    val appInstallResults: Map<String, AppInstallOutcome> = emptyMap(),
+    val installSummary: Pair<Int, Int>? = null,
+    val backups: List<Backup> = emptyList(),
 ) {
     val isBatteryLow: Boolean
         get() = batteryPercent in 0..29
@@ -58,6 +70,16 @@ data class PontUiState(
             val eval = precheckEvaluation ?: return false
             return eval.compat != Compat.BLOCKED
         }
+
+    val canInstallStep5: Boolean
+        get() = !isInstalling &&
+            !connectedDeviceLabel.isNullOrBlank() &&
+            precheckEvaluation?.compat != Compat.BLOCKED
+
+    val canProceedStep5: Boolean
+        get() = !isInstalling &&
+            precheckEvaluation?.compat != Compat.BLOCKED &&
+            installSummary != null
 }
 
 class PontAssistantViewModel(
@@ -254,9 +276,144 @@ class PontAssistantViewModel(
         }
     }
 
+    private val installCancelRequested = AtomicBoolean(false)
+
     fun proceedFromStep4(): Boolean {
         if (!uiState.canProceedStep4) return false
         uiState = uiState.copy(currentStep = 5)
+        return true
+    }
+
+    fun setCatalogApps(apps: List<CatalogApp>) {
+        uiState = uiState.copy(
+            catalogApps = apps,
+            isLoadingCatalog = false,
+            catalogError = false,
+        )
+    }
+
+    fun loadCatalog(loader: () -> List<CatalogApp>?) {
+        if (uiState.isLoadingCatalog) return
+        uiState = uiState.copy(isLoadingCatalog = true, catalogError = false)
+        ioExecutor.execute {
+            val loaded = runCatching { loader() }.getOrNull()
+            val installedMap = if (loaded != null && adbClient != null) {
+                val versions = LinkedHashMap<String, String>()
+                val distinctPkgs = loaded.map { it.packageName }.distinct()
+                for (pkg in distinctPkgs) {
+                    val info = adbClient.getInstalledPackageInfo(pkg)
+                    if (info != null) {
+                        versions[pkg] = info.versionName
+                    }
+                }
+                versions
+            } else {
+                emptyMap()
+            }
+            mainDispatcher {
+                if (loaded == null) {
+                    uiState = uiState.copy(
+                        isLoadingCatalog = false,
+                        catalogError = true,
+                    )
+                } else {
+                    uiState = uiState.copy(
+                        catalogApps = loaded,
+                        installedAppVersions = installedMap,
+                        isLoadingCatalog = false,
+                        catalogError = false,
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleAppSelection(appId: String) {
+        val target = uiState.catalogApps.firstOrNull { it.id == appId } ?: return
+        if (target.locked || uiState.isInstalling) return
+        val next = uiState.selectedAppIds.toMutableSet()
+        if (!next.add(appId)) {
+            next.remove(appId)
+        }
+        uiState = uiState.copy(selectedAppIds = next)
+    }
+
+    fun startSelectedInstall(installer: PontAppInstaller, headUnitSdk: Int = 0) {
+        val selected = uiState.catalogApps.filter { it.id in uiState.selectedAppIds && !it.locked }
+        startInstallApps(selected, installer, headUnitSdk)
+    }
+
+    fun installSingleApp(app: CatalogApp, installer: PontAppInstaller, headUnitSdk: Int = 0) {
+        if (app.locked) return
+        startInstallApps(listOf(app), installer, headUnitSdk)
+    }
+
+    fun startInstallApps(
+        appsToInstall: List<CatalogApp>,
+        installer: PontAppInstaller,
+        headUnitSdk: Int = 0,
+    ) {
+        if (appsToInstall.isEmpty() || !uiState.canInstallStep5) return
+        if (uiState.precheckEvaluation?.compat == Compat.BLOCKED) return
+
+        installCancelRequested.set(false)
+        uiState = uiState.copy(
+            isInstalling = true,
+            currentInstallAppName = appsToInstall.first().name,
+            currentInstallStage = InstallStage.DOWNLOAD,
+            installSummary = null,
+        )
+
+        ioExecutor.execute {
+            val summary = installer.installSelectedApps(
+                apps = appsToInstall,
+                headUnitSdk = headUnitSdk,
+                isCancelled = { installCancelRequested.get() },
+                onStage = { app, stage ->
+                    mainDispatcher {
+                        uiState = uiState.copy(
+                            currentInstallAppName = app.name,
+                            currentInstallStage = stage,
+                        )
+                    }
+                },
+            )
+            val refreshedVersions = LinkedHashMap<String, String>(uiState.installedAppVersions)
+            val updatedApps = uiState.catalogApps.map { existing ->
+                val out = summary.outcomes[existing.id]
+                when (out) {
+                    is AppInstallOutcome.Success -> {
+                        refreshedVersions[existing.packageName] = out.app.versionName
+                        out.app
+                    }
+                    is AppInstallOutcome.Failed -> out.app
+                    null -> existing
+                }
+            }
+            mainDispatcher {
+                val mergedResults = uiState.appInstallResults.toMutableMap()
+                mergedResults.putAll(summary.outcomes)
+                uiState = uiState.copy(
+                    isInstalling = false,
+                    currentInstallAppName = null,
+                    currentInstallStage = null,
+                    catalogApps = updatedApps,
+                    installedAppVersions = refreshedVersions,
+                    appInstallResults = mergedResults,
+                    installSummary = summary.installedCount to summary.failedCount,
+                    backups = (uiState.backups + summary.createdBackups).distinctBy { it.id },
+                )
+            }
+        }
+    }
+
+    fun cancelInstallation() {
+        installCancelRequested.set(true)
+    }
+
+    fun proceedFromStep5(): Boolean {
+        if (!uiState.canProceedStep5) return false
+        uiState = uiState.copy(currentStep = 6)
         return true
     }
 
@@ -271,7 +428,7 @@ class PontAssistantViewModel(
     }
 
     fun goToPreviousStep() {
-        if (uiState.currentStep > 1) {
+        if (uiState.currentStep > 1 && !uiState.isInstalling) {
             uiState = uiState.copy(currentStep = uiState.currentStep - 1)
         }
     }

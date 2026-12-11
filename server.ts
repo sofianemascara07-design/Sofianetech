@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import zlib from 'zlib';
+import os from 'os';
 import { fileURLToPath } from 'url';
 import { saasDatabase, AuthTokenPayload, MAX_VAULT_FILE_BYTES } from './src/server/database';
 import { StreamingZipWriter } from './src/server/streamingZip';
@@ -4508,6 +4509,17 @@ const OFFICIAL_GITHUB_REPOS: OfficialGithubRepoEntry[] = [
     officialHtmlUrl: 'https://github.com/TeamAmaze/AmazeFileManager/releases',
     extensions: ['.apk'],
   },
+  {
+    repo: 'keymapperorg/KeyMapper',
+    owner: 'keymapperorg',
+    name: 'KeyMapper',
+    displayName: 'Key Mapper (Commande Volant & Boutons)',
+    category: 'Utilitaires & GMS',
+    license: 'GPL-3.0 (Gratuit · Open-Source)',
+    descriptionFr: 'Associe les touches physiques et boutons du volant (SWC) à des raccourcis audio, navigation ou voix.',
+    officialHtmlUrl: 'https://github.com/keymapperorg/KeyMapper/releases',
+    extensions: ['.apk'],
+  },
 ];
 
 const OFFICIAL_EXTERNAL_SOURCES: OfficialExternalSourceEntry[] = [
@@ -7061,6 +7073,652 @@ app.post('/api/vault/verify-hash', requireAdmin, (req, res) => {
     vaultMatch: vaultMatch || null,
     githubMatch,
   });
+});
+
+// ==========================================
+// AUTOPRO PONT — CATALOGUE COFFRE MULTIMÉDIA & APK VÉRIFIÉS SHA-256
+// ==========================================
+interface PontCatalogSpec {
+  id: string;
+  category: string;
+  name: string;
+  defaultPackageName: string;
+  defaultMinSdk: number;
+  sourceLabel: string;
+  packSpec: PackAppSpec;
+  requiresLicense?: boolean;
+  isAutoProdzStandard?: boolean;
+}
+
+const PONT_MULTIMEDIA_CATALOG: PontCatalogSpec[] = [
+  {
+    id: 'radiodroid',
+    category: 'Radio DZ',
+    name: 'RadioDroid · Radio DZ & Webradio',
+    defaultPackageName: 'net.programmierecke.radiodroid2',
+    defaultMinSdk: 21,
+    sourceLabel: 'Coffre · GitHub segler-alex',
+    packSpec: { repo: 'segler-alex/RadioDroid', assetHint: 'free-release', label: 'RadioDroid Radio DZ' },
+  },
+  {
+    id: 'm3uandroid',
+    category: 'Radio DZ',
+    name: 'M3UAndroid · TV DZ & Coran',
+    defaultPackageName: 'com.oxyroid.m3u',
+    defaultMinSdk: 24,
+    sourceLabel: 'Coffre · GitHub oxyroid',
+    packSpec: { repo: 'oxyroid/M3UAndroid', assetHint: 'universal', label: 'M3UAndroid IPTV DZ' },
+  },
+  {
+    id: 'jarvis',
+    category: 'Jarvis',
+    name: 'JARVIS · Assistant Vocal Auto',
+    defaultPackageName: 'com.abuzar.jarvis',
+    defaultMinSdk: 24,
+    sourceLabel: 'Coffre · GitHub AbuZar-Ansarii',
+    packSpec: { repo: 'AbuZar-Ansarii/Jarvis', label: 'Jarvis Assistant Vocal' },
+  },
+  {
+    id: 'dicio',
+    category: 'Jarvis',
+    name: 'Dicio · Assistant Vocal Hors-Ligne',
+    defaultPackageName: 'org.stypox.dicio',
+    defaultMinSdk: 21,
+    sourceLabel: 'Coffre · GitHub DicioTeam',
+    packSpec: { repo: 'DicioTeam/dicio-android', label: 'Dicio Voice Assistant' },
+  },
+  {
+    id: 'organicmaps',
+    category: 'Maps',
+    name: 'Organic Maps · GPS Algérie Hors-Ligne',
+    defaultPackageName: 'app.organicmaps',
+    defaultMinSdk: 21,
+    sourceLabel: 'Coffre · GitHub organicmaps',
+    packSpec: { repo: 'organicmaps/organicmaps', label: 'Organic Maps GPS Algérie' },
+  },
+  {
+    id: 'osmand',
+    category: 'Maps',
+    name: 'OsmAnd~ · GPS Algérie 58 Wilayas',
+    defaultPackageName: 'net.osmand.plus',
+    defaultMinSdk: 23,
+    sourceLabel: 'Coffre · F-Droid',
+    packSpec: {
+      repo: 'fdroid/net.osmand.plus',
+      sourceType: 'fdroid',
+      fdroidPackage: 'net.osmand.plus',
+      label: 'OsmAnd~ Pro',
+    },
+  },
+  {
+    id: 'gmapswv',
+    category: 'Maps',
+    name: 'GMaps WV · Google Maps sans GMS',
+    defaultPackageName: 'us.spotco.maps',
+    defaultMinSdk: 21,
+    sourceLabel: 'Coffre · F-Droid',
+    packSpec: {
+      repo: 'fdroid/us.spotco.maps',
+      sourceType: 'fdroid',
+      fdroidPackage: 'us.spotco.maps',
+      label: 'GMaps WV',
+    },
+  },
+  {
+    id: 'quran-radio-tv',
+    category: 'Coran',
+    name: 'Coran Karim · Radio & TV',
+    defaultPackageName: 'com.ramysami.qurankarim',
+    defaultMinSdk: 21,
+    sourceLabel: 'Coffre · GitHub ramysami',
+    packSpec: { repo: 'ramysami/quran-kareem-radio-tv', label: 'Coran Karim Radio & TV' },
+  },
+  {
+    id: 'quran-android',
+    category: 'Coran',
+    name: 'Quran for Android · Coran Hors-Ligne',
+    defaultPackageName: 'com.quran.labs.androidquran',
+    defaultMinSdk: 21,
+    sourceLabel: 'Coffre · GitHub quran',
+    packSpec: { repo: 'quran/quran_android', assetHint: 'no-google', label: 'Quran Android Auto' },
+  },
+  {
+    id: 'androbd',
+    category: 'OBD2',
+    name: 'AndrOBD · Diagnostic OBD2 ELM327',
+    defaultPackageName: 'com.fr3ts0n.androbd',
+    defaultMinSdk: 21,
+    sourceLabel: 'Coffre · GitHub fr3ts0n',
+    packSpec: { repo: 'fr3ts0n/AndrOBD', label: 'AndrOBD Diagnostic' },
+  },
+  {
+    id: 'openobd',
+    category: 'OBD2',
+    name: 'OpenOBD · ELM327 Léger',
+    defaultPackageName: 'io.github.foadsf.openobd',
+    defaultMinSdk: 21,
+    sourceLabel: 'Coffre · GitHub Foadsf',
+    packSpec: { repo: 'Foadsf/OpenOBD', label: 'OpenOBD' },
+  },
+  {
+    id: 'autoprodz-launcher-pro',
+    category: 'Commande volant',
+    name: 'AutoProdz Launcher Pro · Commande Volant & Cockpit',
+    defaultPackageName: 'dz.autoprodz.launcher',
+    defaultMinSdk: 21,
+    sourceLabel: 'AutoPro DZ Officiel',
+    packSpec: {
+      repo: 'sofianemascara07-design/Sofianetech',
+      assetHint: 'AutoProdzLauncher-Pro',
+      label: 'AutoProdz Launcher Pro',
+    },
+    requiresLicense: true,
+  },
+  {
+    id: 'autoprodz-launcher-std',
+    category: 'Commande volant',
+    name: 'AutoProdz Launcher Standard · Cockpit & Volant',
+    defaultPackageName: 'dz.autoprodz.launcher',
+    defaultMinSdk: 21,
+    sourceLabel: 'AutoPro DZ Officiel',
+    packSpec: {
+      repo: 'sofianemascara07-design/Sofianetech',
+      assetHint: 'AutoProdzLauncher-Standard',
+      label: 'AutoProdz Launcher Standard',
+    },
+    isAutoProdzStandard: true,
+  },
+  {
+    id: 'keymapper',
+    category: 'Commande volant',
+    name: 'Key Mapper · Commande Volant & Boutons',
+    defaultPackageName: 'io.github.sds100.keymapper',
+    defaultMinSdk: 21,
+    sourceLabel: 'Coffre · GitHub keymapperorg',
+    packSpec: { repo: 'keymapperorg/KeyMapper', label: 'Key Mapper' },
+  },
+];
+
+interface PontResolvedApkMeta {
+  packageName: string;
+  minSdk: number;
+  versionName: string;
+  sizeBytes: number;
+  sha256: string;
+  downloadUrl: string;
+  expiresAtMs: number;
+}
+
+const pontResolvedApkCache = new Map<string, PontResolvedApkMeta>();
+
+function readAxmlStringPool(buf: Buffer, poolOffset: number): string[] {
+  if (poolOffset + 28 > buf.length) return [];
+  const stringCount = buf.readUInt32LE(poolOffset + 8);
+  const flags = buf.readUInt32LE(poolOffset + 16);
+  const stringsStart = buf.readUInt32LE(poolOffset + 20);
+  const isUtf8 = (flags & 0x100) !== 0;
+  const out: string[] = [];
+  const offsetsBase = poolOffset + 28;
+  const dataBase = poolOffset + stringsStart;
+  for (let i = 0; i < stringCount && offsetsBase + i * 4 + 4 <= buf.length; i++) {
+    const strOff = dataBase + buf.readUInt32LE(offsetsBase + i * 4);
+    if (strOff + 2 > buf.length) {
+      out.push('');
+      continue;
+    }
+    if (isUtf8) {
+      let p = strOff;
+      const u16len = buf[p++];
+      if ((u16len & 0x80) !== 0 && p < buf.length) p++;
+      let u8len = buf[p++];
+      if ((u8len & 0x80) !== 0 && p < buf.length) {
+        u8len = ((u8len & 0x7f) << 8) | buf[p++];
+      }
+      const end = Math.min(buf.length, p + u8len);
+      out.push(buf.subarray(p, end).toString('utf8'));
+    } else {
+      let len = buf.readUInt16LE(strOff);
+      let p = strOff + 2;
+      if ((len & 0x8000) !== 0 && p + 2 <= buf.length) {
+        len = ((len & 0x7fff) << 16) | buf.readUInt16LE(p);
+        p += 2;
+      }
+      const byteLen = len * 2;
+      const end = Math.min(buf.length, p + byteLen);
+      out.push(buf.subarray(p, end).toString('utf16le'));
+    }
+  }
+  return out;
+}
+
+function parseBinaryAndroidManifest(axml: Buffer): { packageName?: string; minSdk?: number } {
+  if (axml.length < 16 || axml.readUInt16LE(0) !== 0x0003) return {};
+  let offset = 8;
+  let strings: string[] = [];
+  let packageName: string | undefined;
+  let minSdk: number | undefined;
+
+  while (offset + 8 <= axml.length) {
+    const chunkType = axml.readUInt16LE(offset);
+    const headerSize = axml.readUInt16LE(offset + 2);
+    const chunkSize = axml.readUInt32LE(offset + 4);
+    if (chunkSize < 8 || offset + chunkSize > axml.length) break;
+
+    if (chunkType === 0x0001) {
+      strings = readAxmlStringPool(axml, offset);
+    } else if (chunkType === 0x0102 && offset + 36 <= axml.length) {
+      const nameIdx = axml.readInt32LE(offset + 20);
+      const attrStart = axml.readUInt16LE(offset + 24);
+      const attrSize = axml.readUInt16LE(offset + 26);
+      const attrCount = axml.readUInt16LE(offset + 28);
+      const tagName = strings[nameIdx] || '';
+      const attrsBase = offset + headerSize + attrStart;
+      if (attrSize >= 20) {
+        for (let i = 0; i < attrCount; i++) {
+          const aOff = attrsBase + i * attrSize;
+          if (aOff + 20 > offset + chunkSize) break;
+          const aNameIdx = axml.readInt32LE(aOff + 4);
+          const aName = strings[aNameIdx] || '';
+          const valType = axml[aOff + 15];
+          const valData = axml.readInt32LE(aOff + 16);
+          if (tagName === 'manifest' && aName === 'package' && valType === 0x03) {
+            const pkg = strings[valData];
+            if (pkg && /^[A-Za-z0-9_.]+$/.test(pkg)) packageName = pkg;
+          } else if (tagName === 'uses-sdk' && aName === 'minSdkVersion' && (valType === 0x10 || valType === 0x11)) {
+            if (valData > 0 && valData < 100) minSdk = valData;
+          }
+        }
+      }
+    }
+    offset += chunkSize;
+  }
+  return { packageName, minSdk };
+}
+
+function inspectAndroidManifestFromApkFile(filePath: string): { packageName?: string; minSdk?: number } {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const stat = fs.fstatSync(fd);
+    const fileSize = stat.size;
+    if (fileSize < 22) return {};
+    const tailLen = Math.min(fileSize, 65558);
+    const tail = Buffer.allocUnsafe(tailLen);
+    fs.readSync(fd, tail, 0, tailLen, fileSize - tailLen);
+
+    let eocdPos = -1;
+    for (let i = tailLen - 22; i >= 0; i--) {
+      if (tail.readUInt32LE(i) === 0x06054b50) {
+        eocdPos = i;
+        break;
+      }
+    }
+    if (eocdPos < 0) return {};
+
+    const cdSize = tail.readUInt32LE(eocdPos + 12);
+    const cdOffset = tail.readUInt32LE(eocdPos + 16);
+    if (cdOffset + cdSize > fileSize || cdSize > 16 * 1024 * 1024) return {};
+
+    const cd = Buffer.allocUnsafe(cdSize);
+    fs.readSync(fd, cd, 0, cdSize, cdOffset);
+
+    let pos = 0;
+    while (pos + 46 <= cd.length) {
+      if (cd.readUInt32LE(pos) !== 0x02014b50) break;
+      const method = cd.readUInt16LE(pos + 10);
+      const compSize = cd.readUInt32LE(pos + 20);
+      const nameLen = cd.readUInt16LE(pos + 28);
+      const extraLen = cd.readUInt16LE(pos + 30);
+      const commentLen = cd.readUInt16LE(pos + 32);
+      const localHdrOff = cd.readUInt32LE(pos + 42);
+      const name = cd.subarray(pos + 46, pos + 46 + nameLen).toString('utf8');
+      pos += 46 + nameLen + extraLen + commentLen;
+
+      if (name === 'AndroidManifest.xml' && compSize > 0 && compSize < 4 * 1024 * 1024) {
+        const lfh = Buffer.allocUnsafe(30);
+        fs.readSync(fd, lfh, 0, 30, localHdrOff);
+        if (lfh.readUInt32LE(0) !== 0x04034b50) return {};
+        const lNameLen = lfh.readUInt16LE(26);
+        const lExtraLen = lfh.readUInt16LE(28);
+        const dataOff = localHdrOff + 30 + lNameLen + lExtraLen;
+        if (dataOff + compSize > fileSize) return {};
+        const compBuf = Buffer.allocUnsafe(compSize);
+        fs.readSync(fd, compBuf, 0, compSize, dataOff);
+        const rawXml = method === 8 ? zlib.inflateRawSync(compBuf) : method === 0 ? compBuf : null;
+        if (rawXml) {
+          return parseBinaryAndroidManifest(rawXml);
+        }
+        return {};
+      }
+    }
+    return {};
+  } catch {
+    return {};
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function isPontProAuthorized(req: AuthenticatedRequest): boolean {
+  if (req.authSession && req.authSession.jti !== 'open-source-guest') {
+    return true;
+  }
+  const licenseKey = String(req.header('x-license-key') || req.query.licenseKey || '').trim();
+  const hwid = String(req.header('x-device-hwid') || req.query.hwid || '').trim();
+  if (!licenseKey) return false;
+  const check = saasDatabase.verifyLicenseOrDemo({ key: licenseKey, hwid });
+  return Boolean(check.valid && check.subscriber);
+}
+
+async function resolveAndHashPontApp(spec: PontCatalogSpec): Promise<PontResolvedApkMeta | null> {
+  const isAutoProdz = spec.packSpec.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase();
+  if (isAutoProdz) {
+    const vaultFile = spec.isAutoProdzStandard
+      ? saasDatabase.findActiveAutoProdzStandardFile()
+      : saasDatabase.findActiveVaultFileForRepo(AUTOPRODZ_REPO);
+    if (vaultFile && fs.existsSync(vaultFile.filePath)) {
+      const manifest = inspectAndroidManifestFromApkFile(vaultFile.filePath);
+      const sha256 =
+        vaultFile.sha256 ||
+        crypto.createHash('sha256').update(fs.readFileSync(vaultFile.filePath)).digest('hex');
+      return {
+        packageName: manifest.packageName || spec.defaultPackageName,
+        minSdk: manifest.minSdk || spec.defaultMinSdk,
+        versionName: vaultFile.version || '1.2',
+        sizeBytes: vaultFile.sizeBytes || fs.statSync(vaultFile.filePath).size,
+        sha256: sha256.toLowerCase(),
+        downloadUrl: '',
+        expiresAtMs: Date.now() + 30 * 60_000,
+      };
+    }
+    const ghApk = await fetchAutoProdzApkFromPrivateGithub(spec.isAutoProdzStandard ? 'standard' : 'pro');
+    if (ghApk) {
+      const tmpPath = path.join(os.tmpdir(), `pont_${spec.id}_${Date.now()}.apk`);
+      try {
+        fs.writeFileSync(tmpPath, ghApk);
+        const manifest = inspectAndroidManifestFromApkFile(tmpPath);
+        const sha256 = crypto.createHash('sha256').update(ghApk).digest('hex');
+        return {
+          packageName: manifest.packageName || spec.defaultPackageName,
+          minSdk: manifest.minSdk || spec.defaultMinSdk,
+          versionName: spec.isAutoProdzStandard ? '1.2-standard' : '1.2-pro',
+          sizeBytes: ghApk.length,
+          sha256,
+          downloadUrl: '',
+          expiresAtMs: Date.now() + 15 * 60_000,
+        };
+      } finally {
+        try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+      }
+    }
+    return null;
+  }
+
+  const localMatch = saasDatabase.findActiveVaultFileForRepo(spec.packSpec.repo);
+  if (localMatch && fs.existsSync(localMatch.filePath)) {
+    const manifest = inspectAndroidManifestFromApkFile(localMatch.filePath);
+    const sha256 =
+      localMatch.sha256 ||
+      crypto.createHash('sha256').update(fs.readFileSync(localMatch.filePath)).digest('hex');
+    return {
+      packageName: manifest.packageName || spec.defaultPackageName,
+      minSdk: manifest.minSdk || spec.defaultMinSdk,
+      versionName: localMatch.version || '1.0',
+      sizeBytes: localMatch.sizeBytes || fs.statSync(localMatch.filePath).size,
+      sha256: sha256.toLowerCase(),
+      downloadUrl: '',
+      expiresAtMs: Date.now() + 30 * 60_000,
+    };
+  }
+
+  const resolved = await resolvePackAppAsset(spec.packSpec);
+  if (!resolved.ok) return null;
+
+  const cacheKey = `${spec.id}|${resolved.downloadUrl}`;
+  const cached = pontResolvedApkCache.get(cacheKey);
+  if (cached && cached.expiresAtMs > Date.now()) {
+    return cached;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 35_000);
+  const tmpPath = path.join(os.tmpdir(), `pont_hash_${spec.id}_${Date.now()}.apk`);
+  const MAX_PONT_APK_BYTES = 220 * 1024 * 1024;
+  try {
+    const streamRes = await openVerifiedPack4Stream(resolved.downloadUrl, controller.signal);
+    if (!streamRes || !streamRes.ok || !streamRes.body) return null;
+
+    const hash = crypto.createHash('sha256');
+    const ws = fs.createWriteStream(tmpPath);
+    let totalBytes = 0;
+    const reader = streamRes.body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength > 0) {
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_PONT_APK_BYTES) {
+            controller.abort();
+            return null;
+          }
+          const chunkBuf = Buffer.from(value);
+          hash.update(chunkBuf);
+          ws.write(chunkBuf);
+        }
+      }
+      await new Promise<void>((resolve, reject) => {
+        ws.on('finish', resolve);
+        ws.on('error', reject);
+        ws.end();
+      });
+    } finally {
+      ws.destroy();
+    }
+
+    if (totalBytes < 4096) return null;
+    const actualSha256 = hash.digest('hex').toLowerCase();
+    if (resolved.sha256 && resolved.sha256.toLowerCase() !== actualSha256) {
+      return null;
+    }
+    const manifest = inspectAndroidManifestFromApkFile(tmpPath);
+    const meta: PontResolvedApkMeta = {
+      packageName: manifest.packageName || spec.defaultPackageName,
+      minSdk: manifest.minSdk || spec.defaultMinSdk,
+      versionName: resolved.version || '1.0',
+      sizeBytes: totalBytes,
+      sha256: actualSha256,
+      downloadUrl: resolved.downloadUrl,
+      expiresAtMs: Date.now() + 30 * 60_000,
+    };
+    pontResolvedApkCache.set(cacheKey, meta);
+    return meta;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+    try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+  }
+}
+
+app.get('/api/pont/catalog', openAccessOrAuth, (req: AuthenticatedRequest, res) => {
+  const proAuthorized = isPontProAuthorized(req);
+  const apps = PONT_MULTIMEDIA_CATALOG.map((spec) => {
+    const isAutoProdz = spec.packSpec.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase();
+    const vaultFile = isAutoProdz
+      ? (spec.isAutoProdzStandard
+          ? saasDatabase.findActiveAutoProdzStandardFile()
+          : saasDatabase.findActiveVaultFileForRepo(AUTOPRODZ_REPO))
+      : saasDatabase.findActiveVaultFileForRepo(spec.packSpec.repo);
+
+    let cachedMeta: PontResolvedApkMeta | undefined;
+    for (const [k, v] of pontResolvedApkCache.entries()) {
+      if (k.startsWith(`${spec.id}|`) && v.expiresAtMs > Date.now()) {
+        cachedMeta = v;
+        break;
+      }
+    }
+
+    const entry = OFFICIAL_GITHUB_REPOS.find(
+      (r) => r.repo.toLowerCase() === spec.packSpec.repo.toLowerCase()
+    );
+    const cachedGh = !isAutoProdz && entry ? githubReleasesCache.get(entry.repo) : undefined;
+    const hint = (spec.packSpec.assetHint || '').toLowerCase();
+    const ghAsset =
+      cachedGh?.assets && cachedGh.assets.length > 0
+        ? (hint ? cachedGh.assets.find((a) => a.name.toLowerCase().includes(hint)) : undefined) ||
+          cachedGh.assets[0]
+        : undefined;
+    const cachedFdroid = spec.packSpec.fdroidPackage
+      ? fdroidPackageCache.get(spec.packSpec.fdroidPackage)
+      : undefined;
+
+    const versionName =
+      vaultFile?.version ||
+      cachedMeta?.versionName ||
+      ghAsset?.releaseTag ||
+      cachedFdroid?.version ||
+      (isAutoProdz ? '1.2' : 'latest');
+
+    const sizeBytes = vaultFile?.sizeBytes || cachedMeta?.sizeBytes || ghAsset?.sizeBytes || 0;
+    const sha256 = (vaultFile?.sha256 || cachedMeta?.sha256 || ghAsset?.sha256 || '').toLowerCase();
+    const packageName = cachedMeta?.packageName || spec.defaultPackageName;
+    const minSdk = cachedMeta?.minSdk || spec.defaultMinSdk;
+    const locked = Boolean(spec.requiresLicense && !proAuthorized);
+
+    return {
+      id: spec.id,
+      category: spec.category,
+      name: spec.name,
+      packageName,
+      versionName,
+      sizeBytes,
+      source: spec.sourceLabel,
+      sha256,
+      apkUrl: locked ? '' : `/api/pont/apk/${spec.id}`,
+      minSdk,
+      requiresLicense: Boolean(spec.requiresLicense),
+      locked,
+    };
+  });
+
+  return res.json({
+    success: true,
+    generatedAt: Date.now(),
+    apps,
+  });
+});
+
+app.get('/api/pont/prepare/:id', openAccessOrAuth, async (req: AuthenticatedRequest, res) => {
+  const id = String(req.params.id || '').trim();
+  const spec = PONT_MULTIMEDIA_CATALOG.find((s) => s.id === id);
+  if (!spec) {
+    return res.status(404).json({ success: false, error: 'Application introuvable dans le catalogue.' });
+  }
+  if (spec.requiresLicense && !isPontProAuthorized(req)) {
+    return res.status(401).json({ success: false, error: 'Licence Pro requise.' });
+  }
+  const meta = await resolveAndHashPontApp(spec);
+  if (!meta) {
+    return res.status(502).json({ success: false, error: 'Impossible de vérifier le paquet source.' });
+  }
+  return res.json({
+    success: true,
+    app: {
+      id: spec.id,
+      category: spec.category,
+      name: spec.name,
+      packageName: meta.packageName,
+      versionName: meta.versionName,
+      sizeBytes: meta.sizeBytes,
+      source: spec.sourceLabel,
+      sha256: meta.sha256,
+      apkUrl: `/api/pont/apk/${spec.id}`,
+      minSdk: meta.minSdk,
+      requiresLicense: Boolean(spec.requiresLicense),
+      locked: false,
+    },
+  });
+});
+
+app.get('/api/pont/apk/:id', openAccessOrAuth, async (req: AuthenticatedRequest, res) => {
+  const id = String(req.params.id || '').trim();
+  const spec = PONT_MULTIMEDIA_CATALOG.find((s) => s.id === id);
+  if (!spec) {
+    return res.status(404).json({ success: false, error: 'Application introuvable.' });
+  }
+  if (spec.requiresLicense && !isPontProAuthorized(req)) {
+    return res.status(401).json({ success: false, error: 'Licence Pro requise.' });
+  }
+
+  const isAutoProdz = spec.packSpec.repo.toLowerCase() === AUTOPRODZ_REPO.toLowerCase();
+  const vaultFile = isAutoProdz
+    ? (spec.isAutoProdzStandard
+        ? saasDatabase.findActiveAutoProdzStandardFile()
+        : saasDatabase.findActiveVaultFileForRepo(AUTOPRODZ_REPO))
+    : saasDatabase.findActiveVaultFileForRepo(spec.packSpec.repo);
+
+  if (vaultFile && fs.existsSync(vaultFile.filePath)) {
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', `attachment; filename="${spec.id}.apk"`);
+    if (vaultFile.sha256) res.setHeader('X-AutoPro-Sha256', vaultFile.sha256);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.sendFile(vaultFile.filePath);
+  }
+
+  if (isAutoProdz) {
+    const ghApk = await fetchAutoProdzApkFromPrivateGithub(spec.isAutoProdzStandard ? 'standard' : 'pro');
+    if (ghApk) {
+      const sha256 = crypto.createHash('sha256').update(ghApk).digest('hex');
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader('Content-Disposition', `attachment; filename="${spec.id}.apk"`);
+      res.setHeader('Content-Length', String(ghApk.length));
+      res.setHeader('X-AutoPro-Sha256', sha256);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.send(ghApk);
+    }
+    return res.status(503).json({ success: false, error: 'Paquet AutoProdz indisponible.' });
+  }
+
+  const resolved = await resolvePackAppAsset(spec.packSpec);
+  if (!resolved.ok) {
+    return res.status(502).json({ success: false, error: resolved.error });
+  }
+
+  const controller = new AbortController();
+  const onClose = () => controller.abort();
+  req.on('close', onClose);
+  try {
+    const streamRes = await openVerifiedPack4Stream(resolved.downloadUrl, controller.signal);
+    if (!streamRes || !streamRes.ok || !streamRes.body) {
+      return res.status(502).json({ success: false, error: 'Flux source indisponible.' });
+    }
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', `attachment; filename="${spec.id}.apk"`);
+    const upstreamLen = Number(streamRes.headers.get('content-length') || resolved.sizeBytes || 0);
+    if (upstreamLen > 0) {
+      res.setHeader('Content-Length', String(upstreamLen));
+    }
+    res.setHeader('Cache-Control', 'no-store');
+
+    const reader = streamRes.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0 && !res.destroyed) {
+        if (!res.write(Buffer.from(value))) {
+          await new Promise<void>((resolve) => res.once('drain', resolve));
+        }
+      }
+    }
+    if (!res.destroyed) res.end();
+  } catch {
+    if (!res.headersSent) {
+      return res.status(502).json({ success: false, error: 'Erreur de transfert APK.' });
+    }
+    res.end();
+  } finally {
+    req.off('close', onClose);
+  }
 });
 
 // ==========================================

@@ -57,6 +57,24 @@ fun mapAdbFailureToStringRes(cause: AdbFailureCause, detail: String = ""): PontC
     }
 }
 
+data class InstalledPackageInfo(
+    val packageName: String,
+    val versionName: String,
+    val apkPath: String,
+)
+
+sealed class AdbTransferResult {
+    object Ok : AdbTransferResult()
+    data class Failed(val detail: String) : AdbTransferResult()
+}
+
+sealed class AdbInstallResult {
+    object Success : AdbInstallResult()
+    object InsufficientSpace : AdbInstallResult()
+    object SignatureConflict : AdbInstallResult()
+    data class Failed(val detail: String) : AdbInstallResult()
+}
+
 interface AdbClient {
     fun isTcpPortOpen(host: String, port: Int, timeoutMs: Int = 3000): Boolean
     fun connectWifi(
@@ -68,6 +86,12 @@ interface AdbClient {
     fun disconnect()
     fun cancelCurrentConnection()
     fun readDeviceInfo(): DeviceInfo?
+    fun getInstalledPackageInfo(packageName: String): InstalledPackageInfo?
+    fun getFreeSpaceKb(remoteDir: String = "/data/local/tmp"): Long?
+    fun pullFile(remotePath: String, localFile: File): AdbTransferResult
+    fun pushFile(localFile: File, remotePath: String): AdbTransferResult
+    fun installRemoteApk(remoteApkPath: String): AdbInstallResult
+    fun removeRemoteTempFile(remotePath: String)
 }
 
 object AdbRsaKeyStore {
@@ -363,22 +387,24 @@ class WifiAdbClient(
         return fallback
     }
 
+    private val nextLocalStreamId = java.util.concurrent.atomic.AtomicInteger(100)
+
     @Synchronized
-    override fun readDeviceInfo(): DeviceInfo? {
+    private fun executeShell(command: String, timeoutMs: Long = 8000L): String? {
         val sock = activeSocket.get() ?: return null
         if (sock.isClosed || !sock.isConnected) return null
         return runCatching {
-            sock.soTimeout = 6000
+            sock.soTimeout = timeoutMs.toInt().coerceAtLeast(1000)
             val out = sock.getOutputStream()
             val input = sock.getInputStream()
-            val localId = 101
-            val cmd = "shell:echo \"MODEL=$(getprop ro.product.model)\";echo \"PLAT=$(getprop ro.board.platform)\";echo \"REL=$(getprop ro.build.version.release)\";echo \"FP=$(getprop ro.build.fingerprint)\"\u0000"
-            out.write(buildAdbPacket(A_OPEN, localId, 0, cmd.toByteArray(Charsets.UTF_8)))
+            val localId = nextLocalStreamId.incrementAndGet()
+            val payload = "shell:$command\u0000".toByteArray(Charsets.UTF_8)
+            out.write(buildAdbPacket(A_OPEN, localId, 0, payload))
             out.flush()
 
             var remoteId = 0
             val textOut = StringBuilder()
-            val deadline = System.currentTimeMillis() + 6000L
+            val deadline = System.currentTimeMillis() + timeoutMs
             while (System.currentTimeMillis() < deadline) {
                 val pkt = readAdbPacket(input)
                 when (pkt.command) {
@@ -406,23 +432,308 @@ class WifiAdbClient(
                     }
                 }
             }
-
-            val lines = textOut.toString().lines()
-            fun extract(prefix: String): String {
-                return lines.firstOrNull { it.startsWith(prefix) }
-                    ?.removePrefix(prefix)
-                    ?.trim()
-                    ?.ifEmpty { "unknown" }
-                    ?: "unknown"
-            }
-
-            DeviceInfo(
-                model = extract("MODEL="),
-                platform = extract("PLAT="),
-                androidRelease = extract("REL="),
-                buildFingerprint = extract("FP="),
-            )
+            textOut.toString()
         }.getOrNull()
+    }
+
+    @Synchronized
+    override fun readDeviceInfo(): DeviceInfo? {
+        val raw = executeShell(
+            "echo \"MODEL=\$(getprop ro.product.model)\";echo \"PLAT=\$(getprop ro.board.platform)\";echo \"REL=\$(getprop ro.build.version.release)\";echo \"FP=\$(getprop ro.build.fingerprint)\"",
+            timeoutMs = 6000L,
+        ) ?: return null
+
+        val lines = raw.lines()
+        fun extract(prefix: String): String {
+            return lines.firstOrNull { it.startsWith(prefix) }
+                ?.removePrefix(prefix)
+                ?.trim()
+                ?.ifEmpty { "unknown" }
+                ?: "unknown"
+        }
+
+        return DeviceInfo(
+            model = extract("MODEL="),
+            platform = extract("PLAT="),
+            androidRelease = extract("REL="),
+            buildFingerprint = extract("FP="),
+        )
+    }
+
+    @Synchronized
+    override fun getInstalledPackageInfo(packageName: String): InstalledPackageInfo? {
+        if (!PACKAGE_NAME_REGEX.matches(packageName)) return null
+        val output = executeShell(
+            "pm path $packageName; dumpsys package $packageName | grep -m1 versionName",
+            timeoutMs = 8000L,
+        ) ?: return null
+        val pathLine = output.lines()
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("package:") && it.endsWith(".apk") }
+            ?: return null
+        val apkPath = pathLine.removePrefix("package:").trim()
+        val versionLine = output.lines()
+            .map { it.trim() }
+            .firstOrNull { it.contains("versionName=") }
+        val versionName = versionLine
+            ?.substringAfter("versionName=")
+            ?.trim()
+            ?.substringBefore(' ')
+            ?.ifEmpty { "unknown" }
+            ?: "unknown"
+        return InstalledPackageInfo(
+            packageName = packageName,
+            versionName = versionName,
+            apkPath = apkPath,
+        )
+    }
+
+    @Synchronized
+    override fun getFreeSpaceKb(remoteDir: String): Long? {
+        if (!SAFE_TMP_DIR_REGEX.matches(remoteDir)) return null
+        val output = executeShell("df -k $remoteDir", timeoutMs = 6000L) ?: return null
+        val lines = output.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.size < 2) return null
+        val parts = lines.last().split(Regex("\\s+"))
+        // POSIX/toybox df -k: Filesystem 1K-blocks Used Available Use% Mounted
+        val availToken = if (parts.size >= 4) parts[3] else return null
+        return availToken.removeSuffix("K").toLongOrNull()
+    }
+
+    @Synchronized
+    override fun pullFile(remotePath: String, localFile: File): AdbTransferResult {
+        if (!SAFE_READABLE_APK_REGEX.matches(remotePath)) {
+            return AdbTransferResult.Failed("Chemin APK distant refusé")
+        }
+        val sock = activeSocket.get() ?: return AdbTransferResult.Failed("Non connecté")
+        if (sock.isClosed || !sock.isConnected) return AdbTransferResult.Failed("Connexion fermée")
+
+        return runCatching {
+            sock.soTimeout = 30_000
+            val out = sock.getOutputStream()
+            val input = sock.getInputStream()
+            val localId = nextLocalStreamId.incrementAndGet()
+            val remoteId = openSyncStream(out, input, localId)
+                ?: return@runCatching AdbTransferResult.Failed("Ouverture sync impossible")
+
+            try {
+                val pathBytes = remotePath.toByteArray(Charsets.UTF_8)
+                sendSyncChunk(out, input, localId, remoteId, buildSyncFrame("RECV", pathBytes.size, pathBytes))
+
+                localFile.parentFile?.mkdirs()
+                val reader = SyncStreamReader(input, out, localId, remoteId)
+                localFile.outputStream().buffered().use { fos ->
+                    while (true) {
+                        val tagBytes = reader.readBytes(4)
+                        val tag = String(tagBytes, Charsets.US_ASCII)
+                        val len = ByteBuffer.wrap(reader.readBytes(4)).order(ByteOrder.LITTLE_ENDIAN).int
+                        when (tag) {
+                            "DATA" -> {
+                                if (len < 0 || len > MAX_ADB_DATA) {
+                                    throw IOException("Taille DATA sync invalide: $len")
+                                }
+                                if (len > 0) {
+                                    fos.write(reader.readBytes(len))
+                                }
+                            }
+                            "DONE" -> break
+                            "FAIL" -> {
+                                val msg = if (len in 1..4096) String(reader.readBytes(len), Charsets.UTF_8) else "FAIL"
+                                return@runCatching AdbTransferResult.Failed(msg)
+                            }
+                            else -> throw IOException("Trame sync inattendue: $tag")
+                        }
+                    }
+                }
+                sendSyncQuit(out, localId, remoteId)
+                AdbTransferResult.Ok
+            } finally {
+                closeSyncStream(out, localId, remoteId)
+            }
+        }.getOrElse { exc ->
+            runCatching { localFile.delete() }
+            AdbTransferResult.Failed(exc.message ?: "pull")
+        }
+    }
+
+    @Synchronized
+    override fun pushFile(localFile: File, remotePath: String): AdbTransferResult {
+        if (!SAFE_TMP_APK_REGEX.matches(remotePath)) {
+            return AdbTransferResult.Failed("Destination refusée")
+        }
+        if (!localFile.isFile || localFile.length() <= 0L) {
+            return AdbTransferResult.Failed("Fichier APK local introuvable")
+        }
+        val sock = activeSocket.get() ?: return AdbTransferResult.Failed("Non connecté")
+        if (sock.isClosed || !sock.isConnected) return AdbTransferResult.Failed("Connexion fermée")
+
+        return runCatching {
+            sock.soTimeout = 45_000
+            val out = sock.getOutputStream()
+            val input = sock.getInputStream()
+            val localId = nextLocalStreamId.incrementAndGet()
+            val remoteId = openSyncStream(out, input, localId)
+                ?: return@runCatching AdbTransferResult.Failed("Ouverture sync impossible")
+
+            try {
+                // Mode S_IFREG | 0644 = 33188
+                val specBytes = "$remotePath,33188".toByteArray(Charsets.UTF_8)
+                sendSyncChunk(out, input, localId, remoteId, buildSyncFrame("SEND", specBytes.size, specBytes))
+
+                val buf = ByteArray(SYNC_CHUNK_SIZE)
+                localFile.inputStream().use { fis ->
+                    while (true) {
+                        val read = fis.read(buf)
+                        if (read <= 0) break
+                        val slice = if (read == buf.size) buf else buf.copyOf(read)
+                        sendSyncChunk(out, input, localId, remoteId, buildSyncFrame("DATA", read, slice))
+                    }
+                }
+                val mtime = (localFile.lastModified() / 1000L).toInt()
+                sendSyncChunk(out, input, localId, remoteId, buildSyncFrame("DONE", mtime, ByteArray(0)))
+
+                val reader = SyncStreamReader(input, out, localId, remoteId)
+                val tag = String(reader.readBytes(4), Charsets.US_ASCII)
+                val len = ByteBuffer.wrap(reader.readBytes(4)).order(ByteOrder.LITTLE_ENDIAN).int
+                if (tag == "OKAY") {
+                    sendSyncQuit(out, localId, remoteId)
+                    AdbTransferResult.Ok
+                } else {
+                    val msg = if (tag == "FAIL" && len in 1..4096) {
+                        String(reader.readBytes(len), Charsets.UTF_8)
+                    } else {
+                        tag
+                    }
+                    AdbTransferResult.Failed(msg)
+                }
+            } finally {
+                closeSyncStream(out, localId, remoteId)
+            }
+        }.getOrElse { exc ->
+            AdbTransferResult.Failed(exc.message ?: "push")
+        }
+    }
+
+    @Synchronized
+    override fun installRemoteApk(remoteApkPath: String): AdbInstallResult {
+        if (!SAFE_TMP_APK_REGEX.matches(remoteApkPath)) {
+            return AdbInstallResult.Failed("Chemin temporaire invalide")
+        }
+        val output = executeShell("pm install -r \"$remoteApkPath\"", timeoutMs = 120_000L)
+            ?: return AdbInstallResult.Failed("Connexion interrompue pendant pm install")
+        val trimmed = output.trim()
+        return parsePmInstallOutput(trimmed)
+    }
+
+    @Synchronized
+    override fun removeRemoteTempFile(remotePath: String) {
+        if (!SAFE_TMP_APK_REGEX.matches(remotePath)) return
+        executeShell("rm -f \"$remotePath\"", timeoutMs = 5000L)
+    }
+
+    private fun openSyncStream(
+        out: java.io.OutputStream,
+        input: InputStream,
+        localId: Int,
+    ): Int? {
+        out.write(buildAdbPacket(A_OPEN, localId, 0, "sync:\u0000".toByteArray(Charsets.UTF_8)))
+        out.flush()
+        val deadline = System.currentTimeMillis() + 6000L
+        while (System.currentTimeMillis() < deadline) {
+            val pkt = readAdbPacket(input)
+            if (pkt.arg1 != localId) continue
+            if (pkt.command == A_OKAY) return pkt.arg0
+            if (pkt.command == A_CLSE) return null
+        }
+        return null
+    }
+
+    private fun sendSyncChunk(
+        out: java.io.OutputStream,
+        input: InputStream,
+        localId: Int,
+        remoteId: Int,
+        data: ByteArray,
+    ) {
+        var offset = 0
+        while (offset < data.size) {
+            val len = minOf(SYNC_CHUNK_SIZE, data.size - offset)
+            val chunk = data.copyOfRange(offset, offset + len)
+            out.write(buildAdbPacket(A_WRTE, localId, remoteId, chunk))
+            out.flush()
+            while (true) {
+                val pkt = readAdbPacket(input)
+                if (pkt.arg1 != localId) continue
+                if (pkt.command == A_OKAY) break
+                if (pkt.command == A_CLSE) throw IOException("Flux ADB sync fermé par le poste")
+            }
+            offset += len
+        }
+    }
+
+    private fun sendSyncQuit(out: java.io.OutputStream, localId: Int, remoteId: Int) {
+        runCatching {
+            out.write(buildAdbPacket(A_WRTE, localId, remoteId, buildSyncFrame("QUIT", 0, ByteArray(0))))
+            out.flush()
+        }
+    }
+
+    private fun closeSyncStream(out: java.io.OutputStream, localId: Int, remoteId: Int) {
+        runCatching {
+            out.write(buildAdbPacket(A_CLSE, localId, remoteId, ByteArray(0)))
+            out.flush()
+        }
+    }
+
+    private fun buildSyncFrame(id: String, arg: Int, data: ByteArray): ByteArray {
+        val header = ByteBuffer.allocate(8 + data.size).order(ByteOrder.LITTLE_ENDIAN)
+        header.put(id.toByteArray(Charsets.US_ASCII), 0, 4)
+        header.putInt(arg)
+        if (data.isNotEmpty()) header.put(data)
+        return header.array()
+    }
+
+    private inner class SyncStreamReader(
+        private val input: InputStream,
+        private val out: java.io.OutputStream,
+        private val localId: Int,
+        private val remoteId: Int,
+    ) {
+        private var currentChunk: ByteArray = ByteArray(0)
+        private var offset: Int = 0
+
+        fun readBytes(count: Int): ByteArray {
+            val result = ByteArray(count)
+            var filled = 0
+            while (filled < count) {
+                if (offset >= currentChunk.size) {
+                    val pkt = readNextWrte()
+                    currentChunk = pkt
+                    offset = 0
+                }
+                val avail = currentChunk.size - offset
+                val toCopy = minOf(avail, count - filled)
+                System.arraycopy(currentChunk, offset, result, filled, toCopy)
+                offset += toCopy
+                filled += toCopy
+            }
+            return result
+        }
+
+        private fun readNextWrte(): ByteArray {
+            while (true) {
+                val pkt = readAdbPacket(input)
+                if (pkt.arg1 != localId) continue
+                when (pkt.command) {
+                    A_WRTE -> {
+                        out.write(buildAdbPacket(A_OKAY, localId, remoteId, ByteArray(0)))
+                        out.flush()
+                        if (pkt.payload.isNotEmpty()) return pkt.payload
+                    }
+                    A_CLSE -> throw EOFException("ADB sync fermé")
+                }
+            }
+        }
     }
 
     companion object {
@@ -434,8 +745,28 @@ class WifiAdbClient(
         private const val A_WRTE = 0x45545257
         private const val ADB_VERSION = 0x01000001
         private const val MAX_ADB_DATA = 262144
+        private const val SYNC_CHUNK_SIZE = 65536
         private const val ADB_AUTH_TOKEN = 1
         private const val ADB_AUTH_SIGNATURE = 2
         private const val ADB_AUTH_RSAPUBLICKEY = 3
+
+        private val PACKAGE_NAME_REGEX = Regex("^[A-Za-z0-9_.]+$")
+        private val SAFE_TMP_DIR_REGEX = Regex("^/data/local/tmp$")
+        private val SAFE_TMP_APK_REGEX = Regex("^/data/local/tmp/[A-Za-z0-9_.-]+\\.apk$")
+        private val SAFE_READABLE_APK_REGEX =
+            Regex("^/(data|system|product|vendor|apex|oem)/[A-Za-z0-9_.@=~-]+(/[A-Za-z0-9_.@=~-]+)*\\.apk$")
+
+        fun parsePmInstallOutput(output: String): AdbInstallResult {
+            val upper = output.uppercase()
+            return when {
+                upper.contains("SUCCESS") -> AdbInstallResult.Success
+                upper.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") ||
+                    upper.contains("NO SPACE LEFT") -> AdbInstallResult.InsufficientSpace
+                upper.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") ||
+                    upper.contains("INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES") ||
+                    upper.contains("INSTALL_FAILED_VERSION_DOWNGRADE") -> AdbInstallResult.SignatureConflict
+                else -> AdbInstallResult.Failed(output.ifBlank { "pm install failed" })
+            }
+        }
     }
 }

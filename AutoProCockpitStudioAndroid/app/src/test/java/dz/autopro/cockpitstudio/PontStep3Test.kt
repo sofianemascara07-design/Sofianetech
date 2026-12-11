@@ -46,6 +46,12 @@ class PontStep3Test {
         }
 
         override fun readDeviceInfo() = null
+        override fun getInstalledPackageInfo(packageName: String) = null
+        override fun getFreeSpaceKb(remoteDir: String) = 1_000_000L
+        override fun pullFile(remotePath: String, localFile: File) = dz.autopro.cockpitstudio.pont.AdbTransferResult.Ok
+        override fun pushFile(localFile: File, remotePath: String) = dz.autopro.cockpitstudio.pont.AdbTransferResult.Ok
+        override fun installRemoteApk(remoteApkPath: String) = dz.autopro.cockpitstudio.pont.AdbInstallResult.Success
+        override fun removeRemoteTempFile(remotePath: String) = Unit
     }
 
     private fun newVmAtStep3(fakeClient: FakeAdbClient): PontAssistantViewModel {

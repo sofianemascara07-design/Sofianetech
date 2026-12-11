@@ -31,6 +31,12 @@ class PontStep4Test {
         override fun disconnect() = Unit
         override fun cancelCurrentConnection() = Unit
         override fun readDeviceInfo(): DeviceInfo? = deviceInfo
+        override fun getInstalledPackageInfo(packageName: String) = null
+        override fun getFreeSpaceKb(remoteDir: String) = 1_000_000L
+        override fun pullFile(remotePath: String, localFile: File) = dz.autopro.cockpitstudio.pont.AdbTransferResult.Ok
+        override fun pushFile(localFile: File, remotePath: String) = dz.autopro.cockpitstudio.pont.AdbTransferResult.Ok
+        override fun installRemoteApk(remoteApkPath: String) = dz.autopro.cockpitstudio.pont.AdbInstallResult.Success
+        override fun removeRemoteTempFile(remotePath: String) = Unit
     }
 
     private fun findWhitelistFile(): File {

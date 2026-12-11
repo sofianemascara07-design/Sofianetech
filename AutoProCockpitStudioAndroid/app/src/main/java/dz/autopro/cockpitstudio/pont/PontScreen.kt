@@ -2,10 +2,13 @@ package dz.autopro.cockpitstudio.pont
 
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -22,7 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dz.autopro.cockpitstudio.BuildConfig
+import dz.autopro.cockpitstudio.LicenseManager
 import dz.autopro.cockpitstudio.R
+import java.io.File
 import java.util.concurrent.Executors
 
 private val PontDarkColors = darkColorScheme(
@@ -40,12 +47,44 @@ fun PontScreen(
     viewModel: PontAssistantViewModel? = null,
 ) {
     val appContext = LocalContext.current.applicationContext
-    val resolvedViewModel = viewModel ?: remember(appContext) {
+    val sharedAdbClient = remember(appContext) { WifiAdbClient(appContext) }
+    val backupStore = remember(appContext) { PontBackupStore(appContext) }
+    val licenseManager = remember(appContext) { LicenseManager(appContext) }
+    val resolvedViewModel = viewModel ?: remember(appContext, sharedAdbClient) {
         val mainHandler = Handler(Looper.getMainLooper())
         PontAssistantViewModel(
-            adbClient = WifiAdbClient(appContext),
+            adbClient = sharedAdbClient,
             ioExecutor = Executors.newSingleThreadExecutor(),
             mainDispatcher = { task -> mainHandler.post(task) },
+        )
+    }
+    val installer = remember(appContext, sharedAdbClient, backupStore, licenseManager) {
+        val licState = { licenseManager.loadCachedState() }
+        PontAppInstaller(
+            adbClient = sharedAdbClient,
+            backupStore = backupStore,
+            cacheDir = File(appContext.cacheDir, "pont_downloads"),
+            metadataReader = AndroidApkMetadataReader(appContext),
+            downloader = CatalogDownloader { app, destFile, isCancelled ->
+                val lic = licState()
+                val resolvedUrl = PontCatalogRepository.resolveApkUrl(BuildConfig.LICENSE_API_BASE, app.apkUrl)
+                PontCatalogRepository.downloadApkToFile(
+                    resolvedUrl = resolvedUrl,
+                    destFile = destFile,
+                    licenseKey = lic.maskedKey.ifBlank { lic.token },
+                    hwid = lic.hwid,
+                    isCancelled = isCancelled,
+                )
+            },
+            metadataPreparer = AppMetadataPreparer { app ->
+                val lic = licState()
+                PontCatalogRepository.prepareAppMetadata(
+                    apiBaseUrl = BuildConfig.LICENSE_API_BASE,
+                    appId = app.id,
+                    licenseKey = lic.maskedKey.ifBlank { lic.token },
+                    hwid = lic.hwid,
+                )
+            },
         )
     }
     val state = resolvedViewModel.uiState
@@ -173,6 +212,63 @@ fun PontScreen(
                                 onContinueClick = { resolvedViewModel.proceedFromStep4() },
                                 onStopClick = { resolvedViewModel.stopPrecheckAndDisconnect() },
                             )
+                            5 -> PontStep5Screen(
+                                state = state,
+                                onLoadCatalog = {
+                                    resolvedViewModel.loadCatalog {
+                                        val lic = licenseManager.loadCachedState()
+                                        PontCatalogRepository.fetchCatalog(
+                                            apiBaseUrl = BuildConfig.LICENSE_API_BASE,
+                                            licenseKey = lic.maskedKey.ifBlank { lic.token },
+                                            hwid = lic.hwid,
+                                            fallbackContext = appContext,
+                                        ).apps
+                                    }
+                                },
+                                onToggleSelectApp = resolvedViewModel::toggleAppSelection,
+                                onInstallSelectedClick = {
+                                    val sdk = PontCatalogRepository.parseAndroidApiLevel(
+                                        state.precheckEvaluation?.deviceInfo?.androidRelease.orEmpty()
+                                    )
+                                    resolvedViewModel.startSelectedInstall(installer, sdk)
+                                },
+                                onInstallSingleClick = { app ->
+                                    val sdk = PontCatalogRepository.parseAndroidApiLevel(
+                                        state.precheckEvaluation?.deviceInfo?.androidRelease.orEmpty()
+                                    )
+                                    resolvedViewModel.installSingleApp(app, installer, sdk)
+                                },
+                                onCancelInstallClick = resolvedViewModel::cancelInstallation,
+                                onNextClick = { resolvedViewModel.proceedFromStep5() },
+                            )
+                            6 -> Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.pont_step6_title),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = Color.White,
+                                )
+                                Text(
+                                    text = stringResource(id = R.string.pont_step6_success),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Color(0xFF6EE7B7),
+                                )
+                                Text(
+                                    text = stringResource(id = R.string.pont_step6_restart_note),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFF94A3B8),
+                                )
+                                Button(
+                                    onClick = resolvedViewModel::goToPreviousStep,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(text = stringResource(id = R.string.pont_step6_new_install))
+                                }
+                            }
                             else -> Unit
                         }
                     }
