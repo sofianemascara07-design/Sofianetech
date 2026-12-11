@@ -71,9 +71,10 @@ fun PontScreen(
                 PontCatalogRepository.downloadApkToFile(
                     resolvedUrl = resolvedUrl,
                     destFile = destFile,
-                    licenseKey = lic.maskedKey.ifBlank { lic.token },
+                    licenseKey = "",
                     hwid = lic.hwid,
                     isCancelled = isCancelled,
+                    bearerToken = lic.token,
                 )
             },
             metadataPreparer = AppMetadataPreparer { app ->
@@ -81,8 +82,9 @@ fun PontScreen(
                 PontCatalogRepository.prepareAppMetadata(
                     apiBaseUrl = BuildConfig.LICENSE_API_BASE,
                     appId = app.id,
-                    licenseKey = lic.maskedKey.ifBlank { lic.token },
+                    licenseKey = "",
                     hwid = lic.hwid,
+                    bearerToken = lic.token,
                 )
             },
         )
@@ -219,9 +221,10 @@ fun PontScreen(
                                         val lic = licenseManager.loadCachedState()
                                         PontCatalogRepository.fetchCatalog(
                                             apiBaseUrl = BuildConfig.LICENSE_API_BASE,
-                                            licenseKey = lic.maskedKey.ifBlank { lic.token },
+                                            licenseKey = "",
                                             hwid = lic.hwid,
                                             fallbackContext = appContext,
+                                            bearerToken = lic.token,
                                         ).apps
                                     }
                                 },

@@ -374,18 +374,27 @@ jobs:
           LICENSE_API_BASE: ${{ secrets.LICENSE_API_BASE }}
         run: |
           set -o pipefail
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          APP_VER_CODE="${GITHUB_RUN_NUMBER:-1}"
+          APP_VER_NAME="2.0.${APP_VER_CODE}-${SHORT_SHA}"
+          APK_FILENAME="AutoProCockpitStudio-v${APP_VER_NAME}.apk"
+          echo "STUDIO_APK_FILENAME=${APK_FILENAME}" >> "$GITHUB_ENV"
+          echo "STUDIO_APP_VER_NAME=${APP_VER_NAME}" >> "$GITHUB_ENV"
+
           gradle testDebugUnitTest assembleRelease \
             -PrequireReleaseSigning=true \
+            -PAPP_VERSION_CODE="$APP_VER_CODE" \
+            -PAPP_VERSION_NAME="$APP_VER_NAME" \
             -PANDROID_KEYSTORE_PATH="$ANDROID_KEYSTORE_PATH" \
             -PANDROID_KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
             -PANDROID_KEYSTORE_ALIAS="$ANDROID_KEYSTORE_ALIAS" \
             -PANDROID_KEY_ALIAS="$ANDROID_KEY_ALIAS" \
             -PANDROID_KEY_PASSWORD="$ANDROID_KEY_PASSWORD" \
             --console=plain --no-daemon 2>&1 | tee /tmp/gradle-studio.log
-          cp app/build/outputs/apk/release/app-release.apk "${GITHUB_WORKSPACE}/AutoProCockpitStudio.apk"
+          cp app/build/outputs/apk/release/app-release.apk "${GITHUB_WORKSPACE}/${APK_FILENAME}"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --verbose --print-certs "${GITHUB_WORKSPACE}/AutoProCockpitStudio.apk"
+            "$APKSIGNER" verify --verbose --print-certs "${GITHUB_WORKSPACE}/${APK_FILENAME}"
           fi
 
       - name: Publish Gradle Failure Summary
@@ -409,7 +418,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: AutoProCockpitStudio-Android-APK
-          path: AutoProCockpitStudio.apk
+          path: ${{ env.STUDIO_APK_FILENAME }}
           retention-days: 90
 
       - name: Sync Android Studio APK to AutoPro Protected Vault
@@ -426,10 +435,10 @@ jobs:
             if curl -fsS --connect-timeout 25 --max-time 180 --retry 2 --retry-delay 8 -X POST "$STUDIO_URL" \
               -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
               -H "X-AutoPro-Variant: android-apk" \
-              -H "X-AutoPro-Version-Name: 2.0" \
+              -H "X-AutoPro-Version-Name: ${STUDIO_APP_VER_NAME}" \
               -H "Content-Type: application/vnd.android.package-archive" \
-              --data-binary @AutoProCockpitStudio.apk; then
-              echo "AutoProCockpitStudio.apk synchronisé dans le Coffre AutoPro."
+              --data-binary @"${GITHUB_WORKSPACE}/${STUDIO_APK_FILENAME}"; then
+              echo "${STUDIO_APK_FILENAME} synchronisé dans le Coffre AutoPro."
             else
               echo "::warning::Serveur Render indisponible ou en veille : l'APK reste accessible via Artifacts GitHub."
             fi

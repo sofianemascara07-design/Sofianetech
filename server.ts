@@ -5649,6 +5649,9 @@ async function fetchStudioBinaryFromPrivateGithub(
     const targetLower = spec.fileName.toLowerCase();
     const extracted =
       extractEntryFromZipBuffer(outerZip, (n) => path.basename(n).toLowerCase() === targetLower, MAX_BYTES) ||
+      (variant === 'android-apk'
+        ? extractEntryFromZipBuffer(outerZip, (n) => path.basename(n).toLowerCase().endsWith('.apk'), MAX_BYTES)
+        : null) ||
       extractEntryFromZipBuffer(outerZip, (n) => !n.endsWith('/'), MAX_BYTES);
     if (!extracted || extracted.length < 4096) {
       return { buffer: null, reason: `Extraction ZIP impossible (${outerZip.length} octets lus)` };
@@ -5834,8 +5837,13 @@ app.get('/api/vault/cockpit-studio/download', openAccessOrAuth, async (req: Auth
 
   const localFile = saasDatabase.findActiveCockpitStudioFile(variant);
   if (localFile) {
+    const safeVer = (localFile.version || '').trim().replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^v+/i, '');
+    const downloadName =
+      variant === 'android-apk' && safeVer
+        ? `AutoProCockpitStudio-v${safeVer}.apk`
+        : spec.fileName;
     res.setHeader('Content-Type', spec.mime);
-    res.setHeader('Content-Disposition', `attachment; filename="${spec.fileName}"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
     res.setHeader('Cache-Control', 'no-store');
     return res.sendFile(localFile.filePath);
   }

@@ -24,6 +24,11 @@ val ksFile = if (ksPath.isNotBlank()) File(ksPath) else null
 val hasReleaseKeystore =
     ksFile != null && ksFile.isFile && ksFile.length() > 0L && ksStorePass.isNotBlank() && ksAlias.isNotBlank()
 
+val appVersionCode = propOrEnv("APP_VERSION_CODE").toIntOrNull()?.coerceAtLeast(1) ?: 1
+val appVersionName = propOrEnv("APP_VERSION_NAME")
+    .ifEmpty { "2.0" }
+    .replace("\"", "\\\"")
+
 val licenseApiBase = propOrEnv("LICENSE_API_BASE")
     .ifEmpty { "https://autopro-suitebacken.onrender.com" }
     .trimEnd('/')
@@ -37,8 +42,8 @@ android {
         applicationId = "dz.autopro.cockpitstudio"
         minSdk = 21
         targetSdk = 34
-        versionCode = 1
-        versionName = "2.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         multiDexEnabled = true
         buildConfigField("String", "LICENSE_API_BASE", "\"$licenseApiBase\"")
     }

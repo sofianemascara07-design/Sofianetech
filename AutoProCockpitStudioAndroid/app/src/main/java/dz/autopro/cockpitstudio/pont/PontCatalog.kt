@@ -209,6 +209,7 @@ object PontCatalogRepository {
         licenseKey: String,
         hwid: String,
         fallbackContext: Context,
+        bearerToken: String = "",
     ): CatalogLoadOutcome {
         val urlStr = "${apiBaseUrl.trimEnd('/')}/api/pont/catalog"
         val remoteApps = runCatching {
@@ -217,7 +218,10 @@ object PontCatalogRepository {
                 connectTimeout = 8000
                 readTimeout = 10_000
                 setRequestProperty("Accept", "application/json")
-                if (licenseKey.isNotBlank()) setRequestProperty("x-license-key", licenseKey)
+                if (bearerToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $bearerToken")
+                if (licenseKey.isNotBlank() && !licenseKey.contains("*")) {
+                    setRequestProperty("x-license-key", licenseKey)
+                }
                 if (hwid.isNotBlank()) setRequestProperty("x-device-hwid", hwid)
             }
             try {
@@ -244,6 +248,7 @@ object PontCatalogRepository {
         appId: String,
         licenseKey: String,
         hwid: String,
+        bearerToken: String = "",
     ): CatalogApp? {
         val safeId = appId.trim()
         if (!Regex("^[a-z0-9-]+$").matches(safeId)) return null
@@ -254,7 +259,10 @@ object PontCatalogRepository {
                 connectTimeout = 10_000
                 readTimeout = 40_000
                 setRequestProperty("Accept", "application/json")
-                if (licenseKey.isNotBlank()) setRequestProperty("x-license-key", licenseKey)
+                if (bearerToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $bearerToken")
+                if (licenseKey.isNotBlank() && !licenseKey.contains("*")) {
+                    setRequestProperty("x-license-key", licenseKey)
+                }
                 if (hwid.isNotBlank()) setRequestProperty("x-device-hwid", hwid)
             }
             try {
@@ -275,21 +283,56 @@ object PontCatalogRepository {
         licenseKey: String,
         hwid: String,
         isCancelled: () -> Boolean,
+        bearerToken: String = "",
     ): CatalogDownloadResult {
         if (!resolvedUrl.startsWith("https://", ignoreCase = true)) {
             return CatalogDownloadResult.Failed("URL APK non sécurisée")
         }
         return runCatching {
             destFile.parentFile?.mkdirs()
-            val conn = (URL(resolvedUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 12_000
-                readTimeout = 45_000
-                instanceFollowRedirects = false
-                if (licenseKey.isNotBlank()) setRequestProperty("x-license-key", licenseKey)
-                if (hwid.isNotBlank()) setRequestProperty("x-device-hwid", hwid)
-            }
+            val initialHost = URL(resolvedUrl).host
+            var currentUrl = resolvedUrl
+            var activeConn: HttpURLConnection? = null
             try {
+                for (hop in 0..3) {
+                    if (isCancelled()) {
+                        runCatching { destFile.delete() }
+                        return@runCatching CatalogDownloadResult.Cancelled
+                    }
+                    val urlObj = URL(currentUrl)
+                    val sameOrigin = urlObj.host.equals(initialHost, ignoreCase = true)
+                    val conn = (urlObj.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 12_000
+                        readTimeout = 45_000
+                        instanceFollowRedirects = false
+                        if (sameOrigin) {
+                            if (bearerToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $bearerToken")
+                            if (licenseKey.isNotBlank() && !licenseKey.contains("*")) {
+                                setRequestProperty("x-license-key", licenseKey)
+                            }
+                            if (hwid.isNotBlank()) setRequestProperty("x-device-hwid", hwid)
+                        }
+                    }
+                    val code = conn.responseCode
+                    if (code in setOf(301, 302, 303, 307, 308)) {
+                        val location = conn.getHeaderField("Location").orEmpty().trim()
+                        conn.disconnect()
+                        if (location.isEmpty() || hop == 3) {
+                            return@runCatching CatalogDownloadResult.Failed("Redirection HTTP $code")
+                        }
+                        val nextUrl = URL(urlObj, location).toString()
+                        if (!nextUrl.startsWith("https://", ignoreCase = true)) {
+                            return@runCatching CatalogDownloadResult.Failed("Redirection APK non sécurisée")
+                        }
+                        currentUrl = nextUrl
+                        continue
+                    }
+                    activeConn = conn
+                    break
+                }
+                val conn = activeConn
+                    ?: return@runCatching CatalogDownloadResult.Failed("Trop de redirections")
                 if (conn.responseCode !in 200..299) {
                     return@runCatching CatalogDownloadResult.Failed("HTTP ${conn.responseCode}")
                 }
@@ -324,7 +367,7 @@ object PontCatalogRepository {
                     CatalogDownloadResult.Ok
                 }
             } finally {
-                conn.disconnect()
+                activeConn?.disconnect()
             }
         }.getOrElse { exc ->
             runCatching { destFile.delete() }

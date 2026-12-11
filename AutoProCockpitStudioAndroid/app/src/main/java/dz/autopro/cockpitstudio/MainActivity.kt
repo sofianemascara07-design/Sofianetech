@@ -122,7 +122,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#22D3EE"))
         }
         val subtitle = TextView(this).apply {
-            text = "Traduction, Re-signature & Flash APK Android · Anti-Brick §3/§10"
+            text = "Traduction, Re-signature & Flash APK Android · Anti-Brick §3/§10 · v${BuildConfig.VERSION_NAME}"
             textSize = 12f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, dp(2), 0, dp(12))
