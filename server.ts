@@ -308,64 +308,110 @@ const ANTI_HALLUCINATION_SYSTEM_INSTRUCTION = `Tu es l'ingénieur expert automob
 
 // Groq OpenAI-compatible Server Helper (GROQ_API_KEY in Render / .env)
 const callGroqAI = async (prompt: string, jsonMode = false, timeoutMs = 12000): Promise<string | null> => {
-  const groqKey = process.env.GROQ_API_KEY;
-  if (!groqKey || !groqKey.trim()) return null;
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  if (!groqKey) return null;
 
-  const model = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const models = Array.from(
+    new Set([process.env.GROQ_MODEL || 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'])
+  );
+  const perAttemptMs = Math.max(5000, Math.min(timeoutMs, 10000));
+  let lastErr: Error | null = null;
 
-  try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${groqKey.trim()}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION },
-          { role: 'user', content: prompt },
-        ],
-        temperature: 0.0,
-        ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-      }),
-      signal: controller.signal,
-    });
+  for (const model of models) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), perAttemptMs);
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${groqKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION },
+            { role: 'user', content: prompt },
+          ],
+          temperature: 0.0,
+          ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        }),
+        signal: controller.signal,
+      });
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(`Groq HTTP ${res.status}: ${errText}`);
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`Groq(${model}) HTTP ${res.status}: ${errText}`);
+      }
+
+      const data: any = await res.json();
+      const content = data?.choices?.[0]?.message?.content?.trim();
+      if (content) return content;
+    } catch (err: any) {
+      lastErr = err instanceof Error ? err : new Error(String(err));
+      console.warn(`Groq (${model}) failed, checking next:`, summarizeAiError(lastErr).brief);
+    } finally {
+      clearTimeout(timer);
     }
-
-    const data: any = await res.json();
-    return data?.choices?.[0]?.message?.content?.trim() || null;
-  } finally {
-    clearTimeout(timer);
   }
+
+  if (lastErr) throw lastErr;
+  return null;
 };
 
 type UnifiedAiProvider = AiVerificationReport['provider'];
 
 // Unified AI Runner: tries Gemini 4 Hydrogen (deterministic config) or Groq fallback and tracks active provider
+const summarizeAiError = (err: any): { brief: string; kind: 'rate_limited' | 'overloaded' | 'no_keys' | 'error'; retryAfterSec: number } => {
+  const raw = String(err?.message || err || '');
+  const retryMatch = raw.match(/retry\s+in\s+(\d+(?:\.\d+)?)s/i);
+  const parsedRetry = retryMatch ? Math.min(30, Math.max(5, Math.ceil(Number(retryMatch[1])))) : 0;
+  const codeMatch = raw.match(/"code"\s*:\s*(\d{3})/) || raw.match(/\b(429|503|502|504|404|401|403)\b/);
+  const code = codeMatch ? codeMatch[1] : '';
+  if (code === '429' || /RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(raw)) {
+    return { brief: `HTTP 429 quota`, kind: 'rate_limited', retryAfterSec: parsedRetry || 15 };
+  }
+  if (code === '503' || code === '502' || code === '504' || /UNAVAILABLE|high demand|GEMINI_TIMEOUT|abort/i.test(raw)) {
+    return { brief: `${code ? `HTTP ${code}` : 'timeout'} surcharge`, kind: 'overloaded', retryAfterSec: parsedRetry || 6 };
+  }
+  return {
+    brief: raw.replace(/key=[^&\s]+/gi, 'key=***').slice(0, 80) || 'erreur',
+    kind: 'error',
+    retryAfterSec: 0,
+  };
+};
+
 const generateUnifiedAI = async (
   prompt: string,
   options?: { jsonMode?: boolean; timeoutMs?: number }
-): Promise<{ text: string | null; provider: UnifiedAiProvider; errorReason?: string }> => {
+): Promise<{
+  text: string | null;
+  provider: UnifiedAiProvider;
+  errorReason?: string;
+  errorKind?: 'rate_limited' | 'overloaded' | 'no_keys' | 'error';
+  retryAfterSeconds?: number;
+}> => {
   const jsonMode = Boolean(options?.jsonMode);
   const timeoutMs = options?.timeoutMs || 15000;
+  const perModelTimeoutMs = Math.min(timeoutMs, 18000);
   const preferGroq =
     (process.env.AI_PROVIDER || '').toLowerCase() === 'groq' ||
     (!process.env.GEMINI_API_KEY && Boolean(process.env.GROQ_API_KEY));
   let lastError = '';
+  let detectedKind: 'rate_limited' | 'overloaded' | 'no_keys' | 'error' = 'error';
+  let maxRetrySec = 0;
+  let groqTried = false;
 
   if (preferGroq) {
+    groqTried = true;
     try {
-      const groqText = await callGroqAI(prompt, jsonMode, timeoutMs);
+      const groqText = await callGroqAI(prompt, jsonMode, perModelTimeoutMs);
       if (groqText) return { text: groqText, provider: 'groq-deterministic' };
     } catch (err: any) {
-      lastError = `Groq:${String(err.message || err).slice(0, 100)}`;
+      const info = summarizeAiError(err);
+      lastError = `Groq:${info.brief}`;
+      if (info.kind !== 'error') detectedKind = info.kind;
+      maxRetrySec = Math.max(maxRetrySec, info.retryAfterSec);
       console.warn('Groq primary call failed, checking Gemini fallback:', err.message);
     }
   }
@@ -379,10 +425,11 @@ const generateUnifiedAI = async (
       { name: 'gemini-3.5-flash-lite', fullConfig: false },
       { name: 'gemini-2.5-flash', fullConfig: false },
     ];
-    for (const modelSpec of geminiModels) {
+    for (let idx = 0; idx < geminiModels.length; idx++) {
+      const modelSpec = geminiModels[idx];
       try {
         const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), timeoutMs)
+          setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), perModelTimeoutMs)
         );
         const config: Record<string, any> = {
           systemInstruction: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION,
@@ -405,23 +452,61 @@ const generateUnifiedAI = async (
           };
         }
       } catch (err: any) {
-        modelErrors.push(`${modelSpec.name}:${String(err.message || err).slice(0, 70)}`);
-        console.warn(`Gemini (${modelSpec.name}) call failed, trying next:`, err.message);
+        const info = summarizeAiError(err);
+        modelErrors.push(`${modelSpec.name}:${info.brief}`);
+        if (info.kind === 'rate_limited') detectedKind = 'rate_limited';
+        else if (info.kind === 'overloaded' && detectedKind !== 'rate_limited') detectedKind = 'overloaded';
+        maxRetrySec = Math.max(maxRetrySec, info.retryAfterSec);
+        console.warn(`Gemini (${modelSpec.name}) call failed, trying next:`, info.brief);
+
+        if (
+          idx === 0 &&
+          !groqTried &&
+          process.env.GROQ_API_KEY &&
+          (info.kind === 'rate_limited' || info.kind === 'overloaded')
+        ) {
+          groqTried = true;
+          try {
+            const groqText = await callGroqAI(prompt, jsonMode, Math.min(perModelTimeoutMs, 12000));
+            if (groqText) return { text: groqText, provider: 'groq-deterministic' };
+          } catch (groqErr: any) {
+            const groqInfo = summarizeAiError(groqErr);
+            modelErrors.push(`Groq:${groqInfo.brief}`);
+            if (groqInfo.kind === 'rate_limited') detectedKind = 'rate_limited';
+            else if (groqInfo.kind === 'overloaded' && detectedKind !== 'rate_limited') detectedKind = 'overloaded';
+            maxRetrySec = Math.max(maxRetrySec, groqInfo.retryAfterSec);
+          }
+        }
       }
     }
   }
 
-  if (!preferGroq && process.env.GROQ_API_KEY) {
+  if (!groqTried && process.env.GROQ_API_KEY) {
+    groqTried = true;
     try {
-      const groqText = await callGroqAI(prompt, jsonMode, timeoutMs);
+      const groqText = await callGroqAI(prompt, jsonMode, perModelTimeoutMs);
       if (groqText) return { text: groqText, provider: 'groq-deterministic' };
     } catch (err: any) {
-      modelErrors.push(`Groq:${String(err.message || err).slice(0, 70)}`);
-      console.warn('Groq fallback failed:', err.message);
+      const info = summarizeAiError(err);
+      modelErrors.push(`Groq:${info.brief}`);
+      if (info.kind === 'rate_limited') detectedKind = 'rate_limited';
+      else if (info.kind === 'overloaded' && detectedKind !== 'rate_limited') detectedKind = 'overloaded';
+      maxRetrySec = Math.max(maxRetrySec, info.retryAfterSec);
+      console.warn('Groq fallback failed:', info.brief);
     }
   }
 
-  return { text: null, provider: 'offline-verified-rules', errorReason: modelErrors.join(' | ') || 'no-keys' };
+  if (!ai && !process.env.GROQ_API_KEY) {
+    detectedKind = 'no_keys';
+  }
+
+  return {
+    text: null,
+    provider: 'offline-verified-rules',
+    errorReason: modelErrors.join(' | ') || 'no-keys',
+    errorKind: detectedKind,
+    retryAfterSeconds: maxRetrySec,
+  };
 };
 
 // API: AI Diagnostic Expert (with post-generation code & URL anti-hallucination guardrails)
@@ -1099,15 +1184,38 @@ app.post('/api/translate/ai', openAccessOrAuth, async (req: AuthenticatedRequest
       });
       return res.json({
         translatedStrings: translatedMap,
-        notes: `Mode hors-ligne (dictionnaire Coolray + Master intégré) : chaînes vérifiées (${targetLanguage}) pour ${appName || 'Automotive App'}.`,
+        aiStatus: 'no_keys',
+        notes: `Mode hors-ligne (dictionnaire Coolray + Master + ADB intégré) : chaînes vérifiées (${targetLanguage}) pour ${appName || 'Automotive App'}.`,
         aiVerification: {
           verified: true,
           provider: 'offline-verified-rules',
-          guardrailsApplied: ['Correspondance stricte 1:1 des clés source', 'Dictionnaire Master & Coolray', 'Variables préservées'],
+          guardrailsApplied: ['Correspondance stricte 1:1 des clés source', 'Dictionnaire Master & Coolray & ADB', 'Variables préservées'],
           blockedHallucinations: [],
           confidenceLevel: 'STRICT_VERIFIED',
           checkedAt: new Date().toISOString(),
         },
+      });
+    }
+
+    // Pré-résoudre localement les chaînes déjà connues des dictionnaires pour réduire les tokens envoyés à l'IA
+    const preResolved: Array<{ key: string; translated: string }> = [];
+    const pendingForAi: Array<{ key: string; text: string }> = [];
+    for (const item of safeSources) {
+      const localMatch = lookupChineseDictionary(item.text, targetLanguage);
+      if (localMatch) {
+        preResolved.push({ key: item.key, translated: localMatch });
+      } else {
+        pendingForAi.push(item);
+      }
+    }
+
+    if (pendingForAi.length === 0) {
+      const verifiedLocal = verifyTranslationOutput(safeSources, preResolved, 'offline-verified-rules');
+      return res.json({
+        translatedStrings: verifiedLocal.translatedMap,
+        aiStatus: 'ok',
+        notes: `Traduction instantanée via dictionnaires AutoPro (${targetLanguage})`,
+        aiVerification: verifiedLocal.aiVerification,
       });
     }
 
@@ -1116,7 +1224,7 @@ Traduire STRICTEMENT les textes d'interface suivants vers : "${targetLanguage}".
 Application cible : "${appName || 'Car Infotainment App'}".
 
 Textes à traduire (tableau JSON):
-${JSON.stringify(safeSources, null, 2)}
+${JSON.stringify(pendingForAi, null, 2)}
 
 Règles impératives (Zéro Hallucination) :
 1. Garde EXACTEMENT les mêmes valeurs de champ "key". N'en ajoute aucune et n'en supprime aucune.
@@ -1132,7 +1240,10 @@ Règles impératives (Zéro Hallucination) :
 
     const aiRes = await generateUnifiedAI(prompt, { jsonMode: true, timeoutMs: 28000 });
     if (!aiRes.text) {
-      throw new Error(`Traduction IA indisponible (${aiRes.errorReason || 'no-ai'})`);
+      const errObj: any = new Error(`Traduction IA indisponible (${aiRes.errorReason || 'no-ai'})`);
+      errObj.aiStatus = aiRes.errorKind || 'unavailable';
+      errObj.retryAfterSeconds = aiRes.retryAfterSeconds || 0;
+      throw errObj;
     }
 
     const cleanedAiText = aiRes.text
@@ -1140,15 +1251,19 @@ Règles impératives (Zéro Hallucination) :
       .replace(/\s*```\s*$/i, '')
       .trim();
     const parsed = JSON.parse(cleanedAiText);
-    const verified = verifyTranslationOutput(safeSources, parsed.translations || [], aiRes.provider);
+    const mergedTranslations = [...preResolved, ...(Array.isArray(parsed.translations) ? parsed.translations : [])];
+    const verified = verifyTranslationOutput(safeSources, mergedTranslations, aiRes.provider);
 
     return res.json({
       translatedStrings: verified.translatedMap,
+      aiStatus: 'ok',
       notes: parsed.notes || `Traduction vérifiée en ${targetLanguage}`,
       aiVerification: verified.aiVerification,
     });
   } catch (error: any) {
-    const errBrief = String(error?.message || '').replace(/key=[^&\s]+/gi, 'key=***').slice(0, 140);
+    const errBrief = String(error?.message || '').replace(/key=[^&\s]+/gi, 'key=***').slice(0, 280);
+    const aiStatus = String(error?.aiStatus || (/429|quota/i.test(errBrief) ? 'rate_limited' : /503|surcharge|timeout/i.test(errBrief) ? 'overloaded' : 'unavailable'));
+    const retryAfterSeconds = Number(error?.retryAfterSeconds || (aiStatus === 'rate_limited' ? 15 : aiStatus === 'overloaded' ? 6 : 0));
     console.error('Error or spike demand in /api/translate/ai, using verified terminology fallback:', errBrief);
     const { targetLanguage, sourceStrings = [], appName } = req.body || {};
     const safeSources: Array<{ key: string; text: string }> = Array.isArray(sourceStrings) ? sourceStrings : [];
@@ -1183,6 +1298,8 @@ Règles impératives (Zéro Hallucination) :
     const verified = verifyTranslationOutput(safeSources, rawTranslations, 'offline-verified-rules');
     return res.status(200).json({
       translatedStrings: verified.translatedMap,
+      aiStatus,
+      retryAfterSeconds,
       notes: `Traduction sécurisée (${targetLanguage}) pour ${appName || 'Application Auto'}${errBrief ? ` · ${errBrief}` : ''}`,
       aiVerification: verified.aiVerification,
     });
