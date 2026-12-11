@@ -22,12 +22,19 @@ data class PontUiState(
     val vehicleParked: Boolean = false,
     val batteryPercent: Int = 100,
     val showCableHelp: Boolean = false,
+    val vehicles: List<PontVehicle> = emptyList(),
+    val vehicleSearchQuery: String = "",
+    val selectedVehicle: PontVehicle? = null,
+    val adbActivationConfirmed: Boolean = false,
 ) {
     val isBatteryLow: Boolean
         get() = batteryPercent in 0..29
 
     val canProceedStep1: Boolean
         get() = cableReady && otgEnabled && accModeReady && vehicleParked && !isBatteryLow
+
+    val canProceedStep2: Boolean
+        get() = selectedVehicle != null && adbActivationConfirmed
 }
 
 class PontAssistantViewModel : ViewModel() {
@@ -70,6 +77,28 @@ class PontAssistantViewModel : ViewModel() {
     fun proceedFromStep1(): Boolean {
         if (!uiState.canProceedStep1) return false
         uiState = uiState.copy(currentStep = 2)
+        return true
+    }
+
+    fun setVehicles(list: List<PontVehicle>) {
+        uiState = uiState.copy(vehicles = list)
+    }
+
+    fun updateVehicleSearch(query: String) {
+        uiState = uiState.copy(vehicleSearchQuery = query)
+    }
+
+    fun selectVehicle(vehicle: PontVehicle) {
+        uiState = uiState.copy(selectedVehicle = vehicle)
+    }
+
+    fun toggleAdbActivationConfirmed(checked: Boolean) {
+        uiState = uiState.copy(adbActivationConfirmed = checked)
+    }
+
+    fun proceedFromStep2(): Boolean {
+        if (!uiState.canProceedStep2) return false
+        uiState = uiState.copy(currentStep = 3)
         return true
     }
 

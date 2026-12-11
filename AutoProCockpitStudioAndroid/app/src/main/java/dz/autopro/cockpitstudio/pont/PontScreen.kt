@@ -133,6 +133,14 @@ fun PontScreen(
                                 onCloseCableHelp = viewModel::closeCableHelp,
                                 onReadyClick = { viewModel.proceedFromStep1() },
                             )
+                            2 -> PontStep2Screen(
+                                state = state,
+                                onVehiclesLoaded = viewModel::setVehicles,
+                                onSearchQueryChange = viewModel::updateVehicleSearch,
+                                onSelectVehicle = viewModel::selectVehicle,
+                                onToggleAdbConfirmed = viewModel::toggleAdbActivationConfirmed,
+                                onDoneClick = { viewModel.proceedFromStep2() },
+                            )
                             else -> Unit
                         }
                     }
