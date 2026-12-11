@@ -545,38 +545,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun shareMissingStrings() {
-        val f = lastMissingStringsFile ?: return
-        if (!f.exists()) return
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/json"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, "Chaînes chinoises restantes à traduire (AutoPro Cockpit Studio).")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(Intent.createChooser(shareIntent, "Exporter chaines_manquantes.json"))
-    }
-
-    private fun importCustomDictionary(uri: Uri) {
-        executor.execute {
-            runCatching {
-                val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                if (dictRepo.totalEntries == 0) {
-                    dictRepo.loadFromAndroidAssets(this)
-                }
-                val added = dictRepo.saveCustomDictionaryJson(this, raw)
-                runOnUiThread {
-                    appendLog("Dictionnaire personnalisé importé : +$added entrées validées (total ${dictRepo.totalEntries}).")
-                }
-            }.onFailure { exc ->
-                runOnUiThread {
-                    appendLog("Échec import dictionnaire JSON : ${exc.message}")
-                }
-            }
-        }
-    }
-
     private fun pingAdbWifi() {
         val raw = etAdbIp.text.toString().trim()
         val parts = raw.split(":")
