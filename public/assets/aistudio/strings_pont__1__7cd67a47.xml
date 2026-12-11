@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AutoPro Pont — ressources françaises préfixées « pont_ » (à fusionner dans values-fr/strings.xml de Studio, ou en values-fr/strings_pont.xml)
+     Apostrophes typographiques (’) : aucun échappement nécessaire.
+     Variables positionnelles (%1$s, %2$d) : à conserver à l'identique dans toute traduction.
+     « %% » = un vrai symbole pourcentage (la chaîne doit être appelée avec getString(id, args)). -->
+<resources>
+
+    <!-- ===== Général ===== -->
+    <string name="pont_app_name">AutoPro Pont</string>
+    <string name="pont_common_next">Suivant</string>
+    <string name="pont_common_back">Retour</string>
+    <string name="pont_common_cancel">Annuler</string>
+    <string name="pont_common_ok">OK</string>
+    <string name="pont_common_retry">Réessayer</string>
+    <string name="pont_common_close">Fermer</string>
+    <string name="pont_common_copy">Copier</string>
+    <string name="pont_common_copied">Copié</string>
+    <string name="pont_common_share">Partager</string>
+    <string name="pont_common_done">Terminé</string>
+    <string name="pont_common_delete">Supprimer</string>
+    <string name="pont_common_loading">Chargement…</string>
+    <string name="pont_common_version">Version %1$s</string>
+
+    <!-- ===== Navigation ===== -->
+    <string name="pont_nav_assistant">Assistant d’installation</string>
+    <string name="pont_nav_extras">Fonctions supplémentaires</string>
+    <string name="pont_nav_me">Moi</string>
+    <string name="pont_step_counter">Étape %1$d sur %2$d</string>
+    <string name="pont_status_not_connected">Non connecté</string>
+    <string name="pont_status_connected">Connecté à %1$s</string>
+
+    <!-- ===== Erreurs générales ===== -->
+    <string name="pont_error_unknown">Une erreur inconnue s’est produite.</string>
+    <string name="pont_error_network">Anomalie réseau. Veuillez réessayer plus tard.</string>
+    <string name="pont_error_not_connected">Veuillez d’abord connecter le poste.</string>
+    <string name="pont_error_try_later">Veuillez réessayer plus tard.</string>
+
+    <!-- ===== Première utilisation : consentement ===== -->
+    <string name="pont_consent_title">Avant de commencer</string>
+    <string name="pont_consent_intro">Cet outil vous aide à connecter votre téléphone à l’autoradio de votre véhicule et à y installer des applications. Garez le véhicule, serrez le frein de stationnement et mettez le levier en position P avant toute opération. Si le poste se comporte de façon anormale, arrêtez immédiatement.</string>
+    <string name="pont_consent_limits_title">Ce que l’outil ne fait pas</string>
+    <string name="pont_consent_limits_body">Il ne modifie jamais le calculateur MCU, le bus CAN, le bootloader, la partie radio ou modem, ni les aides à la conduite et les systèmes de sécurité. Il n’installe rien sans votre accord.</string>
+    <string name="pont_consent_compat_title">Compatibilité</string>
+    <string name="pont_consent_compat_body">Les résultats dépendent du modèle du véhicule et de la version du poste. Seuls les modèles testés sont marqués « validé ». Une sauvegarde est créée avant chaque modification.</string>
+    <string name="pont_consent_sources_title">Origine des applications</string>
+    <string name="pont_consent_sources_body">Chaque application proposée est vérifiée par son empreinte SHA-256 avant l’installation. Vérifiez toujours la source et la version.</string>
+    <string name="pont_consent_checkbox">J’ai lu et compris ces informations</string>
+    <string name="pont_consent_accept">Continuer</string>
+    <string name="pont_consent_decline">Quitter</string>
+    <string name="pont_consent_tutorial">Voir le tutoriel</string>
+
+    <!-- ===== Étape 1 : préparation ===== -->
+    <string name="pont_step1_title">Préparation</string>
+    <string name="pont_step1_subtitle">Vérifiez ces points avant de brancher quoi que ce soit.</string>
+    <string name="pont_prep_parked">Le véhicule est à l’arrêt, frein de stationnement serré, levier en position P.</string>
+    <string name="pont_prep_battery">Le téléphone a au moins %1$d %% de batterie.</string>
+    <string name="pont_prep_cable">Vous disposez d’un câble USB-OTG adapté, ou le poste et le téléphone sont sur le même réseau Wi-Fi.</string>
+    <string name="pont_prep_otg_switch">Sur certains téléphones (Huawei, Xiaomi, etc.), activez l’option OTG dans les paramètres, sinon le poste ne sera pas reconnu.</string>
+    <string name="pont_prep_backup">Vous acceptez qu’une sauvegarde soit créée avant toute modification.</string>
+    <string name="pont_prep_all_ok">Tout est prêt</string>
+
+    <!-- ===== Étape 2 : débogage sur le poste ===== -->
+    <string name="pont_step2_title">Activer l’autorisation</string>
+    <string name="pont_step2_body">Sur l’écran de l’autoradio, ouvrez le mode ingénierie avec le mot de passe fourni par le constructeur ou par votre revendeur, puis activez l’option ADB.</string>
+    <string name="pont_step2_warning">N’appuyez sur aucune autre option du mode ingénierie.</string>
+    <string name="pont_step2_password_help">Ce mot de passe dépend du modèle. Demandez-le à votre revendeur ou consultez la documentation de votre véhicule.</string>
+    <string name="pont_step2_confirm">Le débogage ADB est activé sur le poste</string>
+
+    <!-- ===== Étape 3 : connexion ===== -->
+    <string name="pont_step3_title">Connexion au poste</string>
+    <string name="pont_connect_mode_usb">Câble USB-OTG</string>
+    <string name="pont_connect_mode_wifi">Wi-Fi (ADB réseau)</string>
+    <string name="pont_connect_usb_instructions">Branchez le câble OTG entre le téléphone et le poste. Si la fenêtre « Autoriser le débogage USB ? » apparaît, sur le téléphone ou sur le poste, appuyez sur « Autoriser ».</string>
+    <string name="pont_connect_wifi_ip_label">Adresse du poste</string>
+    <string name="pont_connect_wifi_ip_hint">Par exemple : 192.168.43.100</string>
+    <string name="pont_connect_wifi_port_label">Port</string>
+    <string name="pont_connect_wifi_pair_label">Code de jumelage à 6 chiffres (si demandé)</string>
+    <string name="pont_connect_wifi_pair_help">Sur Android 11 et versions ultérieures, un jumelage par code peut être demandé. Sur les versions plus anciennes, utilisez le port 5555.</string>
+    <string name="pont_connect_button">Se connecter</string>
+    <string name="pont_connect_in_progress">Connexion en cours…</string>
+    <string name="pont_connect_success">Connecté à %1$s</string>
+    <string name="pont_connect_fail_timeout">Le poste ne répond pas. Vérifiez le câble ou le réseau Wi-Fi, puis réessayez.</string>
+    <string name="pont_connect_fail_unauthorized">Le poste n’a pas encore autorisé ce téléphone. Acceptez la demande d’autorisation affichée, puis réessayez.</string>
+    <string name="pont_connect_fail_no_adb">Le débogage ADB n’est pas activé sur le poste. Reprenez l’étape 2.</string>
+    <string name="pont_connect_fail_generic">Connexion impossible : %1$s</string>
+    <string name="pont_connect_lost">La connexion avec le poste a été interrompue. Reconnectez-vous avant de continuer.</string>
+    <string name="pont_connect_disconnect">Se déconnecter</string>
+
+    <!-- ===== Étape 4 : contrôle du poste ===== -->
+    <string name="pont_step4_title">Contrôle du poste</string>
+    <string name="pont_precheck_readonly">Cette étape ne modifie rien sur le poste.</string>
+    <string name="pont_precheck_running">Lecture des informations du poste…</string>
+    <string name="pont_precheck_model">Modèle</string>
+    <string name="pont_precheck_platform">Plateforme</string>
+    <string name="pont_precheck_android">Version d’Android</string>
+    <string name="pont_precheck_build">Version du système</string>
+    <string name="pont_compat_validated">Poste validé : toutes les fonctions sont disponibles.</string>
+    <string name="pont_compat_untested">Poste pas encore validé. L’installation reste possible, à vos risques. Une sauvegarde sera créée.</string>
+    <string name="pont_compat_blocked">Poste incompatible : cette opération est bloquée pour votre sécurité.</string>
+    <string name="pont_compat_reason">Raison : %1$s</string>
+    <string name="pont_precheck_continue_untested">Continuer quand même</string>
+    <string name="pont_precheck_stop">Arrêter</string>
+
+    <!-- ===== Étape 5 : installation ===== -->
+    <string name="pont_step5_title">Installer des applications</string>
+    <string name="pont_catalog_title">Applications vérifiées</string>
+    <string name="pont_catalog_loading">Chargement du catalogue…</string>
+    <string name="pont_catalog_empty">Aucune application disponible pour le moment.</string>
+    <string name="pont_catalog_error">Impossible de charger le catalogue. Vérifiez votre connexion Internet.</string>
+    <string name="pont_app_version">Version %1$s</string>
+    <string name="pont_app_size">%1$s Mo</string>
+    <string name="pont_app_source">Source : %1$s</string>
+    <string name="pont_app_verified">Empreinte vérifiée</string>
+    <string name="pont_app_install">Installer</string>
+    <string name="pont_app_installed">Installée</string>
+    <string name="pont_app_update">Mettre à jour</string>
+    <string name="pont_app_uninstall">Désinstaller</string>
+    <plurals name="pont_selected_count">
+        <item quantity="one">%1$d application sélectionnée</item>
+        <item quantity="other">%1$d applications sélectionnées</item>
+    </plurals>
+    <string name="pont_install_selected">Installer la sélection</string>
+    <string name="pont_install_progress_download">Téléchargement de %1$s…</string>
+    <string name="pont_install_progress_verify">Vérification de l’empreinte de %1$s…</string>
+    <string name="pont_install_progress_backup">Sauvegarde avant installation…</string>
+    <string name="pont_install_progress_install">Installation de %1$s…</string>
+    <string name="pont_install_dont_disconnect">Ne débranchez pas le câble et ne fermez pas l’application.</string>
+    <string name="pont_install_success">%1$s est installée.</string>
+    <string name="pont_install_fail_hash">L’empreinte du fichier ne correspond pas. Installation annulée par sécurité.</string>
+    <string name="pont_install_fail_download">Le téléchargement a échoué. Vérifiez votre connexion et réessayez.</string>
+    <string name="pont_install_fail_space">Espace insuffisant sur le poste.</string>
+    <string name="pont_install_fail_signature">Une version de cette application, signée différemment, est déjà installée. Désinstallez-la d’abord si vous êtes sûr de votre choix.</string>
+    <string name="pont_install_fail_generic">L’installation de %1$s a échoué : %2$s</string>
+    <string name="pont_install_cancelled">Installation annulée.</string>
+    <string name="pont_install_summary">%1$d installée(s), %2$d échec(s)</string>
+
+    <!-- ===== Étape 6 : terminé ===== -->
+    <string name="pont_step6_title">Terminé</string>
+    <string name="pont_step6_success">L’opération s’est bien déroulée.</string>
+    <string name="pont_step6_restart_note">Certaines applications peuvent demander un redémarrage du poste.</string>
+    <string name="pont_step6_view_log">Voir le journal</string>
+    <string name="pont_step6_restore">Restaurer une sauvegarde</string>
+    <string name="pont_step6_new_install">Nouvelle installation</string>
+
+    <!-- ===== Fonctions supplémentaires ===== -->
+    <string name="pont_extras_title">Fonctions supplémentaires</string>
+    <string name="pont_extras_intro">Ces outils sont facultatifs. Chaque action est expliquée avant d’être lancée.</string>
+    <string name="pont_extras_backups">Sauvegardes et restauration</string>
+    <string name="pont_extras_installed_apps">Applications installées</string>
+    <string name="pont_extras_remote">Télécommande du poste</string>
+    <string name="pont_extras_diagnostic">Diagnostic de connexion</string>
+    <string name="pont_remote_previous">Précédent</string>
+    <string name="pont_remote_play_pause">Lecture / Pause</string>
+    <string name="pont_remote_next">Suivant</string>
+    <string name="pont_remote_home">Page d’accueil</string>
+    <string name="pont_remote_back">Retour</string>
+
+    <!-- ===== Sauvegardes ===== -->
+    <string name="pont_restore_title">Sauvegardes</string>
+    <string name="pont_restore_empty">Aucune sauvegarde pour le moment.</string>
+    <string name="pont_restore_item">%1$s, version %2$s</string>
+    <string name="pont_restore_confirm_title">Restaurer cette sauvegarde ?</string>
+    <string name="pont_restore_confirm_body">Cette action remplace la version actuelle de l’application par la version sauvegardée.</string>
+    <string name="pont_restore_success">Restauration terminée.</string>
+    <string name="pont_restore_fail">Échec de la restauration : %1$s</string>
+    <string name="pont_restore_delete_confirm">Supprimer cette sauvegarde ? Elle ne pourra plus être restaurée.</string>
+
+    <!-- ===== Journal ===== -->
+    <string name="pont_log_title">Journal d’exécution</string>
+    <string name="pont_log_empty">Aucune opération enregistrée.</string>
+    <string name="pont_log_export">Exporter le journal</string>
+    <string name="pont_log_exported">Journal copié dans le presse-papiers.</string>
+
+    <!-- ===== Onglet « Moi » ===== -->
+    <string name="pont_me_title">Moi</string>
+    <string name="pont_me_license">Licence</string>
+    <string name="pont_me_license_active">Licence active jusqu’au %1$s</string>
+    <string name="pont_me_license_none">Aucune licence active</string>
+    <string name="pont_me_activate">Activer une clé</string>
+    <string name="pont_me_key_hint">Clé d’activation</string>
+    <string name="pont_me_device_id">Identifiant de l’appareil</string>
+    <string name="pont_me_copy_id">Copier l’identifiant</string>
+    <string name="pont_me_language">Langue</string>
+    <string name="pont_me_about">À propos</string>
+    <string name="pont_me_support">Contacter le support</string>
+    <string name="pont_me_privacy">Confidentialité</string>
+    <string name="pont_license_activated">Licence activée.</string>
+    <string name="pont_license_invalid">Clé invalide ou expirée.</string>
+    <string name="pont_license_network">Impossible de vérifier la licence. Vérifiez votre connexion.</string>
+
+    <!-- ===== Ajouts : choix du véhicule (étape 2) ===== -->
+    <string name="pont_step2_pick_vehicle">Choisissez votre véhicule</string>
+    <string name="pont_step2_search_hint">Rechercher un modèle</string>
+    <plurals name="pont_brand_model_count">
+        <item quantity="one">%1$d modèle</item>
+        <item quantity="other">%1$d modèles</item>
+    </plurals>
+    <string name="pont_step2_selected">Véhicule sélectionné : %1$s</string>
+    <string name="pont_step2_none_selected">Sélectionnez votre véhicule pour continuer.</string>
+    <string name="pont_step2_model_missing">Mon modèle n’est pas dans la liste</string>
+    <string name="pont_step2_button_done">Autorisation ADB activée</string>
+    <string name="pont_step2_model_mismatch">Le poste détecté (%1$s) ne correspond pas au véhicule choisi (%2$s). Vérifiez votre choix.</string>
+
+    <!-- ===== Ajouts : tuiles des fonctions supplémentaires ===== -->
+    <string name="pont_extras_guides">Guides et accessoires</string>
+    <string name="pont_extras_guides_desc">Suivez l’auteur et consultez les guides.</string>
+    <string name="pont_extras_store">Boutique d’applications</string>
+    <string name="pont_extras_store_desc">Choisissez une application à installer.</string>
+    <string name="pont_extras_bt_remote">Télécommande Bluetooth</string>
+    <string name="pont_extras_bt_remote_desc">Contrôlez le poste par Bluetooth (HID) après le jumelage.</string>
+    <string name="pont_extras_remote_desc">Pilotez la lecture et la navigation du poste.</string>
+    <string name="pont_extras_paired">Appareils jumelés</string>
+    <string name="pont_extras_paired_desc">Gérez les postes jumelés et supprimez les empreintes.</string>
+    <string name="pont_extras_system_tools">Outils système</string>
+    <string name="pont_extras_system_tools_desc">Consultez l’état du poste, sans rien modifier.</string>
+    <string name="pont_extras_locked">Nécessite l’activation des droits</string>
+
+    <!-- ===== Ajouts : appareils jumelés ===== -->
+    <string name="pont_paired_title">Appareils jumelés</string>
+    <string name="pont_paired_empty">Aucun poste jumelé pour le moment.</string>
+    <string name="pont_paired_delete_title">Supprimer l’empreinte de jumelage ?</string>
+    <string name="pont_paired_delete_body">Après la suppression, vous devrez saisir à nouveau le code de jumelage à 6 chiffres pour vous reconnecter à %1$s.</string>
+    <string name="pont_paired_deleted">Empreinte supprimée.</string>
+    <string name="pont_paired_direct">Jumelé · connexion directe possible</string>
+
+    <!-- ===== Ajouts : télécommande Bluetooth ===== -->
+    <string name="pont_bt_title">Télécommande Bluetooth</string>
+    <string name="pont_bt_registering">Enregistrement du périphérique HID en cours…</string>
+    <string name="pont_bt_not_enabled">Le Bluetooth du téléphone n’est pas activé. Appuyez sur « Activer le Bluetooth » ci-dessous.</string>
+    <string name="pont_bt_enable">Activer le Bluetooth</string>
+    <string name="pont_bt_pair_first">Jumelez d’abord ce téléphone avec le Bluetooth de l’autoradio.</string>
+
+    <!-- ===== Ajouts : outils système (lecture seule) ===== -->
+    <string name="pont_tools_title">Outils système</string>
+    <string name="pont_tools_readonly">Lecture seule : rien n’est modifié sur le poste.</string>
+    <string name="pont_tools_storage">Stockage disponible</string>
+    <string name="pont_tools_apps_count">Applications installées</string>
+
+    <!-- ===== Ajouts : détail des droits (onglet Moi) ===== -->
+    <string name="pont_rights_title">Détails des droits</string>
+    <string name="pont_rights_refresh">Actualiser</string>
+    <string name="pont_rights_device_code">Code de l’appareil</string>
+    <string name="pont_rights_free">Gratuit</string>
+    <string name="pont_rights_active">Activé</string>
+    <string name="pont_rights_inactive">Non activé</string>
+    <string name="pont_rights_expiry">Date d’expiration : %1$s</string>
+    <string name="pont_rights_permanent">Valide en permanence</string>
+    <string name="pont_rights_activate_now">Activer maintenant</string>
+    <string name="pont_me_help">Aide à l’installation</string>
+    <string name="pont_feature_guides">Guides et accessoires</string>
+    <string name="pont_feature_store">Boutique d’applications</string>
+    <string name="pont_feature_bt_remote">Télécommande Bluetooth</string>
+    <string name="pont_feature_remote">Télécommande du poste</string>
+    <string name="pont_feature_paired">Appareils jumelés</string>
+    <string name="pont_feature_system_tools">Outils système</string>
+    <string name="pont_feature_backups">Sauvegardes et restauration</string>
+
+    <!-- ===== Ajouts : étape 1, préparation des outils (illustration et liste) ===== -->
+    <string name="pont_step1_image_desc">Illustration : câble OTG USB-C vers USB-A, ou adaptateur OTG USB-C avec un câble de données USB-A mâle-mâle.</string>
+    <string name="pont_step1_image_caption">Câble OTG ou adaptateur OTG</string>
+    <string name="pont_step1_no_cable">Je n’ai pas de câble OTG : lequel choisir ?</string>
+    <string name="pont_step1_ready">Je suis prêt</string>
+    <string name="pont_cable_help_title">Quel câble choisir ?</string>
+    <string name="pont_cable_help_body">Il vous faut soit un câble OTG USB-C vers USB-A, soit un adaptateur OTG USB-C vers USB-A associé à un câble de données USB-A mâle-mâle. Un simple câble de charge ne convient pas : il doit transmettre des données.</string>
+    <string name="pont_cable_help_wifi">Si le poste le permet, vous pouvez aussi vous connecter en Wi-Fi, sans câble.</string>
+    <string name="pont_prep_cable_title">Câble prêt</string>
+    <string name="pont_prep_cable_detail">Câble OTG USB-C vers USB-A, ou adaptateur OTG avec un câble de données USB-A mâle-mâle.</string>
+    <string name="pont_prep_otg_title">Activer l’option OTG du téléphone</string>
+    <string name="pont_prep_acc_title">Mode accessoires (ACC) du véhicule</string>
+    <string name="pont_prep_acc_body">Sur un véhicule à bouton de démarrage, appuyez deux fois sur le bouton sans toucher à la pédale de frein : le poste est alimenté sans démarrer le moteur. La procédure varie selon le véhicule.</string>
+    <string name="pont_prep_battery_low">La batterie du téléphone est faible (%1$d %%). Branchez le chargeur avant de continuer.</string>
+
+</resources>

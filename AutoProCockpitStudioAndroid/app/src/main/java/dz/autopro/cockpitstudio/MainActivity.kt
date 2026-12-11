@@ -15,13 +15,17 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.FileProvider
+import dz.autopro.cockpitstudio.pont.PontScreen
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -53,6 +57,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etAdbIp: EditText
     private lateinit var btnPingAdb: Button
     private lateinit var tvLogs: TextView
+    private lateinit var studioView: ScrollView
+    private lateinit var pontComposeView: ComposeView
+
+    private val pontBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            closePontScreen()
+        }
+    }
 
     private var selectedInputApkFile: File? = null
     private var lastSignedApkFile: File? = null
@@ -73,6 +85,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         licenseManager = LicenseManager(this)
+        onBackPressedDispatcher.addCallback(this, pontBackCallback)
         buildUi()
 
         executor.execute {
@@ -115,6 +128,21 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(title)
         container.addView(subtitle)
+
+        // Navigation Studio / Pont
+        val navRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(12))
+        }
+        val btnNavStudio = makeButton(getString(R.string.studio_nav_studio), "#22D3EE", "#020617").apply {
+            setOnClickListener { closePontScreen() }
+        }
+        val btnNavPont = makeButton(getString(R.string.studio_nav_pont), "#1E293B", "#22D3EE").apply {
+            setOnClickListener { openPontScreen() }
+        }
+        navRow.addView(btnNavStudio, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) })
+        navRow.addView(btnNavPont, LinearLayout.LayoutParams(0, dp(40), 1f))
+        container.addView(navRow)
 
         // Card 1: Licence
         val licCard = makeCard("#0F172A", "#1E293B")
@@ -298,7 +326,30 @@ class MainActivity : AppCompatActivity() {
         container.addView(logCard, cardLp())
 
         root.addView(container)
-        setContentView(root)
+        studioView = root
+        pontComposeView = ComposeView(this).apply {
+            visibility = View.GONE
+            setContent {
+                PontScreen(onBack = { closePontScreen() })
+            }
+        }
+        val shell = FrameLayout(this).apply {
+            addView(
+                studioView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            addView(
+                pontComposeView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        setContentView(shell)
     }
 
     private fun activateKeyAsync() {
@@ -620,6 +671,18 @@ class MainActivity : AppCompatActivity() {
         ).apply {
             bottomMargin = dp(12)
         }
+    }
+
+    private fun openPontScreen() {
+        studioView.visibility = View.GONE
+        pontComposeView.visibility = View.VISIBLE
+        pontBackCallback.isEnabled = true
+    }
+
+    private fun closePontScreen() {
+        pontBackCallback.isEnabled = false
+        pontComposeView.visibility = View.GONE
+        studioView.visibility = View.VISIBLE
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

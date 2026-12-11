@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AutoPro Cockpit Studio</string>
+    <string name="studio_nav_studio">Studio</string>
+    <string name="studio_nav_pont">Pont</string>
 </resources>
