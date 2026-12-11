@@ -8,6 +8,12 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
+data class PontLogEntry(
+    val timestampMs: Long,
+    val tag: String,
+    val detail: String,
+)
+
 enum class PontTab {
     ASSISTANT,
     EXTRAS,
@@ -15,6 +21,8 @@ enum class PontTab {
 }
 
 data class PontUiState(
+    val consentAccepted: Boolean = false,
+    val consentChecked: Boolean = false,
     val activeTab: PontTab = PontTab.ASSISTANT,
     val currentStep: Int = 1,
     val totalSteps: Int = 6,
@@ -49,6 +57,7 @@ data class PontUiState(
     val appInstallResults: Map<String, AppInstallOutcome> = emptyMap(),
     val installSummary: Pair<Int, Int>? = null,
     val backups: List<Backup> = emptyList(),
+    val executionLogs: List<PontLogEntry> = emptyList(),
 ) {
     val isBatteryLow: Boolean
         get() = batteryPercent in 0..29
@@ -90,6 +99,39 @@ class PontAssistantViewModel(
 
     var uiState by mutableStateOf(PontUiState())
         private set
+
+    fun initConsentAccepted(accepted: Boolean) {
+        if (accepted && !uiState.consentAccepted) {
+            uiState = uiState.copy(consentAccepted = true, consentChecked = true)
+        }
+    }
+
+    fun toggleConsentChecked(checked: Boolean) {
+        uiState = uiState.copy(consentChecked = checked)
+    }
+
+    fun acceptConsent(): Boolean {
+        if (!uiState.consentChecked) return false
+        uiState = uiState.copy(consentAccepted = true)
+        appendLog("CONSENT", "OK")
+        return true
+    }
+
+    fun appendLog(tag: String, detail: String) {
+        val entry = PontLogEntry(
+            timestampMs = System.currentTimeMillis(),
+            tag = tag,
+            detail = detail,
+        )
+        val next = (uiState.executionLogs + entry).takeLast(60)
+        uiState = uiState.copy(executionLogs = next)
+    }
+
+    fun formatExecutionLogs(): String {
+        return uiState.executionLogs.joinToString("\n") { entry ->
+            "[${entry.timestampMs}] ${entry.tag}: ${entry.detail}"
+        }
+    }
 
     fun selectTab(tab: PontTab) {
         uiState = uiState.copy(activeTab = tab)
@@ -200,16 +242,26 @@ class PontAssistantViewModel(
             )
             mainDispatcher {
                 uiState = when (result) {
-                    is AdbConnectResult.Connected -> uiState.copy(
-                        isConnecting = false,
-                        connectedDeviceLabel = result.deviceLabel,
-                        connectError = null,
-                    )
-                    is AdbConnectResult.Failed -> uiState.copy(
-                        isConnecting = false,
-                        connectedDeviceLabel = null,
-                        connectError = mapAdbFailureToStringRes(result.cause, result.detail),
-                    )
+                    is AdbConnectResult.Connected -> {
+                        val next = uiState.copy(
+                            isConnecting = false,
+                            connectedDeviceLabel = result.deviceLabel,
+                            connectError = null,
+                        )
+                        uiState = next
+                        appendLog("WIFI_OK", "${result.deviceLabel} ($host:$port)")
+                        uiState
+                    }
+                    is AdbConnectResult.Failed -> {
+                        val next = uiState.copy(
+                            isConnecting = false,
+                            connectedDeviceLabel = null,
+                            connectError = mapAdbFailureToStringRes(result.cause, result.detail),
+                        )
+                        uiState = next
+                        appendLog("WIFI_ERR", "${result.cause}: ${result.detail}")
+                        uiState
+                    }
                     AdbConnectResult.Cancelled -> uiState.copy(
                         isConnecting = false,
                         connectedDeviceLabel = null,
@@ -227,6 +279,7 @@ class PontAssistantViewModel(
 
     fun disconnectWifi() {
         adbClient?.disconnect()
+        appendLog("WIFI_DISC", uiState.connectedDeviceLabel.orEmpty())
         uiState = uiState.copy(connectedDeviceLabel = null, connectError = null)
     }
 
@@ -271,6 +324,7 @@ class PontAssistantViewModel(
                         precheckEvaluation = eval,
                         precheckErrorLostConnection = false,
                     )
+                    appendLog("PRECHECK", "${info.model} | ${info.platform} | ${eval.compat}")
                 }
             }
         }
@@ -403,12 +457,14 @@ class PontAssistantViewModel(
                     installSummary = summary.installedCount to summary.failedCount,
                     backups = (uiState.backups + summary.createdBackups).distinctBy { it.id },
                 )
+                appendLog("INSTALL", "${summary.installedCount}/${summary.installedCount + summary.failedCount}")
             }
         }
     }
 
     fun cancelInstallation() {
         installCancelRequested.set(true)
+        appendLog("INSTALL_CANCEL", "user")
     }
 
     fun proceedFromStep5(): Boolean {
@@ -419,6 +475,7 @@ class PontAssistantViewModel(
 
     fun stopPrecheckAndDisconnect() {
         adbClient?.disconnect()
+        appendLog("PRECHECK_STOP", "disconnect")
         uiState = uiState.copy(
             connectedDeviceLabel = null,
             precheckEvaluation = null,
@@ -431,6 +488,20 @@ class PontAssistantViewModel(
         if (!uiState.connectedDeviceLabel.isNullOrBlank()) {
             uiState = uiState.copy(activeTab = PontTab.ASSISTANT, currentStep = 5)
         }
+    }
+
+    fun openExtrasTab() {
+        uiState = uiState.copy(activeTab = PontTab.EXTRAS)
+    }
+
+    fun startNewInstallFromStep6() {
+        if (uiState.isInstalling) return
+        uiState = uiState.copy(
+            activeTab = PontTab.ASSISTANT,
+            currentStep = 5,
+            installSummary = null,
+            selectedAppIds = emptySet(),
+        )
     }
 
     fun goToPreviousStep() {

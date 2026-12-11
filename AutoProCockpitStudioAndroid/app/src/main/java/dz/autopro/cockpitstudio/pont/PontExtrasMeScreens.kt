@@ -55,11 +55,159 @@ private const val KEY_SAVED_HOST = "last_wifi_host"
 private const val KEY_SAVED_PORT = "last_wifi_port"
 
 @Composable
+fun PontStep6Screen(
+    state: PontUiState,
+    formattedLogs: String,
+    onViewExtrasRestore: () -> Unit,
+    onNewInstall: () -> Unit,
+) {
+    val context = LocalContext.current
+    var showLogDialog by remember { mutableStateOf(false) }
+    var copiedNotice by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(id = R.string.pont_step6_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+        )
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0A221A)),
+            border = BorderStroke(1.dp, Color(0xFF10B981)),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(id = R.string.pont_step6_success),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF6EE7B7),
+                )
+                state.installSummary?.let { (installed, failed) ->
+                    Text(
+                        text = stringResource(id = R.string.pont_install_summary, installed, failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White,
+                    )
+                }
+                Text(
+                    text = stringResource(id = R.string.pont_step6_restart_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFCBD5E1),
+                )
+            }
+        }
+
+        OutlinedButton(
+            onClick = { showLogDialog = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+        ) {
+            Text(text = stringResource(id = R.string.pont_step6_view_log))
+        }
+
+        OutlinedButton(
+            onClick = onViewExtrasRestore,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+        ) {
+            Text(text = stringResource(id = R.string.pont_step6_restore))
+        }
+
+        Button(
+            onClick = onNewInstall,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF22D3EE),
+                contentColor = Color(0xFF020617),
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+        ) {
+            Text(
+                text = stringResource(id = R.string.pont_step6_new_install),
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+
+    if (showLogDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogDialog = false },
+            containerColor = Color(0xFF0F172A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE2E8F0),
+            title = { Text(text = stringResource(id = R.string.pont_log_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (formattedLogs.isBlank()) {
+                        Text(
+                            text = stringResource(id = R.string.pont_log_empty),
+                            color = Color(0xFF94A3B8),
+                        )
+                    } else {
+                        Text(
+                            text = formattedLogs,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = Color(0xFFE2E8F0),
+                        )
+                    }
+                    if (copiedNotice) {
+                        Text(
+                            text = stringResource(id = R.string.pont_log_exported),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF6EE7B7),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (formattedLogs.isNotBlank()) {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("pont_log", formattedLogs))
+                            copiedNotice = true
+                        }
+                    },
+                ) {
+                    Text(text = stringResource(id = R.string.pont_log_export))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogDialog = false }) {
+                    Text(text = stringResource(id = R.string.pont_common_close))
+                }
+            },
+        )
+    }
+}
+
+@Composable
 fun PontExtrasScreen(
     state: PontUiState,
     adbClient: AdbClient,
     backupStore: PontBackupStore,
     onOpenStoreStep: () -> Unit,
+    onAppendLog: (String, String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val ioExecutor = remember { Executors.newSingleThreadExecutor() }
@@ -73,6 +221,10 @@ fun PontExtrasScreen(
     var installedCount by remember { mutableStateOf<Int?>(null) }
     var systemInfo by remember { mutableStateOf<DeviceInfo?>(state.precheckEvaluation?.deviceInfo) }
     var isReadingSystem by remember { mutableStateOf(false) }
+
+    var thirdPartyApps by remember { mutableStateOf<List<String>>(emptyList()) }
+    var isLoadingApps by remember { mutableStateOf(false) }
+    var pkgToUninstall by remember { mutableStateOf<String?>(null) }
 
     var backups by remember { mutableStateOf<List<Backup>>(emptyList()) }
     var backupToRestore by remember { mutableStateOf<Backup?>(null) }
@@ -145,6 +297,23 @@ fun PontExtrasScreen(
         }
     }
 
+    val readThirdPartyApps: () -> Unit = {
+        if (!isConnected) {
+            feedbackMessage = notConnectedMsg
+            feedbackError = true
+        } else {
+            isLoadingApps = true
+            ioExecutor.execute {
+                val pkgs = adbClient.listThirdPartyPackages()
+                mainHandler.post {
+                    isLoadingApps = false
+                    thirdPartyApps = pkgs
+                    onAppendLog("EXTRAS_APPS", "${pkgs.size}")
+                }
+            }
+        }
+    }
+
     val diagnosticLines = remember(state, systemInfo, backups.size, savedEndpoint) {
         buildList {
             add(state.connectedDeviceLabel ?: "-")
@@ -153,6 +322,9 @@ fun PontExtrasScreen(
             }
             savedEndpoint?.let { add(it) }
             add("${backups.size}")
+            state.executionLogs.forEach { entry ->
+                add("[${entry.timestampMs}] ${entry.tag}: ${entry.detail}")
+            }
         }
     }
 
@@ -371,6 +543,58 @@ fun PontExtrasScreen(
             }
         }
 
+        // Applications installées (tierces uniquement, confirmation obligatoire)
+        ExtrasSectionCard(
+            title = stringResource(id = R.string.pont_extras_installed_apps),
+            subtitle = stringResource(id = R.string.pont_tools_readonly),
+        ) {
+            if (thirdPartyApps.isEmpty()) {
+                Text(
+                    text = stringResource(id = R.string.pont_catalog_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF94A3B8),
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    thirdPartyApps.take(25).forEach { pkg ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = pkg,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = Color.White,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { pkgToUninstall = pkg }) {
+                                Text(
+                                    text = stringResource(id = R.string.pont_app_uninstall),
+                                    color = Color(0xFFFCA5A5),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = readThirdPartyApps,
+                enabled = !isLoadingApps,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = if (isLoadingApps) {
+                        stringResource(id = R.string.pont_common_loading)
+                    } else {
+                        stringResource(id = R.string.pont_rights_refresh)
+                    },
+                )
+            }
+        }
+
         // Sauvegardes et restauration
         ExtrasSectionCard(
             title = stringResource(id = R.string.pont_extras_backups),
@@ -428,18 +652,26 @@ fun PontExtrasScreen(
             }
         }
 
-        // Diagnostic de connexion
+        // Diagnostic de connexion & Journal
         ExtrasSectionCard(
             title = stringResource(id = R.string.pont_extras_diagnostic),
             subtitle = stringResource(id = R.string.pont_log_title),
         ) {
-            diagnosticLines.forEach { line ->
+            if (diagnosticLines.isEmpty()) {
                 Text(
-                    text = line,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = Color(0xFFCBD5E1),
+                    text = stringResource(id = R.string.pont_log_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF94A3B8),
                 )
+            } else {
+                diagnosticLines.forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = Color(0xFFCBD5E1),
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
@@ -585,6 +817,7 @@ fun PontExtrasScreen(
                         savedEndpoint = null
                         feedbackMessage = pairedDeletedMsg
                         feedbackError = false
+                        onAppendLog("PAIR_DEL", label)
                     }
                 ) {
                     Text(text = stringResource(id = R.string.pont_common_ok), color = Color(0xFFFCA5A5))
@@ -592,6 +825,44 @@ fun PontExtrasScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showForgetDialog = false }) {
+                    Text(text = stringResource(id = R.string.pont_common_cancel))
+                }
+            },
+        )
+    }
+
+    pkgToUninstall?.let { pkg ->
+        AlertDialog(
+            onDismissRequest = { pkgToUninstall = null },
+            containerColor = Color(0xFF0F172A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE2E8F0),
+            title = { Text(text = stringResource(id = R.string.pont_app_uninstall)) },
+            text = { Text(text = pkg, fontFamily = FontFamily.Monospace) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val target = pkg
+                        pkgToUninstall = null
+                        ioExecutor.execute {
+                            val ok = adbClient.uninstallThirdPartyPackage(target)
+                            val updated = if (ok) adbClient.listThirdPartyPackages() else thirdPartyApps
+                            mainHandler.post {
+                                thirdPartyApps = updated
+                                onAppendLog(if (ok) "UNINSTALL_OK" else "UNINSTALL_ERR", target)
+                                if (!ok) {
+                                    feedbackMessage = context.getString(R.string.pont_error_unknown)
+                                    feedbackError = true
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Text(text = stringResource(id = R.string.pont_app_uninstall), color = Color(0xFFFCA5A5))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pkgToUninstall = null }) {
                     Text(text = stringResource(id = R.string.pont_common_cancel))
                 }
             },

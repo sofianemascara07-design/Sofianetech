@@ -94,6 +94,8 @@ interface AdbClient {
     fun removeRemoteTempFile(remotePath: String)
     fun sendSafeKeyEvent(keyCode: Int): Boolean = false
     fun countInstalledPackages(): Int? = null
+    fun listThirdPartyPackages(): List<String> = emptyList()
+    fun uninstallThirdPartyPackage(packageName: String): Boolean = false
 }
 
 object AdbRsaKeyStore {
@@ -523,6 +525,26 @@ class WifiAdbClient(
     }
 
     @Synchronized
+    override fun listThirdPartyPackages(): List<String> {
+        val output = executeShell("pm list packages -3", timeoutMs = 8000L) ?: return emptyList()
+        return output.lines()
+            .map { it.trim() }
+            .filter { it.startsWith("package:") }
+            .map { it.removePrefix("package:").trim() }
+            .filter { isSafeThirdPartyPackage(it) }
+            .sorted()
+    }
+
+    @Synchronized
+    override fun uninstallThirdPartyPackage(packageName: String): Boolean {
+        if (!isSafeThirdPartyPackage(packageName)) return false
+        val thirdParty = listThirdPartyPackages()
+        if (packageName !in thirdParty) return false
+        val output = executeShell("pm uninstall $packageName", timeoutMs = 15_000L) ?: return false
+        return output.contains("Success", ignoreCase = true)
+    }
+
+    @Synchronized
     override fun pullFile(remotePath: String, localFile: File): AdbTransferResult {
         if (!SAFE_READABLE_APK_REGEX.matches(remotePath)) {
             return AdbTransferResult.Failed("Chemin APK distant refusé")
@@ -777,6 +799,17 @@ class WifiAdbClient(
         private val SAFE_TMP_APK_REGEX = Regex("^/data/local/tmp/[A-Za-z0-9_.-]+\\.apk$")
         private val SAFE_READABLE_APK_REGEX =
             Regex("^/(data|system|product|vendor|apex|oem)/[A-Za-z0-9_.@=~-]+(/[A-Za-z0-9_.@=~-]+)*\\.apk$")
+
+        fun isSafeThirdPartyPackage(pkg: String): Boolean {
+            if (!PACKAGE_NAME_REGEX.matches(pkg)) return false
+            val lower = pkg.lowercase()
+            if (lower == "android" || lower.startsWith("com.android.") || lower.startsWith("com.google.android.gms")) {
+                return false
+            }
+            val forbiddenSubstrings = listOf("mcu", "canbus", "bootloader", "modem", "radio", "telephony", "systemui")
+            if (forbiddenSubstrings.any { lower.contains(it) }) return false
+            return true
+        }
 
         fun parsePmInstallOutput(output: String): AdbInstallResult {
             val upper = output.uppercase()

@@ -2,13 +2,10 @@ package dz.autopro.cockpitstudio.pont
 
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -20,12 +17,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dz.autopro.cockpitstudio.BuildConfig
 import dz.autopro.cockpitstudio.LicenseManager
 import dz.autopro.cockpitstudio.R
@@ -90,6 +87,10 @@ fun PontScreen(
         )
     }
     val state = resolvedViewModel.uiState
+    LaunchedEffect(appContext) {
+        resolvedViewModel.initConsentAccepted(isPontConsentAccepted(appContext))
+    }
+
     val connectedLabel = state.connectedDeviceLabel
     val statusText = if (connectedLabel.isNullOrBlank()) {
         stringResource(id = R.string.pont_status_not_connected)
@@ -105,14 +106,18 @@ fun PontScreen(
                     title = {
                         Column {
                             Text(
-                                text = when (state.activeTab) {
-                                    PontTab.ASSISTANT -> stringResource(
-                                        id = R.string.pont_step_counter,
-                                        state.currentStep,
-                                        state.totalSteps,
-                                    )
-                                    PontTab.EXTRAS -> stringResource(id = R.string.pont_extras_title)
-                                    PontTab.ME -> stringResource(id = R.string.pont_me_title)
+                                text = if (!state.consentAccepted) {
+                                    stringResource(id = R.string.pont_app_name)
+                                } else {
+                                    when (state.activeTab) {
+                                        PontTab.ASSISTANT -> stringResource(
+                                            id = R.string.pont_step_counter,
+                                            state.currentStep,
+                                            state.totalSteps,
+                                        )
+                                        PontTab.EXTRAS -> stringResource(id = R.string.pont_extras_title)
+                                        PontTab.ME -> stringResource(id = R.string.pont_me_title)
+                                    }
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                             )
@@ -126,7 +131,7 @@ fun PontScreen(
                     navigationIcon = {
                         TextButton(
                             onClick = {
-                                if (state.activeTab == PontTab.ASSISTANT && state.currentStep > 1) {
+                                if (state.consentAccepted && state.activeTab == PontTab.ASSISTANT && state.currentStep > 1) {
                                     resolvedViewModel.goToPreviousStep()
                                 } else {
                                     onBack()
@@ -146,25 +151,27 @@ fun PontScreen(
                 )
             },
             bottomBar = {
-                NavigationBar(containerColor = PontDarkColors.surface) {
-                    NavigationBarItem(
-                        selected = state.activeTab == PontTab.ASSISTANT,
-                        onClick = { resolvedViewModel.selectTab(PontTab.ASSISTANT) },
-                        icon = {},
-                        label = { Text(text = stringResource(id = R.string.pont_nav_assistant)) },
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == PontTab.EXTRAS,
-                        onClick = { resolvedViewModel.selectTab(PontTab.EXTRAS) },
-                        icon = {},
-                        label = { Text(text = stringResource(id = R.string.pont_nav_extras)) },
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == PontTab.ME,
-                        onClick = { resolvedViewModel.selectTab(PontTab.ME) },
-                        icon = {},
-                        label = { Text(text = stringResource(id = R.string.pont_nav_me)) },
-                    )
+                if (state.consentAccepted) {
+                    NavigationBar(containerColor = PontDarkColors.surface) {
+                        NavigationBarItem(
+                            selected = state.activeTab == PontTab.ASSISTANT,
+                            onClick = { resolvedViewModel.selectTab(PontTab.ASSISTANT) },
+                            icon = {},
+                            label = { Text(text = stringResource(id = R.string.pont_nav_assistant)) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == PontTab.EXTRAS,
+                            onClick = { resolvedViewModel.selectTab(PontTab.EXTRAS) },
+                            icon = {},
+                            label = { Text(text = stringResource(id = R.string.pont_nav_extras)) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == PontTab.ME,
+                            onClick = { resolvedViewModel.selectTab(PontTab.ME) },
+                            icon = {},
+                            label = { Text(text = stringResource(id = R.string.pont_nav_me)) },
+                        )
+                    }
                 }
             },
         ) { innerPadding ->
@@ -173,7 +180,14 @@ fun PontScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                when (state.activeTab) {
+                if (!state.consentAccepted) {
+                    PontConsentScreen(
+                        consentChecked = state.consentChecked,
+                        onToggleChecked = resolvedViewModel::toggleConsentChecked,
+                        onAccept = { resolvedViewModel.acceptConsent() },
+                        onDecline = onBack,
+                    )
+                } else when (state.activeTab) {
                     PontTab.ASSISTANT -> {
                         when (state.currentStep) {
                             1 -> PontStep1Screen(
@@ -244,34 +258,12 @@ fun PontScreen(
                                 onCancelInstallClick = resolvedViewModel::cancelInstallation,
                                 onNextClick = { resolvedViewModel.proceedFromStep5() },
                             )
-                            6 -> Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(id = R.string.pont_step6_title),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = Color.White,
-                                )
-                                Text(
-                                    text = stringResource(id = R.string.pont_step6_success),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = Color(0xFF6EE7B7),
-                                )
-                                Text(
-                                    text = stringResource(id = R.string.pont_step6_restart_note),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFF94A3B8),
-                                )
-                                Button(
-                                    onClick = resolvedViewModel::goToPreviousStep,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(text = stringResource(id = R.string.pont_step6_new_install))
-                                }
-                            }
+                            6 -> PontStep6Screen(
+                                state = state,
+                                formattedLogs = resolvedViewModel.formatExecutionLogs(),
+                                onViewExtrasRestore = resolvedViewModel::openExtrasTab,
+                                onNewInstall = resolvedViewModel::startNewInstallFromStep6,
+                            )
                             else -> Unit
                         }
                     }
@@ -280,6 +272,7 @@ fun PontScreen(
                         adbClient = sharedAdbClient,
                         backupStore = backupStore,
                         onOpenStoreStep = resolvedViewModel::openStoreStep,
+                        onAppendLog = resolvedViewModel::appendLog,
                     )
                     PontTab.ME -> PontMeScreen(
                         licenseManager = licenseManager,
