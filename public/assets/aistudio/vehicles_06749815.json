@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "note": "Fichier de départ. Aucune entrée n'est validée. Renseigner adbSteps seulement après un test réel du modèle.",
+  "vehicles": [
+    {
+      "id": "geely-coolray",
+      "brand": "Geely",
+      "series": "Coolray",
+      "name": "Coolray",
+      "imageUrl": null,
+      "status": "untested",
+      "adbSteps": []
+    },
+    {
+      "id": "geely-master",
+      "brand": "Geely",
+      "series": "Master",
+      "name": "Master",
+      "imageUrl": null,
+      "status": "untested",
+      "adbSteps": []
+    },
+    {
+      "id": "autre-modele",
+      "brand": "Autre",
+      "series": "Autre",
+      "name": "Mon modèle n'est pas dans la liste",
+      "imageUrl": null,
+      "status": "untested",
+      "adbSteps": []
+    }
+  ],
+  "signature": null
+}

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="120dp"
+    android:viewportWidth="240"
+    android:viewportHeight="120">
+
+    <!-- Fond sombre arrondi -->
+    <path
+        android:fillColor="#0B1324"
+        android:pathData="M12,4 L228,4 Q236,4 236,12 L236,108 Q236,116 228,116 L12,116 Q4,116 4,108 L4,12 Q4,4 12,4 Z" />
+
+    <!-- Option 1 (haut) : Câble OTG USB-C vers USB-A -->
+    <!-- Connecteur USB-C -->
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M24,30 L42,30 L42,42 L24,42 Z" />
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M16,33 L24,33 L24,39 L16,39 Z" />
+    <!-- Câble souple -->
+    <path
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="3"
+        android:fillColor="#00000000"
+        android:pathData="M42,36 C85,36 145,36 186,36" />
+    <!-- Connecteur USB-A -->
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="1.5"
+        android:pathData="M186,28 L210,28 L210,44 L186,44 Z" />
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M210,30 L224,30 L224,42 L210,42 Z" />
+
+    <!-- Option 2 (bas) : Adaptateur OTG + câble de données USB-A mâle-mâle -->
+    <!-- Connecteur USB-C adaptateur -->
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M16,79 L24,79 L24,85 L16,85 Z" />
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M24,76 L46,76 L46,88 L24,88 Z" />
+    <!-- Douille femelle USB-A de l'adaptateur -->
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#FBBF24"
+        android:strokeWidth="1.5"
+        android:pathData="M46,74 L68,74 L68,90 L46,90 Z" />
+    <!-- Fiche USB-A mâle gauche -->
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M72,77 L84,77 L84,87 L72,87 Z" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M84,75 L106,75 L106,89 L84,89 Z" />
+    <!-- Câble de données -->
+    <path
+        android:strokeColor="#10B981"
+        android:strokeWidth="3"
+        android:fillColor="#00000000"
+        android:pathData="M106,82 C132,82 162,82 186,82" />
+    <!-- Fiche USB-A mâle droite -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M186,75 L210,75 L210,89 L186,89 Z" />
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M210,77 L224,77 L224,87 L210,87 Z" />
+</vector>
