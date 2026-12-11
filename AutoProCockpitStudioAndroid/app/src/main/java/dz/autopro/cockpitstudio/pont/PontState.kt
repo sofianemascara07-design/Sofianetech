@@ -33,6 +33,10 @@ data class PontUiState(
     val wifiPairingCode: String = "",
     val isConnecting: Boolean = false,
     val connectError: PontConnectErrorUi? = null,
+    val whitelist: List<WhitelistEntry> = emptyList(),
+    val isPrechecking: Boolean = false,
+    val precheckEvaluation: PrecheckEvaluation? = null,
+    val precheckErrorLostConnection: Boolean = false,
 ) {
     val isBatteryLow: Boolean
         get() = batteryPercent in 0..29
@@ -48,6 +52,12 @@ data class PontUiState(
 
     val canProceedStep3: Boolean
         get() = !connectedDeviceLabel.isNullOrBlank()
+
+    val canProceedStep4: Boolean
+        get() {
+            val eval = precheckEvaluation ?: return false
+            return eval.compat != Compat.BLOCKED
+        }
 }
 
 class PontAssistantViewModel(
@@ -200,8 +210,64 @@ class PontAssistantViewModel(
 
     fun proceedFromStep3(): Boolean {
         if (!uiState.canProceedStep3) return false
-        uiState = uiState.copy(currentStep = 4)
+        uiState = uiState.copy(
+            currentStep = 4,
+            precheckEvaluation = null,
+            precheckErrorLostConnection = false,
+        )
         return true
+    }
+
+    fun runPrecheck(whitelistEntries: List<WhitelistEntry>? = null) {
+        val activeWhitelist = whitelistEntries ?: uiState.whitelist
+        if (whitelistEntries != null) {
+            uiState = uiState.copy(whitelist = whitelistEntries)
+        }
+        val client = adbClient ?: return
+        uiState = uiState.copy(
+            isPrechecking = true,
+            precheckErrorLostConnection = false,
+            precheckEvaluation = null,
+        )
+        ioExecutor.execute {
+            val info = client.readDeviceInfo()
+            mainDispatcher {
+                if (info == null) {
+                    uiState = uiState.copy(
+                        isPrechecking = false,
+                        precheckEvaluation = null,
+                        precheckErrorLostConnection = true,
+                    )
+                } else {
+                    val eval = PontWhitelistRepository.evaluate(
+                        deviceInfo = info,
+                        whitelist = activeWhitelist,
+                        selectedVehicle = uiState.selectedVehicle,
+                    )
+                    uiState = uiState.copy(
+                        isPrechecking = false,
+                        precheckEvaluation = eval,
+                        precheckErrorLostConnection = false,
+                    )
+                }
+            }
+        }
+    }
+
+    fun proceedFromStep4(): Boolean {
+        if (!uiState.canProceedStep4) return false
+        uiState = uiState.copy(currentStep = 5)
+        return true
+    }
+
+    fun stopPrecheckAndDisconnect() {
+        adbClient?.disconnect()
+        uiState = uiState.copy(
+            connectedDeviceLabel = null,
+            precheckEvaluation = null,
+            precheckErrorLostConnection = false,
+            currentStep = 3,
+        )
     }
 
     fun goToPreviousStep() {

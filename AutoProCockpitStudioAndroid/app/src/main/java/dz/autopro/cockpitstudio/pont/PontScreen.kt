@@ -167,6 +167,12 @@ fun PontScreen(
                                 onDisconnectClick = resolvedViewModel::disconnectWifi,
                                 onNextClick = { resolvedViewModel.proceedFromStep3() },
                             )
+                            4 -> PontStep4Screen(
+                                state = state,
+                                onRunPrecheck = resolvedViewModel::runPrecheck,
+                                onContinueClick = { resolvedViewModel.proceedFromStep4() },
+                                onStopClick = { resolvedViewModel.stopPrecheckAndDisconnect() },
+                            )
                             else -> Unit
                         }
                     }

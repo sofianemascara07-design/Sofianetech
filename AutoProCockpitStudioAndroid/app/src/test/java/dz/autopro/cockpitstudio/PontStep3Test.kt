@@ -44,6 +44,8 @@ class PontStep3Test {
         override fun cancelCurrentConnection() {
             cancelCalls++
         }
+
+        override fun readDeviceInfo() = null
     }
 
     private fun newVmAtStep3(fakeClient: FakeAdbClient): PontAssistantViewModel {

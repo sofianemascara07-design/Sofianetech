@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "devices": [
+    {
+      "platform": "ark1668",
+      "model": "*",
+      "androidRelease": null,
+      "status": "blocked",
+      "note": "Plateforme Linux fermée incompatible (pas d'installation APK Android)."
+    },
+    {
+      "platform": "sphe8288",
+      "model": "*",
+      "androidRelease": null,
+      "status": "blocked",
+      "note": "Système propriétaire non Android incompatible."
+    }
+  ],
+  "signature": null
+}

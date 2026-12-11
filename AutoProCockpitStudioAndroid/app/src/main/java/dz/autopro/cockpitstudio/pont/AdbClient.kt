@@ -67,6 +67,7 @@ interface AdbClient {
     ): AdbConnectResult
     fun disconnect()
     fun cancelCurrentConnection()
+    fun readDeviceInfo(): DeviceInfo?
 }
 
 object AdbRsaKeyStore {
@@ -200,6 +201,7 @@ class WifiAdbClient(
         activeSocket.set(socket)
         val deadlineMs = System.currentTimeMillis() + timeoutMs.coerceAtLeast(1000L)
         var sentPubKeyForApproval = false
+        var keepOpen = false
 
         return try {
             socket.connect(InetSocketAddress(cleanHost, port), timeoutMs.toInt().coerceAtLeast(1000))
@@ -225,6 +227,7 @@ class WifiAdbClient(
                 when (msg.command) {
                     A_CNXN -> {
                         val remoteLabel = parseRemoteBanner(msg.payload, "$cleanHost:$port")
+                        keepOpen = true
                         return AdbConnectResult.Connected(remoteLabel)
                     }
                     A_AUTH -> {
@@ -281,11 +284,13 @@ class WifiAdbClient(
             if (cancelled.get()) AdbConnectResult.Cancelled
             else AdbConnectResult.Failed(AdbFailureCause.GENERIC, e.message ?: "io")
         } finally {
-            if (activeSocket.get() === socket) {
-                runCatching { socket.close() }
-                activeSocket.set(null)
-            } else {
-                runCatching { socket.close() }
+            if (!keepOpen) {
+                if (activeSocket.get() === socket) {
+                    runCatching { socket.close() }
+                    activeSocket.set(null)
+                } else {
+                    runCatching { socket.close() }
+                }
             }
         }
     }
@@ -358,9 +363,75 @@ class WifiAdbClient(
         return fallback
     }
 
+    @Synchronized
+    override fun readDeviceInfo(): DeviceInfo? {
+        val sock = activeSocket.get() ?: return null
+        if (sock.isClosed || !sock.isConnected) return null
+        return runCatching {
+            sock.soTimeout = 6000
+            val out = sock.getOutputStream()
+            val input = sock.getInputStream()
+            val localId = 101
+            val cmd = "shell:echo \"MODEL=$(getprop ro.product.model)\";echo \"PLAT=$(getprop ro.board.platform)\";echo \"REL=$(getprop ro.build.version.release)\";echo \"FP=$(getprop ro.build.fingerprint)\"\u0000"
+            out.write(buildAdbPacket(A_OPEN, localId, 0, cmd.toByteArray(Charsets.UTF_8)))
+            out.flush()
+
+            var remoteId = 0
+            val textOut = StringBuilder()
+            val deadline = System.currentTimeMillis() + 6000L
+            while (System.currentTimeMillis() < deadline) {
+                val pkt = readAdbPacket(input)
+                when (pkt.command) {
+                    A_OKAY -> {
+                        if (pkt.arg1 == localId && remoteId == 0) {
+                            remoteId = pkt.arg0
+                        }
+                    }
+                    A_WRTE -> {
+                        if (pkt.arg1 == localId) {
+                            if (remoteId == 0) remoteId = pkt.arg0
+                            textOut.append(String(pkt.payload, Charsets.UTF_8))
+                            out.write(buildAdbPacket(A_OKAY, localId, remoteId, ByteArray(0)))
+                            out.flush()
+                        }
+                    }
+                    A_CLSE -> {
+                        if (pkt.arg1 == localId) {
+                            if (remoteId != 0) {
+                                out.write(buildAdbPacket(A_CLSE, localId, remoteId, ByteArray(0)))
+                                out.flush()
+                            }
+                            break
+                        }
+                    }
+                }
+            }
+
+            val lines = textOut.toString().lines()
+            fun extract(prefix: String): String {
+                return lines.firstOrNull { it.startsWith(prefix) }
+                    ?.removePrefix(prefix)
+                    ?.trim()
+                    ?.ifEmpty { "unknown" }
+                    ?: "unknown"
+            }
+
+            DeviceInfo(
+                model = extract("MODEL="),
+                platform = extract("PLAT="),
+                androidRelease = extract("REL="),
+                buildFingerprint = extract("FP="),
+            )
+        }.getOrNull()
+    }
+
     companion object {
         private const val A_CNXN = 0x4e584e43
         private const val A_AUTH = 0x48545541
+        private const val A_OPEN = 0x4e45504f
+        private const val A_OKAY = 0x59414b4f
+        private const val A_CLSE = 0x45534c43
+        private const val A_WRTE = 0x45545257
         private const val ADB_VERSION = 0x01000001
         private const val MAX_ADB_DATA = 262144
         private const val ADB_AUTH_TOKEN = 1
