@@ -637,8 +637,8 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
     setDownloadingStudioVariant(variant);
     try {
       const res = await apiFetch(
-        `/api/vault/cockpit-studio/download?variant=${encodeURIComponent(variant)}`,
-        { timeoutMs: 300_000 }
+        `/api/vault/cockpit-studio/download?variant=${encodeURIComponent(variant)}&_ts=${Date.now()}`,
+        { timeoutMs: 300_000, cache: 'no-store' }
       );
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -649,14 +649,18 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData?.error || 'Binaire non encore synchronisé dans le Coffre.');
       }
+      const disp = res.headers.get('content-disposition') || '';
+      const dispMatch = /filename\*?=(?:UTF-8''|"?)([^";\r\n]+)"?/i.exec(disp);
+      const resolvedFileName =
+        (dispMatch ? decodeURIComponent(dispMatch[1].trim()) : '') || fallbackFileName;
       const blob = await res.blob();
       if (blob.size < 1024) {
         throw new Error('Fichier reçu vide ou invalide.');
       }
       const url = URL.createObjectURL(blob);
-      triggerNativeBrowserDownload(url, fallbackFileName);
+      triggerNativeBrowserDownload(url, resolvedFileName);
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      setStatusMsg(`Téléchargement de "${fallbackFileName}" terminé !`);
+      setStatusMsg(`Téléchargement de "${resolvedFileName}" terminé !`);
     } catch (err: any) {
       setErrorMsg(err?.message || `Impossible de télécharger ${fallbackFileName}.`);
     } finally {

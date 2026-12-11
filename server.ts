@@ -5553,7 +5553,7 @@ const STUDIO_VARIANTS: Record<
 
 const studioCiArtifactCache = new Map<
   StudioVariant,
-  { artifactId: number; buffer: Buffer; expiresAtMs: number }
+  { artifactId: number; buffer: Buffer; fileName: string; createdAtMs: number; expiresAtMs: number }
 >();
 
 function parseStudioVariant(raw: unknown): StudioVariant {
@@ -5565,9 +5565,89 @@ function parseStudioVariant(raw: unknown): StudioVariant {
   return 'win64-pack';
 }
 
+function findEntryNameInZipBuffer(
+  zipBuf: Buffer,
+  matcher: (entryName: string) => boolean
+): string | null {
+  try {
+    let eocdOffset = -1;
+    const minOff = Math.max(0, zipBuf.length - 65558);
+    for (let i = zipBuf.length - 22; i >= minOff; i--) {
+      if (zipBuf.readUInt32LE(i) === 0x06054b50) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    if (eocdOffset < 0) return null;
+    const cdSize = zipBuf.readUInt32LE(eocdOffset + 12);
+    const cdOffset = zipBuf.readUInt32LE(eocdOffset + 16);
+    if (cdOffset + cdSize > zipBuf.length) return null;
+    let pos = cdOffset;
+    const end = cdOffset + cdSize;
+    while (pos + 46 <= end) {
+      if (zipBuf.readUInt32LE(pos) !== 0x02014b50) break;
+      const nameLen = zipBuf.readUInt16LE(pos + 28);
+      const extraLen = zipBuf.readUInt16LE(pos + 30);
+      const commentLen = zipBuf.readUInt16LE(pos + 32);
+      const nameEnd = pos + 46 + nameLen;
+      if (nameEnd > zipBuf.length) break;
+      const entryName = zipBuf.toString('utf8', pos + 46, nameEnd);
+      if (matcher(entryName)) {
+        return path.basename(entryName);
+      }
+      pos = nameEnd + extraLen + commentLen;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function fetchLatestGithubArtifactSummary(artifactName: string): Promise<{
+  id: number;
+  createdAtMs: number;
+  archiveDownloadUrl: string;
+} | null> {
+  const token = (process.env.GITHUB_TOKEN || '').trim();
+  if (!token) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/${AUTOPRODZ_REPO}/actions/artifacts?name=${encodeURIComponent(artifactName)}&per_page=10`,
+      {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${token}`,
+          'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0',
+          'Cache-Control': 'no-cache',
+        },
+        signal: controller.signal,
+      }
+    );
+    if (!res.ok) return null;
+    const json: any = await res.json();
+    const list: any[] = Array.isArray(json?.artifacts) ? json.artifacts : [];
+    const active = list
+      .filter((a) => a && !a.expired && typeof a.archive_download_url === 'string')
+      .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''));
+    const top = active[0];
+    if (!top) return null;
+    return {
+      id: Number(top.id) || 0,
+      createdAtMs: Date.parse(top.created_at || '') || 0,
+      archiveDownloadUrl: top.archive_download_url,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function fetchStudioBinaryFromPrivateGithub(
   variant: StudioVariant
-): Promise<{ buffer: Buffer | null; reason?: string }> {
+): Promise<{ buffer: Buffer | null; fileName?: string; createdAtMs?: number; reason?: string }> {
   const token = (process.env.GITHUB_TOKEN || '').trim();
   if (!token) return { buffer: null, reason: 'GITHUB_TOKEN absent' };
   const spec = STUDIO_VARIANTS[variant];
@@ -5576,27 +5656,32 @@ async function fetchStudioBinaryFromPrivateGithub(
 
   try {
     const listRes = await fetch(
-      `https://api.github.com/repos/${AUTOPRODZ_REPO}/actions/artifacts?name=${encodeURIComponent(spec.artifactName)}&per_page=1`,
+      `https://api.github.com/repos/${AUTOPRODZ_REPO}/actions/artifacts?name=${encodeURIComponent(spec.artifactName)}&per_page=10`,
       {
         headers: {
           Accept: 'application/vnd.github+json',
           Authorization: `Bearer ${token}`,
           'User-Agent': 'AutoPro-DZ-Vault-Verifier/1.0',
+          'Cache-Control': 'no-cache',
         },
         signal: controller.signal,
       }
     );
     if (!listRes.ok) return { buffer: null, reason: `GitHub API list HTTP ${listRes.status}` };
     const listJson: any = await listRes.json();
-    const artifact = Array.isArray(listJson?.artifacts) ? listJson.artifacts[0] : null;
-    if (!artifact || artifact.expired || typeof artifact.archive_download_url !== 'string') {
+    const artifacts: any[] = Array.isArray(listJson?.artifacts) ? listJson.artifacts : [];
+    const artifact = artifacts
+      .filter((a) => a && !a.expired && typeof a.archive_download_url === 'string')
+      .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''))[0] || null;
+    if (!artifact) {
       return { buffer: null, reason: 'Artifact introuvable ou expiré' };
     }
 
     const artifactId = Number(artifact.id) || 0;
+    const artifactCreatedAtMs = Date.parse(artifact.created_at || '') || 0;
     const cached = studioCiArtifactCache.get(variant);
     if (cached && cached.artifactId === artifactId && Date.now() < cached.expiresAtMs) {
-      return { buffer: cached.buffer };
+      return { buffer: cached.buffer, fileName: cached.fileName, createdAtMs: cached.createdAtMs };
     }
 
     let currentUrl: string = artifact.archive_download_url;
@@ -5647,22 +5732,39 @@ async function fetchStudioBinaryFromPrivateGithub(
 
     const outerZip = Buffer.concat(chunks, totalBytes);
     const targetLower = spec.fileName.toLowerCase();
-    const extracted =
-      extractEntryFromZipBuffer(outerZip, (n) => path.basename(n).toLowerCase() === targetLower, MAX_BYTES) ||
-      (variant === 'android-apk'
-        ? extractEntryFromZipBuffer(outerZip, (n) => path.basename(n).toLowerCase().endsWith('.apk'), MAX_BYTES)
-        : null) ||
-      extractEntryFromZipBuffer(outerZip, (n) => !n.endsWith('/'), MAX_BYTES);
+    const isApkMatcher = (n: string) => path.basename(n).toLowerCase().endsWith('.apk');
+    const isExactMatcher = (n: string) => path.basename(n).toLowerCase() === targetLower;
+    const isAnyFileMatcher = (n: string) => !n.endsWith('/');
+
+    let extracted = extractEntryFromZipBuffer(outerZip, isExactMatcher, MAX_BYTES);
+    let extractedName = extracted ? findEntryNameInZipBuffer(outerZip, isExactMatcher) : null;
+    if (!extracted && variant === 'android-apk') {
+      extracted = extractEntryFromZipBuffer(outerZip, isApkMatcher, MAX_BYTES);
+      extractedName = extracted ? findEntryNameInZipBuffer(outerZip, isApkMatcher) : null;
+    }
+    if (!extracted) {
+      extracted = extractEntryFromZipBuffer(outerZip, isAnyFileMatcher, MAX_BYTES);
+      extractedName = extracted ? findEntryNameInZipBuffer(outerZip, isAnyFileMatcher) : null;
+    }
     if (!extracted || extracted.length < 4096) {
       return { buffer: null, reason: `Extraction ZIP impossible (${outerZip.length} octets lus)` };
     }
 
+    const resolvedName =
+      extractedName && /^[A-Za-z0-9._-]+$/.test(extractedName)
+        ? extractedName
+        : variant === 'android-apk'
+          ? `AutoProCockpitStudio-build-${artifactId}.apk`
+          : spec.fileName;
+
     studioCiArtifactCache.set(variant, {
       artifactId,
       buffer: extracted,
+      fileName: resolvedName,
+      createdAtMs: artifactCreatedAtMs,
       expiresAtMs: Date.now() + 20 * 60_000,
     });
-    return { buffer: extracted };
+    return { buffer: extracted, fileName: resolvedName, createdAtMs: artifactCreatedAtMs };
   } catch (err: any) {
     return { buffer: null, reason: err?.message || 'Erreur réseau GitHub' };
   } finally {
@@ -5757,11 +5859,22 @@ app.get('/api/vault/cockpit-studio/status', openAccessOrAuth, async (req: Authen
   const variantsEntries = await Promise.all(
     (Object.keys(STUDIO_VARIANTS) as StudioVariant[]).map(async (v) => {
       const local = saasDatabase.findActiveCockpitStudioFile(v);
-      const compiledOnGithub = local ? true : await checkGithubArtifactCompiled(STUDIO_VARIANTS[v].artifactName);
+      const ghMeta = await fetchLatestGithubArtifactSummary(STUDIO_VARIANTS[v].artifactName);
+      const compiledOnGithub = local ? true : Boolean(ghMeta) || (await checkGithubArtifactCompiled(STUDIO_VARIANTS[v].artifactName));
+      const safeVer = (local?.version || '').trim().replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^v+/i, '');
+      const downloadFileName =
+        v === 'android-apk' && safeVer
+          ? `AutoProCockpitStudio-v${safeVer}.apk`
+          : v === 'android-apk' && ghMeta?.id
+            ? `AutoProCockpitStudio-build-${ghMeta.id}.apk`
+            : STUDIO_VARIANTS[v].fileName;
       return [
         v,
         {
           fileName: STUDIO_VARIANTS[v].fileName,
+          downloadFileName,
+          version: local?.version || (ghMeta?.id ? `build-${ghMeta.id}` : ''),
+          updatedAt: local?.updatedAt || (ghMeta?.createdAtMs ? new Date(ghMeta.createdAtMs).toISOString() : ''),
           title: STUDIO_VARIANTS[v].title,
           inVault: Boolean(local),
           sizeBytes: local?.sizeBytes || 0,
@@ -5836,41 +5949,59 @@ app.get('/api/vault/cockpit-studio/download', openAccessOrAuth, async (req: Auth
   }
 
   const localFile = saasDatabase.findActiveCockpitStudioFile(variant);
-  if (localFile) {
-    const safeVer = (localFile.version || '').trim().replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^v+/i, '');
-    const downloadName =
-      variant === 'android-apk' && safeVer
-        ? `AutoProCockpitStudio-v${safeVer}.apk`
-        : spec.fileName;
-    res.setHeader('Content-Type', spec.mime);
-    res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
-    res.setHeader('Cache-Control', 'no-store');
-    return res.sendFile(localFile.filePath);
+  const localUpdatedMs = localFile ? Date.parse(localFile.updatedAt || '') || 0 : 0;
+  const ghMeta = await fetchLatestGithubArtifactSummary(spec.artifactName);
+  const githubIsNewer = Boolean(ghMeta && ghMeta.createdAtMs > localUpdatedMs + 5000);
+
+  if (!localFile || githubIsNewer) {
+    const ghFetch = await fetchStudioBinaryFromPrivateGithub(variant);
+    if (ghFetch.buffer) {
+      const outName = ghFetch.fileName || spec.fileName;
+      res.setHeader('Content-Type', spec.mime);
+      res.setHeader('Content-Disposition', `attachment; filename="${outName}"`);
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+      res.setHeader('Content-Length', String(ghFetch.buffer.length));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.send(ghFetch.buffer);
+    }
+    if (localFile) {
+      const safeVer = (localFile.version || '').trim().replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^v+/i, '');
+      const downloadName =
+        variant === 'android-apk' && safeVer
+          ? `AutoProCockpitStudio-v${safeVer}.apk`
+          : spec.fileName;
+      res.setHeader('Content-Type', spec.mime);
+      res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.sendFile(localFile.filePath);
+    }
+    const compiledOnGh = await checkGithubArtifactCompiled(spec.artifactName);
+    const hasToken = Boolean((process.env.GITHUB_TOKEN || '').trim());
+    const reasonSuffix = isAdmin && ghFetch.reason ? ` (${ghFetch.reason})` : '';
+    return res.status(503).json({
+      success: false,
+      compiledOnGithub: compiledOnGh,
+      missingGithubToken: !hasToken,
+      diagnostic: isAdmin ? ghFetch.reason : undefined,
+      error: compiledOnGh && !hasToken
+        ? 'Fichier déjà compilé sur GitHub Actions : ajoutez GITHUB_TOKEN ou VAULT_CI_UPLOAD_TOKEN sur Render pour l’activer en téléchargement direct.'
+        : isAdmin
+          ? `Aucun binaire "${spec.fileName}" disponible dans le Coffre${reasonSuffix} : vérifiez le build "Build AutoPro Cockpit Studio" sur GitHub Actions (ou importez le fichier manuellement ci-dessus).`
+          : 'Logiciel Flash en cours de préparation sur le serveur. Réessayez dans 2 minutes.',
+    });
   }
 
-  const ghFetch = await fetchStudioBinaryFromPrivateGithub(variant);
-  if (ghFetch.buffer) {
-    res.setHeader('Content-Type', spec.mime);
-    res.setHeader('Content-Disposition', `attachment; filename="${spec.fileName}"`);
-    res.setHeader('Content-Length', String(ghFetch.buffer.length));
-    res.setHeader('Cache-Control', 'no-store');
-    return res.send(ghFetch.buffer);
-  }
-
-  const compiledOnGh = await checkGithubArtifactCompiled(spec.artifactName);
-  const hasToken = Boolean((process.env.GITHUB_TOKEN || '').trim());
-  const reasonSuffix = isAdmin && ghFetch.reason ? ` (${ghFetch.reason})` : '';
-  return res.status(503).json({
-    success: false,
-    compiledOnGithub: compiledOnGh,
-    missingGithubToken: !hasToken,
-    diagnostic: isAdmin ? ghFetch.reason : undefined,
-    error: compiledOnGh && !hasToken
-      ? 'Fichier déjà compilé sur GitHub Actions : ajoutez GITHUB_TOKEN ou VAULT_CI_UPLOAD_TOKEN sur Render pour l’activer en téléchargement direct.'
-      : isAdmin
-        ? `Aucun binaire "${spec.fileName}" disponible dans le Coffre${reasonSuffix} : vérifiez le build "Build AutoPro Cockpit Studio" sur GitHub Actions (ou importez le fichier manuellement ci-dessus).`
-        : 'Logiciel Flash en cours de préparation sur le serveur. Réessayez dans 2 minutes.',
-  });
+  const safeVer = (localFile.version || '').trim().replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^v+/i, '');
+  const downloadName =
+    variant === 'android-apk' && safeVer
+      ? `AutoProCockpitStudio-v${safeVer}.apk`
+      : spec.fileName;
+  res.setHeader('Content-Type', spec.mime);
+  res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+  res.setHeader('Cache-Control', 'no-store');
+  return res.sendFile(localFile.filePath);
 });
 
 interface PackAppSpec {

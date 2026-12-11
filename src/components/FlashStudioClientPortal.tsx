@@ -17,6 +17,9 @@ import { apiFetch, apiUrl } from '../utils/apiBridge';
 
 interface VariantStatus {
   fileName: string;
+  downloadFileName?: string;
+  version?: string;
+  updatedAt?: string;
   title: string;
   inVault: boolean;
   sizeBytes: number;
@@ -35,7 +38,7 @@ interface StudioStatusResponse {
     tier?: string;
     maskedKey?: string;
   } | null;
-  variants: Record<'win64-pack' | 'win64-exe' | 'linux' | 'termux', VariantStatus>;
+  variants: Record<'win64-pack' | 'win64-exe' | 'linux' | 'termux' | 'android-apk', VariantStatus>;
 }
 
 interface FlashStudioClientPortalProps {
@@ -58,7 +61,8 @@ export const FlashStudioClientPortal: React.FC<FlashStudioClientPortalProps> = (
     setErrorMsg(null);
     try {
       const res = await apiFetch(
-        `/api/vault/cockpit-studio/status?key=${encodeURIComponent(flashKey)}`
+        `/api/vault/cockpit-studio/status?key=${encodeURIComponent(flashKey)}&_ts=${Date.now()}`,
+        { cache: 'no-store' }
       );
       const data = await res.json();
       setStatus(data);
@@ -88,17 +92,22 @@ export const FlashStudioClientPortal: React.FC<FlashStudioClientPortalProps> = (
     try {
       const endpoint = `/api/vault/cockpit-studio/download?variant=${encodeURIComponent(
         variant
-      )}&key=${encodeURIComponent(flashKey)}`;
-      const res = await fetch(apiUrl(endpoint));
+      )}&key=${encodeURIComponent(flashKey)}&_ts=${Date.now()}`;
+      const res = await fetch(apiUrl(endpoint), { cache: 'no-store' });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || `Téléchargement refusé (${res.status})`);
       }
+      const disp = res.headers.get('content-disposition') || '';
+      const dispMatch = /filename\*?=(?:UTF-8''|"?)([^";\r\n]+)"?/i.exec(disp);
+      const headerName = dispMatch ? decodeURIComponent(dispMatch[1].trim()) : '';
+      const resolvedName =
+        headerName || status?.variants?.[variant]?.downloadFileName || fallbackName;
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = fallbackName;
+      a.download = resolvedName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -232,7 +241,7 @@ export const FlashStudioClientPortal: React.FC<FlashStudioClientPortalProps> = (
             <div className="text-sm sm:text-base font-extrabold">
               {busyVariant === 'android-apk'
                 ? 'Téléchargement APK en cours...'
-                : 'Télécharger Application Android (AutoProCockpitStudio.apk)'}
+                : `Télécharger Application Android (${status?.variants?.['android-apk']?.downloadFileName || 'AutoProCockpitStudio.apk'})`}
             </div>
             <div className="text-[11px] font-semibold text-slate-900">
               Installation directe 1 clic sur téléphone ou tablette Android · Traduction + Signature + Envoi WhatsApp

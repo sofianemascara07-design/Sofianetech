@@ -427,6 +427,12 @@ class PontAssistantViewModel(
         )
     }
 
+    fun openStoreStep() {
+        if (!uiState.connectedDeviceLabel.isNullOrBlank()) {
+            uiState = uiState.copy(activeTab = PontTab.ASSISTANT, currentStep = 5)
+        }
+    }
+
     fun goToPreviousStep() {
         if (uiState.currentStep > 1 && !uiState.isInstalling) {
             uiState = uiState.copy(currentStep = uiState.currentStep - 1)

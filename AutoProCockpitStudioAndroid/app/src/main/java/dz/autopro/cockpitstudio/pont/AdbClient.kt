@@ -92,6 +92,8 @@ interface AdbClient {
     fun pushFile(localFile: File, remotePath: String): AdbTransferResult
     fun installRemoteApk(remoteApkPath: String): AdbInstallResult
     fun removeRemoteTempFile(remotePath: String)
+    fun sendSafeKeyEvent(keyCode: Int): Boolean = false
+    fun countInstalledPackages(): Int? = null
 }
 
 object AdbRsaKeyStore {
@@ -122,6 +124,13 @@ object AdbRsaKeyStore {
         privFile.setReadable(false, false)
         privFile.setReadable(true, true)
         return kp
+    }
+
+    @Synchronized
+    fun deleteKeyPair(keyDir: File): Boolean {
+        val privDeleted = runCatching { File(keyDir, PRIVATE_FILE).delete() }.getOrDefault(true)
+        val pubDeleted = runCatching { File(keyDir, PUBLIC_FILE).delete() }.getOrDefault(true)
+        return privDeleted || pubDeleted
     }
 
     fun signToken(token: ByteArray, privateKey: PrivateKey): ByteArray {
@@ -498,6 +507,19 @@ class WifiAdbClient(
         // POSIX/toybox df -k: Filesystem 1K-blocks Used Available Use% Mounted
         val availToken = if (parts.size >= 4) parts[3] else return null
         return availToken.removeSuffix("K").toLongOrNull()
+    }
+
+    @Synchronized
+    override fun countInstalledPackages(): Int? {
+        val output = executeShell("pm list packages", timeoutMs = 8000L) ?: return null
+        return output.lines().count { it.trim().startsWith("package:") }
+    }
+
+    @Synchronized
+    override fun sendSafeKeyEvent(keyCode: Int): Boolean {
+        // Uniquement touches multimédia et navigation standards (aucune écriture système)
+        if (keyCode !in setOf(3, 4, 85, 87, 88)) return false
+        return executeShell("input keyevent $keyCode", timeoutMs = 4000L) != null
     }
 
     @Synchronized

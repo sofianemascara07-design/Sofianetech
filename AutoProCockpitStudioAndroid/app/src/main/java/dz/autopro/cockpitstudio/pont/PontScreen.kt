@@ -275,8 +275,15 @@ fun PontScreen(
                             else -> Unit
                         }
                     }
-                    PontTab.EXTRAS -> Unit
-                    PontTab.ME -> Unit
+                    PontTab.EXTRAS -> PontExtrasScreen(
+                        state = state,
+                        adbClient = sharedAdbClient,
+                        backupStore = backupStore,
+                        onOpenStoreStep = resolvedViewModel::openStoreStep,
+                    )
+                    PontTab.ME -> PontMeScreen(
+                        licenseManager = licenseManager,
+                    )
                 }
             }
         }

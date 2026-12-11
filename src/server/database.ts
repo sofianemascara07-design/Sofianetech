@@ -2389,7 +2389,7 @@ export class AutoProDatabase {
 
   public findActiveCockpitStudioFile(
     variant: 'win64-pack' | 'win64-exe' | 'linux' | 'termux' | 'android-apk'
-  ): { filePath: string; fileName: string; sizeBytes: number; sha256: string; version: string } | null {
+  ): { filePath: string; fileName: string; sizeBytes: number; sha256: string; version: string; updatedAt: string } | null {
     const markerMap: Record<typeof variant, string> = {
       'win64-pack': '[cockpit_studio_win64_pack]',
       'win64-exe': '[cockpit_studio_win64_exe]',
@@ -2411,6 +2411,7 @@ export class AutoProDatabase {
         sizeBytes: match.sizeBytes,
         sha256: match.sha256,
         version: match.version,
+        updatedAt: match.updatedAt || match.uploadedAt,
       };
     } catch {
       return null;
