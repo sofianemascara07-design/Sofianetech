@@ -463,6 +463,9 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       string,
       {
         fileName: string;
+        downloadFileName?: string;
+        version?: string;
+        updatedAt?: string;
         title: string;
         inVault: boolean;
         sizeBytes: number;
@@ -571,7 +574,9 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
 
   const fetchStudioStatus = useCallback(async () => {
     try {
-      const res = await apiFetch('/api/vault/cockpit-studio/status');
+      const res = await apiFetch(`/api/vault/cockpit-studio/status?_ts=${Date.now()}`, {
+        cache: 'no-store',
+      });
       if (res.ok) {
         const data = await res.json();
         if (data?.success) {
@@ -652,7 +657,9 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       const disp = res.headers.get('content-disposition') || '';
       const dispMatch = /filename\*?=(?:UTF-8''|"?)([^";\r\n]+)"?/i.exec(disp);
       const resolvedFileName =
-        (dispMatch ? decodeURIComponent(dispMatch[1].trim()) : '') || fallbackFileName;
+        (dispMatch ? decodeURIComponent(dispMatch[1].trim()) : '') ||
+        studioStatus?.variants?.[variant]?.downloadFileName ||
+        fallbackFileName;
       const blob = await res.blob();
       if (blob.size < 1024) {
         throw new Error('Fichier reçu vide ou invalide.');
@@ -661,8 +668,10 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
       triggerNativeBrowserDownload(url, resolvedFileName);
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       setStatusMsg(`Téléchargement de "${resolvedFileName}" terminé !`);
+      void fetchStudioStatus();
     } catch (err: any) {
       setErrorMsg(err?.message || `Impossible de télécharger ${fallbackFileName}.`);
+      void fetchStudioStatus();
     } finally {
       setDownloadingStudioVariant(null);
     }
@@ -2181,13 +2190,26 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                 <p className="text-xs text-slate-300 leading-relaxed">
                   Déploiement direct depuis téléphone Android via Termux (<code className="text-cyan-300">install_termux.sh</code> + ADB Wi-Fi) ou poste atelier Linux avec toutes les protections anti-brick et signature APK automatique.
                 </p>
+                {studioStatus?.variants?.['android-apk']?.downloadFileName && (
+                  <div className="text-[11px] font-mono text-emerald-300/95 bg-emerald-950/50 border border-emerald-500/30 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 flex-wrap">
+                    <span>APK prêt : {studioStatus.variants['android-apk'].downloadFileName}</span>
+                    {studioStatus.variants['android-apk'].sizeBytes > 0 && (
+                      <span className="text-slate-300">
+                        {formatFileSize(studioStatus.variants['android-apk'].sizeBytes)}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="flex flex-col sm:flex-row gap-2">
                 <button
                   type="button"
                   disabled={downloadingStudioVariant === 'android-apk'}
                   onClick={() =>
-                    void handleDownloadCockpitStudio('android-apk', 'AutoProCockpitStudio.apk')
+                    void handleDownloadCockpitStudio(
+                      'android-apk',
+                      studioStatus?.variants?.['android-apk']?.downloadFileName || 'AutoProCockpitStudio.apk'
+                    )
                   }
                   className="flex-1 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/20"
                 >
@@ -2199,7 +2221,11 @@ export const VaultDownloadsPanel: React.FC<VaultDownloadsPanelProps> = ({
                   ) : (
                     <>
                       <Smartphone className="w-4 h-4" />
-                      <span>Télécharger Studio (.APK)</span>
+                      <span>
+                        {studioStatus?.variants?.['android-apk']?.version
+                          ? `Télécharger Studio (.APK · ${studioStatus.variants['android-apk'].version})`
+                          : 'Télécharger Studio (.APK)'}
+                      </span>
                     </>
                   )}
                 </button>

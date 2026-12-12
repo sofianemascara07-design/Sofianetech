@@ -225,7 +225,10 @@ export const FlashStudioClientPortal: React.FC<FlashStudioClientPortalProps> = (
             type="button"
             disabled={!canDownload || busyVariant !== null}
             onClick={() =>
-              void handleDownload('android-apk', 'AutoProCockpitStudio.apk')
+              void handleDownload(
+                'android-apk',
+                status?.variants?.['android-apk']?.downloadFileName || 'AutoProCockpitStudio.apk'
+              )
             }
             className="w-full p-4 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-400 hover:opacity-95 disabled:opacity-40 text-slate-950 text-left space-y-1 cursor-pointer shadow-lg shadow-emerald-500/20"
           >
@@ -235,6 +238,11 @@ export const FlashStudioClientPortal: React.FC<FlashStudioClientPortalProps> = (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-950 text-emerald-300">
                   PLUS SIMPLE · SANS PC
                 </span>
+                {status?.variants?.['android-apk']?.version && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-950/80 text-cyan-200">
+                    {status.variants['android-apk'].version}
+                  </span>
+                )}
               </div>
               <Download className="w-4 h-4" />
             </div>

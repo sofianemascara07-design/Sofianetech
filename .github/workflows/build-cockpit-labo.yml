@@ -436,11 +436,12 @@ jobs:
               -H "X-AutoPro-CI-Token: $VAULT_CI_UPLOAD_TOKEN" \
               -H "X-AutoPro-Variant: android-apk" \
               -H "X-AutoPro-Version-Name: ${STUDIO_APP_VER_NAME}" \
+              -H "X-AutoPro-File-Name: ${STUDIO_APK_FILENAME}" \
               -H "Content-Type: application/vnd.android.package-archive" \
               --data-binary @"${GITHUB_WORKSPACE}/${STUDIO_APK_FILENAME}"; then
               echo "${STUDIO_APK_FILENAME} synchronisé dans le Coffre AutoPro."
             else
-              echo "::warning::Serveur Render indisponible ou en veille : l'APK reste accessible via Artifacts GitHub."
+              echo "::warning::Synchronisation Vault échouée (Render en veille ou URL/token) : l'APK reste accessible via Artifacts GitHub."
             fi
           else
             echo "Secrets Vault CI non configurés : téléchargement via GITHUB_TOKEN ou Artifacts GitHub."

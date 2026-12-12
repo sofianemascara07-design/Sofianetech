@@ -2398,24 +2398,30 @@ export class AutoProDatabase {
       'android-apk': '[cockpit_studio_android_apk]',
     };
     const marker = markerMap[variant];
-    const match = this.vaultPackages.find(
-      (p) => p.isActive && (p.notes || '').toLowerCase().includes(marker)
-    );
-    if (!match) return null;
-    try {
-      const fp = this.resolveVaultFilePath(match.storedFileName);
-      if (!fs.existsSync(fp)) return null;
-      return {
-        filePath: fp,
-        fileName: match.fileName,
-        sizeBytes: match.sizeBytes,
-        sha256: match.sha256,
-        version: match.version,
-        updatedAt: match.updatedAt || match.uploadedAt,
-      };
-    } catch {
-      return null;
+    const matches = this.vaultPackages
+      .filter((p) => p.isActive && (p.notes || '').toLowerCase().includes(marker))
+      .sort(
+        (a, b) =>
+          (Date.parse(b.updatedAt || b.uploadedAt || '') || 0) -
+          (Date.parse(a.updatedAt || a.uploadedAt || '') || 0)
+      );
+    for (const match of matches) {
+      try {
+        const fp = this.resolveVaultFilePath(match.storedFileName);
+        if (!fs.existsSync(fp)) continue;
+        return {
+          filePath: fp,
+          fileName: match.fileName,
+          sizeBytes: match.sizeBytes,
+          sha256: match.sha256,
+          version: match.version,
+          updatedAt: match.updatedAt || match.uploadedAt,
+        };
+      } catch {
+        // Try next candidate
+      }
     }
+    return null;
   }
 
   public checkSessionHeartbeat(params: {
