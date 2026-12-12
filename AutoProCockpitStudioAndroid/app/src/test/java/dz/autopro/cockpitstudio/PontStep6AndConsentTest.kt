@@ -80,7 +80,7 @@ class PontStep6AndConsentTest {
         vm.selectTab(PontTab.ASSISTANT)
         vm.connectWifi()
         assertTrue(vm.proceedFromStep3())
-        vm.runPrecheck(listOf(WhitelistEntry("geely_qcm", "Coolray", "qcm6125", null, "validated")))
+        vm.runPrecheck(listOf(WhitelistEntry("qcm6125", "*", null, dz.autopro.cockpitstudio.pont.Compat.VALIDATED, "OK")))
         assertTrue(vm.proceedFromStep4())
 
         vm.startNewInstallFromStep6()
