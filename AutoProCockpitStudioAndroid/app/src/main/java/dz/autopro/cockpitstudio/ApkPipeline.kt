@@ -296,6 +296,14 @@ object ApkPipeline {
         var blockedErrors = 0
         val translatedItemsSummary = ArrayList<String>()
         val remainingMissing = LinkedHashSet<String>()
+        val remainingMissingSources = LinkedHashMap<String, LinkedHashSet<String>>()
+
+        fun recordMissing(items: Iterable<String>, sourceTag: String) {
+            for (s in items) {
+                remainingMissing.add(s)
+                remainingMissingSources.getOrPut(s) { LinkedHashSet() }.add(sourceTag)
+            }
+        }
 
         onProgress?.invoke("Réécriture ARSC + XML + DEX + Alignement ZIP...")
         ZipFile(inputApk).use { zipIn ->
@@ -317,7 +325,9 @@ object ApkPipeline {
                             val dexRes = DexBinaryTranslator.translateDexFile(tempDexIn, tempDexOut, dict, lang)
                             totalStrings += dexRes.totalDexStringsScanned
                             val activeDexFile = if (dexRes.modified && tempDexOut.exists()) tempDexOut else tempDexIn
-                            DexBinaryTranslator.collectUntranslatedCjk(activeDexFile, dict, lang, remainingMissing)
+                            val dexMissing = LinkedHashSet<String>()
+                            DexBinaryTranslator.collectUntranslatedCjk(activeDexFile, dict, lang, dexMissing)
+                            recordMissing(dexMissing, "dex")
                             if (dexRes.modified && tempDexOut.exists()) {
                                 translatedStrings += dexRes.translatedCount
                                 dexStringsTranslated += dexRes.translatedCount
@@ -339,7 +349,9 @@ object ApkPipeline {
                                 blockedErrors += res.errorCount
                                 res.translatedItems.take(50).forEach { translatedItemsSummary.add("[ARSC] $it") }
                                 finalBytes = res.bytes
-                                ArscBinaryTranslator.collectUntranslatedCjk(finalBytes, false, dict, lang, remainingMissing)
+                                val arscMissing = LinkedHashSet<String>()
+                                ArscBinaryTranslator.collectUntranslatedCjk(finalBytes, false, dict, lang, arscMissing)
+                                recordMissing(arscMissing, "arsc")
                             } else if (isTranslatableResXml(name)) {
                                 val res = ArscBinaryTranslator.translateBinaryXml(rawBytes, dict, lang)
                                 if (res.translatedCount > 0) {
@@ -352,7 +364,9 @@ object ApkPipeline {
                                     res.translatedItems.take(50).forEach { translatedItemsSummary.add("[$name] $it") }
                                 }
                                 finalBytes = res.bytes
-                                ArscBinaryTranslator.collectUntranslatedCjk(finalBytes, true, dict, lang, remainingMissing)
+                                val xmlMissing = LinkedHashSet<String>()
+                                ArscBinaryTranslator.collectUntranslatedCjk(finalBytes, true, dict, lang, xmlMissing)
+                                recordMissing(xmlMissing, "xml")
                             } else {
                                 finalBytes = rawBytes
                             }
@@ -435,24 +449,15 @@ object ApkPipeline {
             runCatching {
                 val saved = dict.flushLearnedCache()
                 if (saved > 0) {
-                    onLog?.invoke("Mémoire locale mise à jour : $saved traduction(s) Cloud enregistrées hors-ligne.")
+                    onLog?.invoke("Mémoire locale dict_local.json mise à jour : $saved traduction(s) Cloud enregistrées hors-ligne.")
                 }
             }
         }
 
-        val missingFile: File? = if (remainingMissing.isNotEmpty()) {
+        val missingFile: File? = if (remainingMissingSources.isNotEmpty()) {
             runCatching {
-                val outMissing = File(workDir, "chaines_manquantes.json")
-                val arr = org.json.JSONArray()
-                remainingMissing.sortedBy { it.length }.forEach { zh ->
-                    arr.put(org.json.JSONObject().apply {
-                        put("zh", zh)
-                        put("fr", "")
-                        put("en", "")
-                        put("ar", "")
-                    })
-                }
-                outMissing.writeText(arr.toString(2), Charsets.UTF_8)
+                val outMissing = File(workDir, "a_traduire.tsv")
+                outMissing.writeText(buildMissingStringsTsv(remainingMissingSources, dict), Charsets.UTF_8)
                 outMissing
             }.getOrNull()
         } else {
@@ -494,6 +499,42 @@ object ApkPipeline {
             signerSha256 = signerSha256,
             manifestInfo = manifestInfo
         )
+    }
+
+    fun buildMissingStringsTsv(
+        missingSources: Map<String, Set<String>>,
+        dict: DictionaryRepository
+    ): String {
+        val sb = StringBuilder()
+        sb.append("chinois\tnb_apk\tsource\tlongueur\tcouverture\tfrancais\tremarque\n")
+        val sorted = missingSources.entries
+            .map { it.key to it.value }
+            .sortedWith(compareBy({ it.first.length <= 3 }, { it.first.length }, { it.first }))
+        for ((rawZh, srcTags) in sorted) {
+            val cleanZh = rawZh
+                .replace("\r\n", "\\n")
+                .replace("\r", "\\n")
+                .replace("\n", "\\n")
+                .replace("\t", " ")
+            val sourceLabel = srcTags.sorted().joinToString("+").ifBlank { "apk" }
+            val coverage = if (dict.hasPartialCoverage(rawZh)) "partielle" else "aucune"
+            val remark = if (rawZh.length <= 3) "mot court : correspondance exacte seulement" else ""
+            sb.append(cleanZh)
+                .append('\t')
+                .append(1)
+                .append('\t')
+                .append(sourceLabel)
+                .append('\t')
+                .append(rawZh.length)
+                .append('\t')
+                .append(coverage)
+                .append('\t')
+                .append("")
+                .append('\t')
+                .append(remark)
+                .append('\n')
+        }
+        return sb.toString()
     }
 
     fun inspectZipEntryLayout(apkFile: File): List<ZipEntryLayout> {

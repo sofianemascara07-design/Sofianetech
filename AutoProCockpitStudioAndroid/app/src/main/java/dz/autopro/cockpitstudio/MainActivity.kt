@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnUninstallExisting: Button
     private lateinit var btnImportDict: Button
     private lateinit var btnExportMissing: Button
+    private lateinit var btnExportLocalDict: Button
     private lateinit var btnExportKey: Button
     private lateinit var btnImportKey: Button
     private lateinit var etAdbIp: EditText
@@ -119,6 +120,7 @@ class MainActivity : AppCompatActivity() {
             runCatching { dictRepo.loadFromAndroidAssets(this) }
             val existingSignerSha = runCatching { DeviceSignerKeyManager.peekExistingSignerSha256(this) }.getOrNull()
             runOnUiThread {
+                refreshLocalMemoryUi()
                 appendLog("Dictionnaires hors-ligne chargés : ${dictRepo.totalEntries} entrées.")
                 if (existingSignerSha != null) {
                     appendLog("Clé signataire locale prête (SHA-256 : ${existingSignerSha.take(16)}...).")
@@ -315,13 +317,19 @@ class MainActivity : AppCompatActivity() {
                 pickDictLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
             }
         }
-        btnExportMissing = makeButton("Exporter Manquantes", "#1E293B", "#FBBF24").apply {
+        btnExportMissing = makeButton("Exporter Manquantes (.TSV)", "#1E293B", "#FBBF24").apply {
             isEnabled = false
             alpha = 0.45f
             setOnClickListener { shareMissingStrings() }
         }
         dictRow.addView(btnImportDict, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) })
         dictRow.addView(btnExportMissing, LinearLayout.LayoutParams(0, dp(40), 1f))
+
+        btnExportLocalDict = makeButton("Exporter dict_local.json (mémoire Cloud)", "#1E293B", "#34D399").apply {
+            isEnabled = false
+            alpha = 0.45f
+            setOnClickListener { shareLocalDictionary() }
+        }
 
         val keyRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -353,6 +361,10 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(8) }
         )
         workSection.addView(dictRow)
+        workSection.addView(
+            btnExportLocalDict,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(8) }
+        )
         workSection.addView(keyRow)
         container.addView(workSection, cardLp())
 
@@ -499,7 +511,7 @@ class MainActivity : AppCompatActivity() {
                     "remplaçable"
                 }
                 tvSelectedApk.text =
-                    "APK : $name (${dest.length() / 1024} Ko)\nPaquet : $pkgLine · v$verLine · targetSdk ${m.targetSdkVersion}\nSignataire d'origine : $origSigner · Classe : $classLabel"
+                    "APK : $name (${dest.length() / 1024} Ko)\nPaquet : $pkgLine · v$verLine · targetSdk ${m.targetSdkVersion} · Chaînes chinoises : ${inspection.chineseStringCount}\nSignataire d'origine : $origSigner · Classe : $classLabel"
                 tvFingerprints.text = "APK d'origine SHA-256 : ${inspection.originalApkSha256}"
                 tvFingerprints.visibility = View.VISIBLE
                 btnUninstallExisting.visibility = View.GONE
@@ -522,7 +534,7 @@ class MainActivity : AppCompatActivity() {
                     btnTranslateSign.isEnabled = antiBrickOk
                     btnTranslateSign.alpha = if (antiBrickOk) 1f else 0.45f
                     tvBuildResult.text = ""
-                    appendLog("APK importé ($pkgLine v$verLine, $classLabel) : $name")
+                    appendLog("APK importé ($pkgLine v$verLine, ${inspection.chineseStringCount} chaînes chinoises, $classLabel) : $name")
                 }
             }
         }
@@ -632,6 +644,7 @@ class MainActivity : AppCompatActivity() {
                     val hasMissing = report.missingStringsFile != null && report.remainingUntranslatedCount > 0
                     btnExportMissing.isEnabled = hasMissing
                     btnExportMissing.alpha = if (hasMissing) 1f else 0.45f
+                    refreshLocalMemoryUi()
                     val cloudNoteLine = if (report.cloudDiagnosticNote.isNotBlank()) {
                         "\nCloud : ${report.cloudDiagnosticNote}"
                     } else {
@@ -787,12 +800,52 @@ class MainActivity : AppCompatActivity() {
         if (!f.exists()) return
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/json"
+            type = "text/tab-separated-values"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, "Chaînes chinoises restantes à traduire (AutoPro Cockpit Studio).")
+            putExtra(Intent.EXTRA_TEXT, "Chaînes chinoises manquantes au format TSV (compatible dict_tools.py merge).")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(shareIntent, "Exporter chaines_manquantes.json"))
+        startActivity(Intent.createChooser(shareIntent, "Exporter a_traduire.tsv"))
+    }
+
+    private fun refreshLocalMemoryUi() {
+        val count = dictRepo.localMemoryEntryCount()
+        val hasFile = dictRepo.getLocalMemoryFile()?.let { it.exists() && it.length() > 0L } == true
+        val enabled = count > 0 || hasFile
+        btnExportLocalDict.isEnabled = enabled
+        btnExportLocalDict.alpha = if (enabled) 1f else 0.45f
+        btnExportLocalDict.text = if (count > 0) {
+            "Exporter dict_local.json ($count)"
+        } else {
+            "Exporter dict_local.json (mémoire Cloud)"
+        }
+    }
+
+    private fun shareLocalDictionary() {
+        executor.execute {
+            runCatching {
+                dictRepo.flushLearnedCache()
+                val f = dictRepo.getLocalMemoryFile()
+                    ?: File(File(filesDir, "dicts"), "dict_local.json")
+                require(f.exists() && f.length() > 0L) { "Aucune traduction Cloud enregistrée dans dict_local.json." }
+                f
+            }.onSuccess { file ->
+                runOnUiThread {
+                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_TEXT, "Mémoire de traduction Cloud AutoPro Studio (dict_local.json).")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(shareIntent, "Exporter dict_local.json"))
+                }
+            }.onFailure { exc ->
+                runOnUiThread {
+                    appendLog("Export dict_local.json impossible : ${exc.message}")
+                }
+            }
+        }
     }
 
     private fun importCustomDictionary(uri: Uri) {

@@ -8,6 +8,7 @@ import android.os.Build
 import com.android.apksig.ApkVerifier
 import java.io.File
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 data class InstalledAppInspection(
     val packageName: String,
@@ -53,7 +54,8 @@ data class ApkOriginInspection(
     val originalApkSha256: String,
     val originalSignerSha256s: Set<String>,
     val isSystemBlocked: Boolean,
-    val systemBlockMessage: String?
+    val systemBlockMessage: String?,
+    val chineseStringCount: Int = 0
 )
 
 object PreInstallChecker {
@@ -153,13 +155,54 @@ object PreInstallChecker {
             signerSha256s.intersect(frameworkSigners).isNotEmpty()
         val systemBlocked = blockedByUid || blockedByFrameworkSigner
 
+        val chineseCount = countDistinctChineseStrings(apkFile)
+
         return ApkOriginInspection(
             manifestInfo = manifest,
             originalApkSha256 = apkSha256,
             originalSignerSha256s = signerSha256s,
             isSystemBlocked = systemBlocked,
-            systemBlockMessage = if (systemBlocked) SYSTEM_APP_BLOCK_MESSAGE else null
+            systemBlockMessage = if (systemBlocked) SYSTEM_APP_BLOCK_MESSAGE else null,
+            chineseStringCount = chineseCount
         )
+    }
+
+    fun countDistinctChineseStrings(apkFile: File): Int {
+        if (!apkFile.isFile || apkFile.length() <= 0L) return 0
+        val emptyDict = DictionaryRepository()
+        val found = LinkedHashSet<String>()
+        val tempDex = File.createTempFile("autopro_inspect_", ".dex")
+        try {
+            runCatching {
+                ZipFile(apkFile).use { zip ->
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
+                        if (entry.isDirectory) continue
+                        val name = entry.name
+                        when {
+                            name == "resources.arsc" -> {
+                                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                                ArscBinaryTranslator.collectUntranslatedCjk(bytes, false, emptyDict, TargetLang.FR, found)
+                            }
+                            ApkPipeline.isTranslatableResXml(name) -> {
+                                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                                ArscBinaryTranslator.collectUntranslatedCjk(bytes, true, emptyDict, TargetLang.FR, found)
+                            }
+                            ApkPipeline.isDexEntry(name) -> {
+                                zip.getInputStream(entry).use { ins ->
+                                    tempDex.outputStream().use { out -> ins.copyTo(out) }
+                                }
+                                DexBinaryTranslator.collectUntranslatedCjk(tempDex, emptyDict, TargetLang.FR, found)
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            tempDex.delete()
+        }
+        return found.size
     }
 
     fun inspectBeforeInstall(

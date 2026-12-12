@@ -80,16 +80,16 @@ class DictionaryRepository {
 
         val userDir = File(context.filesDir, "dicts").apply { mkdirs() }
         val localDictFile = File(userDir, "dict_local.json")
+        learnedCacheFile = localDictFile
         if (localDictFile.exists()) {
             runCatching {
-                localDictFile.inputStream().use { loadFlexibleJson(it, TargetLang.FR, DictTier.APP_SPECIFIC) }
+                localDictFile.inputStream().use { loadLearnedJson(it) }
             }
         }
-        val learnedFile = File(userDir, "cloud_learned_dict.json")
-        learnedCacheFile = learnedFile
-        if (learnedFile.exists()) {
+        val legacyLearnedFile = File(userDir, "cloud_learned_dict.json")
+        if (legacyLearnedFile.exists()) {
             runCatching {
-                learnedFile.inputStream().use { loadLearnedJson(it) }
+                legacyLearnedFile.inputStream().use { loadLearnedJson(it) }
             }
         }
         val customFile = File(userDir, "custom_user_dict.json")
@@ -98,6 +98,39 @@ class DictionaryRepository {
                 customFile.inputStream().use { loadFlexibleJson(it, TargetLang.FR, DictTier.APP_SPECIFIC) }
             }
         }
+    }
+
+    fun attachLocalMemoryFile(file: File, loadExisting: Boolean = true) {
+        learnedCacheFile = file
+        if (loadExisting && file.isFile && file.length() > 0L) {
+            runCatching {
+                file.inputStream().use { loadLearnedJson(it) }
+            }
+        }
+    }
+
+    fun getLocalMemoryFile(): File? = learnedCacheFile
+
+    fun localMemoryEntryCount(): Int {
+        return LinkedHashSet<String>().apply {
+            addAll(learnedFr.keys)
+            addAll(learnedEn.keys)
+            addAll(learnedAr.keys)
+        }.size
+    }
+
+    fun hasPartialCoverage(text: String): Boolean {
+        if (text.length < 3) return false
+        for (k in frEntries.keys) {
+            if (k.length >= 3 && text.contains(k)) return true
+        }
+        for (k in enEntries.keys) {
+            if (k.length >= 3 && text.contains(k)) return true
+        }
+        for (k in arEntries.keys) {
+            if (k.length >= 3 && text.contains(k)) return true
+        }
+        return false
     }
 
     fun loadFusionneJson(stream: InputStream): Int {
@@ -271,16 +304,20 @@ class DictionaryRepository {
 
     private fun loadLearnedJson(stream: InputStream) {
         val raw = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
-        if (!raw.startsWith("[")) return
-        val arr = JSONArray(raw)
+        if (raw.isEmpty()) return
+        val arr: JSONArray = when {
+            raw.startsWith("[") -> JSONArray(raw)
+            raw.startsWith("{") -> JSONObject(raw).optJSONArray("entrees") ?: return
+            else -> return
+        }
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
-            val zh = obj.optString("zh").trim()
+            val zh = obj.optString("zh").ifBlank { obj.optString("chinois") }.trim()
             if (zh.isEmpty()) continue
-            val fr = obj.optString("fr").trim()
-            val en = obj.optString("en").trim()
-            val ar = obj.optString("ar").trim()
-            val exact = obj.optBoolean("exact", false)
+            val fr = obj.optString("fr").ifBlank { obj.optString("francais") }.trim()
+            val en = obj.optString("en").ifBlank { obj.optString("english") }.trim()
+            val ar = obj.optString("ar").ifBlank { obj.optString("arabe") }.trim()
+            val exact = obj.optBoolean("exact", zh.length <= 3)
             if (fr.isNotEmpty() && putEntry(TargetLang.FR, zh, fr, exact, DictTier.APP_SPECIFIC, "dict_local", verifyParity = true, overwriteSameTier = true)) {
                 learnedFr[zh] = fr
             }
@@ -293,21 +330,22 @@ class DictionaryRepository {
         }
     }
 
-    fun putCloudTranslation(source: String, lang: TargetLang, translated: String) {
+    fun putCloudTranslation(source: String, lang: TargetLang, translated: String): Boolean {
         val src = source.trim()
         val dst = translated.trim()
-        if (src.isEmpty() || dst.isEmpty()) return
-        if (RegexParityGuard.containsCjk(dst)) return
+        if (src.isEmpty() || dst.isEmpty()) return false
+        if (RegexParityGuard.containsCjk(dst)) return false
         val sanitized = RegexParityGuard.sanitizeTranslation(dst)
-        if (!RegexParityGuard.verifyParity(src, sanitized).first) return
-        if (!putEntry(lang, src, dst, exact = src.length <= 3, tier = DictTier.APP_SPECIFIC, src = "cloud", verifyParity = true, overwriteSameTier = true)) {
-            return
+        if (!RegexParityGuard.verifyParity(src, sanitized).first) return false
+        if (!putEntry(lang, src, sanitized, exact = src.length <= 3, tier = DictTier.APP_SPECIFIC, src = "cloud", verifyParity = true, overwriteSameTier = true)) {
+            return false
         }
         when (lang) {
-            TargetLang.FR -> learnedFr[src] = dst
-            TargetLang.EN -> learnedEn[src] = dst
-            TargetLang.AR -> learnedAr[src] = dst
+            TargetLang.FR -> learnedFr[src] = sanitized
+            TargetLang.EN -> learnedEn[src] = sanitized
+            TargetLang.AR -> learnedAr[src] = sanitized
         }
+        return true
     }
 
     fun flushLearnedCache(): Int {
@@ -316,19 +354,32 @@ class DictionaryRepository {
             addAll(learnedFr.keys)
             addAll(learnedEn.keys)
             addAll(learnedAr.keys)
-        }
+        }.sorted()
         if (allKeys.isEmpty()) return 0
         val arr = JSONArray()
         for (zh in allKeys) {
             arr.put(JSONObject().apply {
                 put("zh", zh)
-                learnedFr[zh]?.let { put("fr", it) }
-                learnedEn[zh]?.let { put("en", it) }
-                learnedAr[zh]?.let { put("ar", it) }
+                put("fr", learnedFr[zh] ?: "")
+                put("en", learnedEn[zh] ?: "")
+                put("ar", learnedAr[zh] ?: "")
+                put("exact", zh.length <= 3)
+                put("src", "dict_local.json")
             })
         }
+        val root = JSONObject().apply {
+            put("nom", "Mémoire locale AutoPro Studio")
+            put("nombre", allKeys.size)
+            put("entrees", arr)
+        }
         file.parentFile?.mkdirs()
-        file.writeText(arr.toString(2), Charsets.UTF_8)
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(root.toString(2), Charsets.UTF_8)
+        if (file.exists()) file.delete()
+        if (!tmp.renameTo(file)) {
+            file.writeText(root.toString(2), Charsets.UTF_8)
+            tmp.delete()
+        }
         return allKeys.size
     }
 

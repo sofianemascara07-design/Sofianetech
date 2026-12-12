@@ -307,52 +307,110 @@ const ANTI_HALLUCINATION_SYSTEM_INSTRUCTION = `Tu es l'ingénieur expert automob
 3. Si une information matérielle (MCU, SoC, dump EEPROM, checksum .bin réel) manque, écris explicitement "Non vérifié — lecture directe requise sur le véhicule/boîtier" au lieu de deviner.
 4. Interdiction absolue de recommander l'écriture sur /system, /vendor, fastboot erase ou la suppression de la sonde Lambda amont (Banc 1 Capteur 1).`;
 
+const DEFAULT_GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+const DEFAULT_GROQ_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+const disabledAiModelUntil = new Map<string, number>();
+
+const parseEnvModelList = (rawEnv: string | undefined, singleFallback: string | undefined, defaults: string[]): string[] => {
+  const fromList = (rawEnv || '')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  const fromSingle = (singleFallback || '').trim();
+  const merged = [...fromList, ...(fromSingle ? [fromSingle] : []), ...defaults];
+  return Array.from(new Set(merged));
+};
+
+const getConfiguredGeminiModels = (): Array<{ name: string; fullConfig: boolean }> => {
+  const names = parseEnvModelList(process.env.GEMINI_MODELS, process.env.GEMINI_MODEL, DEFAULT_GEMINI_MODELS);
+  return names.map((name) => ({
+    name,
+    fullConfig: name.startsWith('gemini-4'),
+  }));
+};
+
+const getConfiguredGroqModels = (): string[] =>
+  parseEnvModelList(process.env.GROQ_MODELS, process.env.GROQ_MODEL, DEFAULT_GROQ_MODELS);
+
+const isAiModelDisabled = (cacheKey: string): boolean => {
+  const until = disabledAiModelUntil.get(cacheKey);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    disabledAiModelUntil.delete(cacheKey);
+    return false;
+  }
+  return true;
+};
+
+const disableAiModelOnAuthOrMissing = (cacheKey: string, httpStatus: number): void => {
+  if (httpStatus === 404) {
+    disabledAiModelUntil.set(cacheKey, Date.now() + 60 * 60 * 1000);
+  } else if (httpStatus === 401) {
+    disabledAiModelUntil.set(cacheKey, Date.now() + 15 * 60 * 1000);
+  }
+};
+
+const sleepMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 // Groq OpenAI-compatible Server Helper (GROQ_API_KEY in Render / .env)
 const callGroqAI = async (prompt: string, jsonMode = false, timeoutMs = 12000): Promise<string | null> => {
   const groqKey = process.env.GROQ_API_KEY?.trim();
   if (!groqKey) return null;
 
-  const models = Array.from(
-    new Set([process.env.GROQ_MODEL || 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'])
-  );
+  const models = getConfiguredGroqModels().filter((m) => !isAiModelDisabled(`groq:${m}`));
   const perAttemptMs = Math.max(5000, Math.min(timeoutMs, 10000));
   let lastErr: Error | null = null;
 
   for (const model of models) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), perAttemptMs);
-    try {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${groqKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: 'system', content: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.0,
-          ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-        }),
-        signal: controller.signal,
-      });
+    const cacheKey = `groq:${model}`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), perAttemptMs);
+      try {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${groqKey}`,
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: 'system', content: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION },
+              { role: 'user', content: prompt },
+            ],
+            temperature: 0.0,
+            ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+          }),
+          signal: controller.signal,
+        });
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        throw new Error(`Groq(${model}) HTTP ${res.status}: ${errText}`);
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(`Groq(${model}) HTTP ${res.status}: ${errText}`);
+        }
+
+        const data: any = await res.json();
+        const content = data?.choices?.[0]?.message?.content?.trim();
+        if (content) return content;
+        break;
+      } catch (err: any) {
+        lastErr = err instanceof Error ? err : new Error(String(err));
+        const info = summarizeAiError(lastErr);
+        disableAiModelOnAuthOrMissing(cacheKey, info.httpStatus);
+        console.warn(`Groq (${model}) attempt ${attempt + 1} failed:`, info.brief);
+        if (info.httpStatus === 401 || info.httpStatus === 404) {
+          break;
+        }
+        const retryable = info.kind === 'overloaded' || info.kind === 'rate_limited';
+        if (attempt === 0 && retryable) {
+          await sleepMs(450 * (2 ** attempt));
+          continue;
+        }
+        break;
+      } finally {
+        clearTimeout(timer);
       }
-
-      const data: any = await res.json();
-      const content = data?.choices?.[0]?.message?.content?.trim();
-      if (content) return content;
-    } catch (err: any) {
-      lastErr = err instanceof Error ? err : new Error(String(err));
-      console.warn(`Groq (${model}) failed, checking next:`, summarizeAiError(lastErr).brief);
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -363,20 +421,22 @@ const callGroqAI = async (prompt: string, jsonMode = false, timeoutMs = 12000): 
 type UnifiedAiProvider = AiVerificationReport['provider'];
 
 // Unified AI Runner: tries Gemini 4 Hydrogen (deterministic config) or Groq fallback and tracks active provider
-const summarizeAiError = (err: any): { brief: string; kind: 'rate_limited' | 'overloaded' | 'no_keys' | 'error'; retryAfterSec: number } => {
+const summarizeAiError = (err: any): { brief: string; httpStatus: number; kind: 'rate_limited' | 'overloaded' | 'no_keys' | 'error'; retryAfterSec: number } => {
   const raw = String(err?.message || err || '');
   const retryMatch = raw.match(/retry\s+in\s+(\d+(?:\.\d+)?)s/i);
   const parsedRetry = retryMatch ? Math.min(30, Math.max(5, Math.ceil(Number(retryMatch[1])))) : 0;
   const codeMatch = raw.match(/"code"\s*:\s*(\d{3})/) || raw.match(/\b(429|503|502|504|404|401|403)\b/);
   const code = codeMatch ? codeMatch[1] : '';
+  const httpStatus = code ? Number(code) : 0;
   if (code === '429' || /RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(raw)) {
-    return { brief: `HTTP 429 quota`, kind: 'rate_limited', retryAfterSec: parsedRetry || 15 };
+    return { brief: `HTTP 429 quota`, httpStatus: 429, kind: 'rate_limited', retryAfterSec: parsedRetry || 15 };
   }
   if (code === '503' || code === '502' || code === '504' || /UNAVAILABLE|high demand|GEMINI_TIMEOUT|abort/i.test(raw)) {
-    return { brief: `${code ? `HTTP ${code}` : 'timeout'} surcharge`, kind: 'overloaded', retryAfterSec: parsedRetry || 6 };
+    return { brief: `${code ? `HTTP ${code}` : 'timeout'} surcharge`, httpStatus: httpStatus || 503, kind: 'overloaded', retryAfterSec: parsedRetry || 6 };
   }
   return {
     brief: raw.replace(/key=[^&\s]+/gi, 'key=***').slice(0, 80) || 'erreur',
+    httpStatus,
     kind: 'error',
     retryAfterSec: 0,
   };
@@ -413,7 +473,7 @@ const generateUnifiedAI = async (
       lastError = `Groq:${info.brief}`;
       if (info.kind !== 'error') detectedKind = info.kind;
       maxRetrySec = Math.max(maxRetrySec, info.retryAfterSec);
-      console.warn('Groq primary call failed, checking Gemini fallback:', err.message);
+      console.warn('Groq primary call failed, checking Gemini fallback:', info.brief);
     }
   }
 
@@ -421,62 +481,76 @@ const generateUnifiedAI = async (
   const modelErrors: string[] = [];
   if (lastError) modelErrors.push(lastError);
   if (ai) {
-    const geminiModels: Array<{ name: string; fullConfig: boolean }> = [
-      { name: 'gemini-4-hydrogen', fullConfig: true },
-      { name: 'gemini-3.5-flash-lite', fullConfig: false },
-      { name: 'gemini-2.5-flash', fullConfig: false },
-    ];
+    const geminiModels = getConfiguredGeminiModels().filter(
+      (m) => !isAiModelDisabled(`gemini:${m.name}`)
+    );
     for (let idx = 0; idx < geminiModels.length; idx++) {
       const modelSpec = geminiModels[idx];
-      try {
-        const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), perModelTimeoutMs)
-        );
-        const config: Record<string, any> = {
-          systemInstruction: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION,
-          ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
-        };
-        if (modelSpec.fullConfig) {
-          config.seed = 42;
-          config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-        }
-        const aiPromise = ai.models.generateContent({
-          model: modelSpec.name,
-          contents: prompt,
-          config,
-        });
-        const response: any = await Promise.race([aiPromise, timeoutPromise]);
-        if (response?.text) {
-          return {
-            text: response.text,
-            provider: 'gemini-4-hydrogen',
+      const cacheKey = `gemini:${modelSpec.name}`;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const timeoutPromise = new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), perModelTimeoutMs)
+          );
+          const config: Record<string, any> = {
+            systemInstruction: ANTI_HALLUCINATION_SYSTEM_INSTRUCTION,
+            ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
           };
-        }
-      } catch (err: any) {
-        const info = summarizeAiError(err);
-        modelErrors.push(`${modelSpec.name}:${info.brief}`);
-        if (info.kind === 'rate_limited') detectedKind = 'rate_limited';
-        else if (info.kind === 'overloaded' && detectedKind !== 'rate_limited') detectedKind = 'overloaded';
-        maxRetrySec = Math.max(maxRetrySec, info.retryAfterSec);
-        console.warn(`Gemini (${modelSpec.name}) call failed, trying next:`, info.brief);
-
-        if (
-          idx === 0 &&
-          !groqTried &&
-          process.env.GROQ_API_KEY &&
-          (info.kind === 'rate_limited' || info.kind === 'overloaded')
-        ) {
-          groqTried = true;
-          try {
-            const groqText = await callGroqAI(prompt, jsonMode, Math.min(perModelTimeoutMs, 12000));
-            if (groqText) return { text: groqText, provider: 'groq-deterministic' };
-          } catch (groqErr: any) {
-            const groqInfo = summarizeAiError(groqErr);
-            modelErrors.push(`Groq:${groqInfo.brief}`);
-            if (groqInfo.kind === 'rate_limited') detectedKind = 'rate_limited';
-            else if (groqInfo.kind === 'overloaded' && detectedKind !== 'rate_limited') detectedKind = 'overloaded';
-            maxRetrySec = Math.max(maxRetrySec, groqInfo.retryAfterSec);
+          if (modelSpec.fullConfig) {
+            config.seed = 42;
+            config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
           }
+          const aiPromise = ai.models.generateContent({
+            model: modelSpec.name,
+            contents: prompt,
+            config,
+          });
+          const response: any = await Promise.race([aiPromise, timeoutPromise]);
+          if (response?.text) {
+            return {
+              text: response.text,
+              provider: 'gemini-4-hydrogen',
+            };
+          }
+          break;
+        } catch (err: any) {
+          const info = summarizeAiError(err);
+          disableAiModelOnAuthOrMissing(cacheKey, info.httpStatus);
+          modelErrors.push(`${modelSpec.name}:${info.brief}`);
+          if (info.kind === 'rate_limited') detectedKind = 'rate_limited';
+          else if (info.kind === 'overloaded' && detectedKind !== 'rate_limited') detectedKind = 'overloaded';
+          maxRetrySec = Math.max(maxRetrySec, info.retryAfterSec);
+          console.warn(`Gemini (${modelSpec.name}) attempt ${attempt + 1} failed:`, info.brief);
+
+          if (info.httpStatus === 401 || info.httpStatus === 404) {
+            break;
+          }
+
+          const retryable = info.kind === 'overloaded' || info.kind === 'rate_limited';
+          if (attempt === 0 && retryable) {
+            await sleepMs(450 * (2 ** attempt));
+            continue;
+          }
+
+          if (
+            idx === 0 &&
+            !groqTried &&
+            process.env.GROQ_API_KEY &&
+            retryable
+          ) {
+            groqTried = true;
+            try {
+              const groqText = await callGroqAI(prompt, jsonMode, Math.min(perModelTimeoutMs, 12000));
+              if (groqText) return { text: groqText, provider: 'groq-deterministic' };
+            } catch (groqErr: any) {
+              const groqInfo = summarizeAiError(groqErr);
+              modelErrors.push(`Groq:${groqInfo.brief}`);
+              if (groqInfo.kind === 'rate_limited') detectedKind = 'rate_limited';
+              else if (groqInfo.kind === 'overloaded' && detectedKind !== 'rate_limited') detectedKind = 'overloaded';
+              maxRetrySec = Math.max(maxRetrySec, groqInfo.retryAfterSec);
+            }
+          }
+          break;
         }
       }
     }
@@ -1241,7 +1315,8 @@ Règles impératives (Zéro Hallucination) :
 
     const aiRes = await generateUnifiedAI(prompt, { jsonMode: true, timeoutMs: 28000 });
     if (!aiRes.text) {
-      const errObj: any = new Error(`Traduction IA indisponible (${aiRes.errorReason || 'no-ai'})`);
+      console.warn('AI translation unavailable:', aiRes.errorReason || 'no-ai');
+      const errObj: any = new Error('Traduction Cloud momentanément indisponible');
       errObj.aiStatus = aiRes.errorKind || 'unavailable';
       errObj.retryAfterSeconds = aiRes.retryAfterSeconds || 0;
       throw errObj;
@@ -1301,7 +1376,7 @@ Règles impératives (Zéro Hallucination) :
       translatedStrings: verified.translatedMap,
       aiStatus,
       retryAfterSeconds,
-      notes: `Traduction sécurisée (${targetLanguage}) pour ${appName || 'Application Auto'}${errBrief ? ` · ${errBrief}` : ''}`,
+      notes: `Service Cloud momentanément indisponible ; traduction sécurisée par dictionnaire local (${targetLanguage}) pour ${appName || 'Application Auto'}.`,
       aiVerification: verified.aiVerification,
     });
   }
