@@ -806,8 +806,10 @@ class WifiAdbClient(
             if (lower == "android" || lower.startsWith("com.android.") || lower.startsWith("com.google.android.gms")) {
                 return false
             }
-            val forbiddenSubstrings = listOf("mcu", "canbus", "bootloader", "modem", "radio", "telephony", "systemui")
+            val forbiddenSubstrings = listOf("mcu", "canbus", "bootloader", "modem", "telephony", "systemui")
             if (forbiddenSubstrings.any { lower.contains(it) }) return false
+            val segments = lower.split('.')
+            if (segments.any { it == "radio" }) return false
             return true
         }
 

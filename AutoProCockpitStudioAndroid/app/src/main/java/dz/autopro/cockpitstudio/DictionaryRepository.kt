@@ -527,7 +527,7 @@ class DictionaryRepository {
                     val effectiveEntries = buildEffectiveNonExactMap(targetLang)
                     val grouped = HashMap<Char, MutableList<DictEntry>>()
                     for (entry in effectiveEntries.values) {
-                        if (entry.exact || entry.zh.length < 2) continue
+                        if (entry.exact || entry.zh.length < 2 || !RegexParityGuard.containsCjk(entry.zh[0].toString())) continue
                         grouped.getOrPut(entry.zh[0]) { ArrayList() }.add(entry)
                     }
                     for (list in grouped.values) {
