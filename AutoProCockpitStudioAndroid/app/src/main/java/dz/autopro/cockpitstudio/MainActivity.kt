@@ -722,7 +722,7 @@ class MainActivity : AppCompatActivity() {
             appendLog("Nom de paquet introuvable pour la désinstallation.")
             return
         }
-        startActivity(PreInstallChecker.openSystemUninstallDialogIntent(this, pkg))
+        startActivity(PreInstallChecker.openSystemUninstallDialogIntent(pkg))
     }
 
     override fun onDestroy() {
