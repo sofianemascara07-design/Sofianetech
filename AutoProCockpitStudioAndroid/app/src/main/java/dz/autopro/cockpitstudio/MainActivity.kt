@@ -440,7 +440,12 @@ class MainActivity : AppCompatActivity() {
 
         val lang = TargetLang.values()[spinnerLang.selectedItemPosition]
         val useCloud = cbCloudTranslate.isChecked
+        lastSignedApkFile = null
         btnTranslateSign.isEnabled = false
+        btnInstallApk.isEnabled = false
+        btnInstallApk.alpha = 0.45f
+        btnShareWhatsapp.isEnabled = false
+        btnShareWhatsapp.alpha = 0.45f
         tvBuildResult.text = "Traitement en cours (vérification session + traduction + signature APK)..."
         executor.execute {
             val live = licenseManager.checkSessionRemote()
@@ -501,10 +506,10 @@ class MainActivity : AppCompatActivity() {
                 lastMissingStringsFile = report.missingStringsFile
                 runOnUiThread {
                     btnTranslateSign.isEnabled = true
-                    btnInstallApk.isEnabled = true
-                    btnInstallApk.alpha = 1f
-                    btnShareWhatsapp.isEnabled = true
-                    btnShareWhatsapp.alpha = 1f
+                    btnInstallApk.isEnabled = report.verifiedByApkVerifier && report.signedApkFile.exists()
+                    btnInstallApk.alpha = if (btnInstallApk.isEnabled) 1f else 0.45f
+                    btnShareWhatsapp.isEnabled = btnInstallApk.isEnabled
+                    btnShareWhatsapp.alpha = if (btnShareWhatsapp.isEnabled) 1f else 0.45f
                     val hasMissing = report.missingStringsFile != null && report.remainingUntranslatedCount > 0
                     btnExportMissing.isEnabled = hasMissing
                     btnExportMissing.alpha = if (hasMissing) 1f else 0.45f
@@ -518,15 +523,21 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         ""
                     }
+                    val sigLabel = if (report.v1Signed) "v1+v2+v3" else "v2+v3"
                     tvBuildResult.text =
-                        "Prêt ! ${report.translatedStrings} chaînes traduites (ARSC: ${report.arscStringsTranslated} · DEX: ${report.dexStringsTranslated} · XML: ${report.xmlStringsTranslated} [${report.xmlFilesTranslated} f.] · Cloud: ${report.cloudTranslatedStrings}$missingLine) · Signé v1+v2+v3 (${report.outputSizeBytes / 1024} Ko)$cloudNoteLine\nBackup SHA256: ${report.backupSha256.take(12)}..."
+                        "Prêt ! ${report.translatedStrings} chaînes traduites (ARSC: ${report.arscStringsTranslated} · DEX: ${report.dexStringsTranslated} · XML: ${report.xmlStringsTranslated} [${report.xmlFilesTranslated} f.] · Cloud: ${report.cloudTranslatedStrings}$missingLine) · Signé $sigLabel (minSdk ${report.minSdkVersion}, ApkVerifier OK · ${report.outputSizeBytes / 1024} Ko)$cloudNoteLine\nSHA-256 signataire : ${report.signerSha256.take(16)}... · Origine : ${report.backupSha256.take(16)}..."
                     appendLog(
-                        "APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions = ${report.arscStringsTranslated} ARSC + ${report.dexStringsTranslated} DEX + ${report.xmlStringsTranslated} XML, Cloud: ${report.cloudTranslatedStrings}, restantes: ${report.remainingUntranslatedCount})."
+                        "APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions = ${report.arscStringsTranslated} ARSC + ${report.dexStringsTranslated} DEX + ${report.xmlStringsTranslated} XML, Cloud: ${report.cloudTranslatedStrings}, restantes: ${report.remainingUntranslatedCount}, ApkVerifier OK)."
                     )
                 }
             } catch (exc: Exception) {
+                lastSignedApkFile = null
                 runOnUiThread {
                     btnTranslateSign.isEnabled = true
+                    btnInstallApk.isEnabled = false
+                    btnInstallApk.alpha = 0.45f
+                    btnShareWhatsapp.isEnabled = false
+                    btnShareWhatsapp.alpha = 0.45f
                     tvBuildResult.text = "Erreur : ${exc.message}"
                     appendLog("Échec traitement APK : ${exc.message}")
                 }

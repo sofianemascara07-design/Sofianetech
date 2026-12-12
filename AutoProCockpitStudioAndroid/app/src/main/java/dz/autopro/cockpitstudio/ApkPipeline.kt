@@ -1,12 +1,16 @@
 package dz.autopro.cockpitstudio
 
 import com.android.apksig.ApkSigner
+import com.android.apksig.ApkVerifier
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.FilterOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.PrivateKey
@@ -15,6 +19,15 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+
+data class ZipEntryLayout(
+    val name: String,
+    val method: Int,
+    val localHeaderOffset: Long,
+    val dataOffset: Long,
+    val compressedSize: Long,
+    val uncompressedSize: Long
+)
 
 data class ApkBuildReport(
     val signedApkFile: File,
@@ -33,7 +46,12 @@ data class ApkBuildReport(
     val xmlStringsTranslated: Int = 0,
     val cloudDiagnosticNote: String = "",
     val remainingUntranslatedCount: Int = 0,
-    val missingStringsFile: File? = null
+    val missingStringsFile: File? = null,
+    val minSdkVersion: Int = 21,
+    val v1Signed: Boolean = true,
+    val verifiedByApkVerifier: Boolean = true,
+    val signerSha256: String = "",
+    val manifestInfo: ApkManifestInfo = ApkManifestInfo()
 )
 
 object ApkPipeline {
@@ -109,6 +127,9 @@ object ApkPipeline {
         val backupFile = File(workDir, "original_backup.apk")
         inputApk.copyTo(backupFile, overwrite = true)
         val backupSha = sha256File(backupFile)
+        val manifestInfo = ApkManifestReader.readFromApk(inputApk)
+        val minSdk = manifestInfo.minSdkVersion.coerceAtLeast(1)
+        val useV1Signing = minSdk < 24
 
         val effectiveCloudRunner: ((List<String>, Int, Int) -> CloudBatchOutcome)? = when {
             cloudBatchDiagnosticTranslator != null -> cloudBatchDiagnosticTranslator
@@ -347,7 +368,8 @@ object ApkPipeline {
 
                         val outEntry = ZipEntry(name)
                         if (shouldStore) {
-                            val align = if (name.endsWith(".so", ignoreCase = true)) 4096 else 4
+                            // Android 11+ exige resources.arsc STORED aligné 4 octets ; Android 15 (16 Ko) exige .so alignés 16384 octets (-P 16)
+                            val align = if (name.endsWith(".so", ignoreCase = true)) 16384 else 4
                             zipOut.flush()
                             val headerWithoutExtra = 30L + name.toByteArray(Charsets.UTF_8).size
                             val dataPos = countOut.bytesWritten + headerWithoutExtra
@@ -375,22 +397,42 @@ object ApkPipeline {
         tempDexIn.delete()
         tempDexOut.delete()
 
-        onProgress?.invoke("Signature cryptographique v1 + v2 + v3...")
+        val sigSchemesLabel = if (useV1Signing) "v1 + v2 + v3" else "v2 + v3 (minSdk=$minSdk >= 24)"
+        onProgress?.invoke("Signature cryptographique $sigSchemesLabel...")
         val (privKey, cert) = loadSignerKeystore(signerP12Stream)
         val signerConfig = ApkSigner.SignerConfig.Builder("AUTOPRO_DZ", privKey, listOf(cert)).build()
-        val signerBuilder = ApkSigner.Builder(listOf(signerConfig))
+        if (signedApk.exists()) signedApk.delete()
+        ApkSigner.Builder(listOf(signerConfig))
             .setInputApk(alignedUnsigned)
             .setOutputApk(signedApk)
-            .setV1SigningEnabled(true)
+            .setMinSdkVersion(minSdk)
+            .setV1SigningEnabled(useV1Signing)
             .setV2SigningEnabled(true)
             .setV3SigningEnabled(true)
-        try {
-            signerBuilder.build().sign()
-        } catch (_: com.android.apksig.apk.MinSdkVersionException) {
-            signerBuilder.setMinSdkVersion(21).build().sign()
-        }
+            .build()
+            .sign()
 
         alignedUnsigned.delete()
+
+        onProgress?.invoke("Vérification cryptographique ApkVerifier...")
+        val verifyRes = ApkVerifier.Builder(signedApk)
+            .setMinCheckedPlatformVersion(minSdk)
+            .build()
+            .verify()
+        if (!verifyRes.isVerified) {
+            val reasons = verifyRes.allErrors
+                .map { it.toString() }
+                .distinct()
+                .take(5)
+                .joinToString(" ; ")
+            signedApk.delete()
+            throw IllegalStateException(
+                "Vérification ApkVerifier échouée : ${reasons.ifBlank { "signature APK invalide" }}"
+            )
+        }
+        val effectiveCert = verifyRes.signerCertificates.firstOrNull() ?: cert
+        val signerSha256 = sha256Bytes(effectiveCert.encoded)
+        onLog?.invoke("ApkVerifier OK ($sigSchemesLabel · SHA-256 signataire: ${signerSha256.take(16)}...)")
 
         if (cloudTranslatedCount > 0) {
             runCatching {
@@ -448,19 +490,105 @@ object ApkPipeline {
             xmlStringsTranslated = xmlStringsTranslated,
             cloudDiagnosticNote = cloudDiagnosticNote,
             remainingUntranslatedCount = remainingMissing.size,
-            missingStringsFile = missingFile
+            missingStringsFile = missingFile,
+            minSdkVersion = minSdk,
+            v1Signed = useV1Signing,
+            verifiedByApkVerifier = true,
+            signerSha256 = signerSha256,
+            manifestInfo = manifestInfo
         )
     }
 
-    private fun isSignatureFile(name: String): Boolean {
-        val upper = name.uppercase()
-        return upper.startsWith("META-INF/") && (
-            upper == "META-INF/MANIFEST.MF" ||
-                upper.endsWith(".SF") ||
-                upper.endsWith(".RSA") ||
-                upper.endsWith(".DSA") ||
-                upper.endsWith(".EC")
-            )
+    fun inspectZipEntryLayout(apkFile: File): List<ZipEntryLayout> {
+        val layouts = ArrayList<ZipEntryLayout>()
+        RandomAccessFile(apkFile, "r").use { raf ->
+            val fileLen = raf.length()
+            if (fileLen < 22L) return emptyList()
+            val searchStart = (fileLen - 65557L).coerceAtLeast(0L)
+            val tailLen = (fileLen - searchStart).toInt()
+            val tail = ByteArray(tailLen)
+            raf.seek(searchStart)
+            raf.readFully(tail)
+
+            var eocdInTail = -1
+            for (i in (tailLen - 22) downTo 0) {
+                if (tail[i] == 0x50.toByte() &&
+                    tail[i + 1] == 0x4b.toByte() &&
+                    tail[i + 2] == 0x05.toByte() &&
+                    tail[i + 3] == 0x06.toByte()
+                ) {
+                    val commentLen = (tail[i + 20].toInt() and 0xFF) or ((tail[i + 21].toInt() and 0xFF) shl 8)
+                    if (i + 22 + commentLen == tailLen) {
+                        eocdInTail = i
+                        break
+                    }
+                }
+            }
+            if (eocdInTail < 0) return emptyList()
+
+            val eocdBuf = ByteBuffer.wrap(tail, eocdInTail, 22).order(ByteOrder.LITTLE_ENDIAN)
+            val entryCount = eocdBuf.getShort(10).toInt() and 0xFFFF
+            val cdSize = eocdBuf.getInt(12).toLong() and 0xFFFFFFFFL
+            val cdOffset = eocdBuf.getInt(16).toLong() and 0xFFFFFFFFL
+            if (cdOffset + cdSize > fileLen) return emptyList()
+
+            val cdBytes = ByteArray(cdSize.toInt())
+            raf.seek(cdOffset)
+            raf.readFully(cdBytes)
+            val cdBuf = ByteBuffer.wrap(cdBytes).order(ByteOrder.LITTLE_ENDIAN)
+
+            var pos = 0
+            val lfhBuf = ByteArray(30)
+            for (idx in 0 until entryCount) {
+                if (pos + 46 > cdBytes.size) break
+                if (cdBuf.getInt(pos) != 0x02014b50) break
+                val method = cdBuf.getShort(pos + 10).toInt() and 0xFFFF
+                val compSize = cdBuf.getInt(pos + 20).toLong() and 0xFFFFFFFFL
+                val uncompSize = cdBuf.getInt(pos + 24).toLong() and 0xFFFFFFFFL
+                val nameLen = cdBuf.getShort(pos + 28).toInt() and 0xFFFF
+                val extraLen = cdBuf.getShort(pos + 30).toInt() and 0xFFFF
+                val commentLen = cdBuf.getShort(pos + 32).toInt() and 0xFFFF
+                val localOff = cdBuf.getInt(pos + 42).toLong() and 0xFFFFFFFFL
+                if (pos + 46 + nameLen > cdBytes.size) break
+                val name = String(cdBytes, pos + 46, nameLen, Charsets.UTF_8)
+
+                if (localOff + 30 <= fileLen) {
+                    raf.seek(localOff)
+                    raf.readFully(lfhBuf)
+                    val lfh = ByteBuffer.wrap(lfhBuf).order(ByteOrder.LITTLE_ENDIAN)
+                    if (lfh.getInt(0) == 0x04034b50) {
+                        val lhNameLen = lfh.getShort(26).toInt() and 0xFFFF
+                        val lhExtraLen = lfh.getShort(28).toInt() and 0xFFFF
+                        val dataOffset = localOff + 30L + lhNameLen + lhExtraLen
+                        layouts.add(
+                            ZipEntryLayout(
+                                name = name,
+                                method = method,
+                                localHeaderOffset = localOff,
+                                dataOffset = dataOffset,
+                                compressedSize = compSize,
+                                uncompressedSize = uncompSize
+                            )
+                        )
+                    }
+                }
+                pos += 46 + nameLen + extraLen + commentLen
+            }
+        }
+        return layouts
+    }
+
+    internal fun isSignatureFile(name: String): Boolean {
+        val upper = name.uppercase().trimStart('/')
+        if (!upper.startsWith("META-INF/")) return false
+        val fileName = upper.removePrefix("META-INF/")
+        if (fileName.contains('/')) return false
+        return fileName == "MANIFEST.MF" ||
+            fileName.endsWith(".SF") ||
+            fileName.endsWith(".RSA") ||
+            fileName.endsWith(".DSA") ||
+            fileName.endsWith(".EC") ||
+            fileName.endsWith(".MF")
     }
 
     private fun loadSignerKeystore(p12Stream: InputStream): Pair<PrivateKey, X509Certificate> {
@@ -477,6 +605,11 @@ object ApkPipeline {
         val crc = CRC32()
         crc.update(data)
         return crc.value
+    }
+
+    private fun sha256Bytes(data: ByteArray): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        return md.digest(data).joinToString("") { "%02x".format(it) }
     }
 
     private fun sha256File(file: File): String {
