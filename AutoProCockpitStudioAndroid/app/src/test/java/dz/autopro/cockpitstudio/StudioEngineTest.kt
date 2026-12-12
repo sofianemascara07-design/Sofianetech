@@ -112,12 +112,8 @@ class StudioEngineTest {
                 zos.closeEntry()
             }
 
-            val p12File = File("src/main/assets/signer/autopro_apk_signer.p12")
-            assertTrue("PKCS12 signer keystore must exist", p12File.exists())
-
-            val report = p12File.inputStream().use { p12 ->
-                ApkPipeline.processAndSign(dummyApk, workDir, dict, TargetLang.FR, p12)
-            }
+            val signer = DeviceSignerKeyManager.generateEphemeralSigner()
+            val report = ApkPipeline.processAndSign(dummyApk, workDir, dict, TargetLang.FR, signer)
 
             assertTrue(report.signedApkFile.exists())
             val countedDetails = report.translatedItemsSummary.joinToString("\n")
@@ -263,42 +259,38 @@ class StudioEngineTest {
                 zos.closeEntry()
             }
 
-            val p12File = File("src/main/assets/signer/autopro_apk_signer.p12")
-            assertTrue("PKCS12 signer keystore must exist", p12File.exists())
-
+            val signer = DeviceSignerKeyManager.generateEphemeralSigner()
             val batchSizes = ArrayList<Int>()
             val logs = ArrayList<String>()
-            val report = p12File.inputStream().use { p12 ->
-                ApkPipeline.processAndSign(
-                    inputApk = dummyApk,
-                    workDir = workDir,
-                    dict = dict,
-                    lang = TargetLang.FR,
-                    signerP12Stream = p12,
-                    cloudBatchDiagnosticTranslator = { batch, batchIdx, _ ->
-                        batchSizes.add(batch.size)
-                        if (batchIdx == 0) {
-                            val map = LinkedHashMap<String, String>()
-                            for (s in batch) {
-                                when (s) {
-                                    "云端测试 %s" -> map[s] = "Test Cloud sans variable" // Doit être rejeté par RegexParity
-                                    "第一行\n第二行" -> map[s] = "Ligne 1 Ligne 2" // Doit être rejeté (\n manquant)
-                                    else -> map[s] = "Menu Cloud ${s.removePrefix("云端菜单条目")}"
-                                }
+            val report = ApkPipeline.processAndSign(
+                inputApk = dummyApk,
+                workDir = workDir,
+                dict = dict,
+                lang = TargetLang.FR,
+                signerIdentity = signer,
+                cloudBatchDiagnosticTranslator = { batch, batchIdx, _ ->
+                    batchSizes.add(batch.size)
+                    if (batchIdx == 0) {
+                        val map = LinkedHashMap<String, String>()
+                        for (s in batch) {
+                            when (s) {
+                                "云端测试 %s" -> map[s] = "Test Cloud sans variable" // Doit être rejeté par RegexParity
+                                "第一行\n第二行" -> map[s] = "Ligne 1 Ligne 2" // Doit être rejeté (\n manquant)
+                                else -> map[s] = "Menu Cloud ${s.removePrefix("云端菜单条目")}"
                             }
-                            CloudBatchOutcome(translations = map, httpCode = 200)
-                        } else {
-                            CloudBatchOutcome(
-                                httpCode = 503,
-                                errorReason = "Serveur Render en réveil / passerelle indisponible (HTTP 503)",
-                                serverSleepingOrTimeout = true,
-                                attemptsUsed = 2
-                            )
                         }
-                    },
-                    onLog = { logs.add(it) }
-                )
-            }
+                        CloudBatchOutcome(translations = map, httpCode = 200)
+                    } else {
+                        CloudBatchOutcome(
+                            httpCode = 503,
+                            errorReason = "Serveur Render en réveil / passerelle indisponible (HTTP 503)",
+                            serverSleepingOrTimeout = true,
+                            attemptsUsed = 2
+                        )
+                    }
+                },
+                onLog = { logs.add(it) }
+            )
 
             assertEquals(listOf(20, 5), batchSizes)
             assertEquals(18, report.cloudTranslatedStrings)

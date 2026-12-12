@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.ArrayAdapter
@@ -22,6 +23,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.FileProvider
@@ -59,6 +61,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnUninstallExisting: Button
     private lateinit var btnImportDict: Button
     private lateinit var btnExportMissing: Button
+    private lateinit var btnExportKey: Button
+    private lateinit var btnImportKey: Button
     private lateinit var etAdbIp: EditText
     private lateinit var btnPingAdb: Button
     private lateinit var tvLogs: TextView
@@ -77,6 +81,7 @@ class MainActivity : AppCompatActivity() {
     private var lastSignedPackageName: String = ""
     private var lastSignerSha256: String = ""
     private var lastMissingStringsFile: File? = null
+    private var pendingExportKeyJson: String? = null
 
     private val pickApkLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -90,6 +95,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val createKeyBackupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            writePendingExportKey(uri)
+        } else {
+            pendingExportKeyJson = null
+        }
+    }
+
+    private val pickKeyBackupLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            readKeyBackupAndPromptPassphrase(uri)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         licenseManager = LicenseManager(this)
@@ -98,8 +117,14 @@ class MainActivity : AppCompatActivity() {
 
         executor.execute {
             runCatching { dictRepo.loadFromAndroidAssets(this) }
+            val existingSignerSha = runCatching { DeviceSignerKeyManager.peekExistingSignerSha256(this) }.getOrNull()
             runOnUiThread {
                 appendLog("Dictionnaires hors-ligne chargés : ${dictRepo.totalEntries} entrées.")
+                if (existingSignerSha != null) {
+                    appendLog("Clé signataire locale prête (SHA-256 : ${existingSignerSha.take(16)}...).")
+                } else {
+                    appendLog("Clé signataire RSA 2048 : générée sur l’appareil au 1er usage.")
+                }
             }
         }
 
@@ -298,6 +323,21 @@ class MainActivity : AppCompatActivity() {
         dictRow.addView(btnImportDict, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) })
         dictRow.addView(btnExportMissing, LinearLayout.LayoutParams(0, dp(40), 1f))
 
+        val keyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        btnExportKey = makeButton("Exporter ma clé", "#1E293B", "#22D3EE").apply {
+            setOnClickListener { promptExportSignerKey() }
+        }
+        btnImportKey = makeButton("Importer ma clé", "#1E293B", "#FBBF24").apply {
+            setOnClickListener {
+                pickKeyBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+            }
+        }
+        keyRow.addView(btnExportKey, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) })
+        keyRow.addView(btnImportKey, LinearLayout.LayoutParams(0, dp(40), 1f))
+
         workSection.addView(step1Title)
         workSection.addView(btnPickApk, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)))
         workSection.addView(tvSelectedApk)
@@ -313,6 +353,7 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(8) }
         )
         workSection.addView(dictRow)
+        workSection.addView(keyRow)
         container.addView(workSection, cardLp())
 
         // Card 4: Test connexion ADB Wi-Fi autoradio
@@ -553,26 +594,25 @@ class MainActivity : AppCompatActivity() {
                         }
                         null
                     }
-                val report = assets.open("signer/autopro_apk_signer.p12").use { p12 ->
-                    ApkPipeline.processAndSign(
-                        inputApk = input,
-                        workDir = outDir,
-                        dict = dictRepo,
-                        lang = lang,
-                        signerP12Stream = p12,
-                        onProgress = { statusMsg ->
-                            runOnUiThread {
-                                tvBuildResult.text = statusMsg
-                            }
-                        },
-                        cloudBatchDiagnosticTranslator = cloudDiagFn,
-                        onLog = { logMsg ->
-                            runOnUiThread {
-                                appendLog(logMsg)
-                            }
+                val signerIdentity = DeviceSignerKeyManager.loadOrCreateSigner(this@MainActivity)
+                val report = ApkPipeline.processAndSign(
+                    inputApk = input,
+                    workDir = outDir,
+                    dict = dictRepo,
+                    lang = lang,
+                    signerIdentity = signerIdentity,
+                    onProgress = { statusMsg ->
+                        runOnUiThread {
+                            tvBuildResult.text = statusMsg
                         }
-                    )
-                }
+                    },
+                    cloudBatchDiagnosticTranslator = cloudDiagFn,
+                    onLog = { logMsg ->
+                        runOnUiThread {
+                            appendLog(logMsg)
+                        }
+                    }
+                )
                 lastSignedApkFile = report.signedApkFile
                 lastSignedPackageName = report.manifestInfo.packageName
                 lastSignerSha256 = report.signerSha256
@@ -772,6 +812,151 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun promptExportSignerKey() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(4))
+        }
+        val info = TextView(this).apply {
+            text = "Choisissez une phrase secrète (6 caractères min.) pour chiffrer votre clé RSA de signature avant transfert sur un autre appareil."
+            textSize = 12f
+            setPadding(0, 0, 0, dp(8))
+        }
+        val etPass1 = EditText(this).apply {
+            hint = "Phrase secrète"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val etPass2 = EditText(this).apply {
+            hint = "Confirmer la phrase secrète"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        box.addView(info)
+        box.addView(etPass1)
+        box.addView(etPass2)
+
+        AlertDialog.Builder(this)
+            .setTitle("Exporter ma clé de signature")
+            .setView(box)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Exporter") { _, _ ->
+                val p1 = etPass1.text.toString()
+                val p2 = etPass2.text.toString()
+                etPass1.text?.clear()
+                etPass2.text?.clear()
+                if (p1.length < 6) {
+                    appendLog("Export clé annulé : phrase secrète trop courte (min. 6 caractères).")
+                    return@setPositiveButton
+                }
+                if (p1 != p2) {
+                    appendLog("Export clé annulé : les deux phrases secrètes ne correspondent pas.")
+                    return@setPositiveButton
+                }
+                executor.execute {
+                    runCatching {
+                        DeviceSignerKeyManager.exportSignerJson(this, p1)
+                    }.onSuccess { exportedJson ->
+                        runOnUiThread {
+                            pendingExportKeyJson = exportedJson
+                            createKeyBackupLauncher.launch("autopro_signer_key.apkey")
+                        }
+                    }.onFailure { exc ->
+                        runOnUiThread {
+                            appendLog("Échec export clé : ${exc.message}")
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun writePendingExportKey(uri: Uri) {
+        val json = pendingExportKeyJson ?: return
+        pendingExportKeyJson = null
+        executor.execute {
+            runCatching {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                } ?: error("Impossible d’ouvrir le fichier de destination.")
+            }.onSuccess {
+                runOnUiThread {
+                    appendLog("Clé signataire exportée et chiffrée avec succès.")
+                }
+            }.onFailure { exc ->
+                runOnUiThread {
+                    appendLog("Échec écriture sauvegarde clé : ${exc.message}")
+                }
+            }
+        }
+    }
+
+    private fun readKeyBackupAndPromptPassphrase(uri: Uri) {
+        executor.execute {
+            runCatching {
+                val raw = contentResolver.openInputStream(uri)
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+                    .orEmpty()
+                require(raw.isNotBlank()) { "Fichier de sauvegarde vide." }
+                require(raw.length <= 256_000) { "Fichier de sauvegarde trop volumineux." }
+                raw
+            }.onSuccess { rawJson ->
+                runOnUiThread {
+                    promptImportPassphrase(rawJson)
+                }
+            }.onFailure { exc ->
+                runOnUiThread {
+                    appendLog("Lecture sauvegarde clé impossible : ${exc.message}")
+                }
+            }
+        }
+    }
+
+    private fun promptImportPassphrase(rawJson: String) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(4))
+        }
+        val info = TextView(this).apply {
+            text = "Entrez la phrase secrète utilisée lors de l’exportation de cette clé."
+            textSize = 12f
+            setPadding(0, 0, 0, dp(8))
+        }
+        val etPass = EditText(this).apply {
+            hint = "Phrase secrète"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        box.addView(info)
+        box.addView(etPass)
+
+        AlertDialog.Builder(this)
+            .setTitle("Importer ma clé de signature")
+            .setView(box)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Importer") { _, _ ->
+                val passphrase = etPass.text.toString()
+                etPass.text?.clear()
+                executor.execute {
+                    runCatching {
+                        DeviceSignerKeyManager.importSignerJson(this, rawJson, passphrase)
+                    }.onSuccess { identity ->
+                        runOnUiThread {
+                            lastSignerSha256 = identity.sha256Hex
+                            tvFingerprints.text = "Empreinte SHA-256 signataire importée :\n${identity.sha256Hex}"
+                            tvFingerprints.visibility = View.VISIBLE
+                            appendLog("Clé signataire importée (SHA-256 : ${identity.sha256Hex.take(16)}...).")
+                        }
+                    }.onFailure { exc ->
+                        runOnUiThread {
+                            tvBuildResult.setTextColor(Color.parseColor("#F87171"))
+                            tvBuildResult.text = "Import clé échoué : ${exc.message}"
+                            appendLog("Échec import clé : ${exc.message}")
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun pingAdbWifi() {

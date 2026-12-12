@@ -127,48 +127,6 @@ android {
     }
 }
 
-val signerAssetsDir = file("src/main/assets/signer")
-val signerP12File = file("src/main/assets/signer/autopro_apk_signer.p12")
-
-val ensureApkSignerKeystore by tasks.registering {
-    outputs.file(signerP12File)
-    doLast {
-        if (!signerP12File.exists() || signerP12File.length() == 0L) {
-            signerAssetsDir.mkdirs()
-            val javaHome = System.getProperty("java.home")
-            val exe = if (System.getProperty("os.name").lowercase().contains("win")) "keytool.exe" else "keytool"
-            val keytoolPath = File(javaHome, "bin/$exe").takeIf { it.exists() }?.absolutePath ?: exe
-            val proc = ProcessBuilder(
-                keytoolPath,
-                "-genkeypair",
-                "-v",
-                "-storetype", "PKCS12",
-                "-keystore", signerP12File.absolutePath,
-                "-alias", "autopro_signer",
-                "-keyalg", "RSA",
-                "-keysize", "2048",
-                "-validity", "7300",
-                "-storepass", "autopro2026",
-                "-keypass", "autopro2026",
-                "-dname", "CN=AutoPro Cockpit Studio, O=AutoPro DZ, C=DZ"
-            ).redirectErrorStream(true).start()
-            val out = proc.inputStream.bufferedReader().readText()
-            val code = proc.waitFor()
-            if (code != 0) {
-                throw GradleException("keytool failed ($code): $out")
-            }
-        }
-    }
-}
-
-tasks.named("preBuild") {
-    dependsOn(ensureApkSignerKeystore)
-}
-
-tasks.withType<Test>().configureEach {
-    dependsOn(ensureApkSignerKeystore)
-}
-
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
     implementation("androidx.core:core-ktx:1.12.0")

@@ -65,12 +65,8 @@ class StudioSigningStep2Test {
                 zos.closeEntry()
             }
 
-            val p12File = File("src/main/assets/signer/autopro_apk_signer.p12")
-            assertTrue("PKCS12 signer keystore must exist", p12File.exists())
-
-            val report = p12File.inputStream().use { p12 ->
-                ApkPipeline.processAndSign(dummyApk, workDir, dict, TargetLang.FR, p12)
-            }
+            val signer = DeviceSignerKeyManager.generateEphemeralSigner()
+            val report = ApkPipeline.processAndSign(dummyApk, workDir, dict, TargetLang.FR, signer)
 
             assertTrue(report.verifiedByApkVerifier)
             assertTrue(report.v1Signed)
@@ -131,10 +127,8 @@ class StudioSigningStep2Test {
                 zos.closeEntry()
             }
 
-            val p12File = File("src/main/assets/signer/autopro_apk_signer.p12")
-            val report = p12File.inputStream().use { p12 ->
-                ApkPipeline.processAndSign(dummyApk, workDir, dict, TargetLang.FR, p12)
-            }
+            val signer = DeviceSignerKeyManager.generateEphemeralSigner()
+            val report = ApkPipeline.processAndSign(dummyApk, workDir, dict, TargetLang.FR, signer)
 
             assertEquals(26, report.minSdkVersion)
             assertFalse("minSdk >= 24 ne doit pas activer v1", report.v1Signed)
@@ -177,13 +171,9 @@ class StudioSigningStep2Test {
                 zos.closeEntry()
             }
 
-            val p12File = File("src/main/assets/signer/autopro_apk_signer.p12")
-            val report1 = p12File.inputStream().use { p12 ->
-                ApkPipeline.processAndSign(dummyApk, work1, dict, TargetLang.FR, p12)
-            }
-            val report2 = p12File.inputStream().use { p12 ->
-                ApkPipeline.processAndSign(dummyApk, work2, dict, TargetLang.FR, p12)
-            }
+            val signer = DeviceSignerKeyManager.generateEphemeralSigner()
+            val report1 = ApkPipeline.processAndSign(dummyApk, work1, dict, TargetLang.FR, signer)
+            val report2 = ApkPipeline.processAndSign(dummyApk, work2, dict, TargetLang.FR, signer)
 
             assertEquals(report1.signerSha256, report2.signerSha256)
             val v1 = ApkVerifier.Builder(report1.signedApkFile).setMinCheckedPlatformVersion(21).build().verify()

@@ -6,15 +6,11 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.FilterOutputStream
-import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.security.KeyStore
 import java.security.MessageDigest
-import java.security.PrivateKey
-import java.security.cert.X509Certificate
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -113,7 +109,7 @@ object ApkPipeline {
         workDir: File,
         dict: DictionaryRepository,
         lang: TargetLang,
-        signerP12Stream: InputStream,
+        signerIdentity: SignerIdentity,
         cloudBatchTranslator: ((List<String>) -> Map<String, String>)? = null,
         onProgress: ((String) -> Unit)? = null,
         cloudBatchDiagnosticTranslator: ((batch: List<String>, batchIndex: Int, totalBatches: Int) -> CloudBatchOutcome)? = null,
@@ -399,7 +395,8 @@ object ApkPipeline {
 
         val sigSchemesLabel = if (useV1Signing) "v1 + v2 + v3" else "v2 + v3 (minSdk=$minSdk >= 24)"
         onProgress?.invoke("Signature cryptographique $sigSchemesLabel...")
-        val (privKey, cert) = loadSignerKeystore(signerP12Stream)
+        val privKey = signerIdentity.privateKey
+        val cert = signerIdentity.certificate
         val signerConfig = ApkSigner.SignerConfig.Builder("AUTOPRO_DZ", privKey, listOf(cert)).build()
         if (signedApk.exists()) signedApk.delete()
         ApkSigner.Builder(listOf(signerConfig))
@@ -589,16 +586,6 @@ object ApkPipeline {
             fileName.endsWith(".DSA") ||
             fileName.endsWith(".EC") ||
             fileName.endsWith(".MF")
-    }
-
-    private fun loadSignerKeystore(p12Stream: InputStream): Pair<PrivateKey, X509Certificate> {
-        val pass = "autopro2026".toCharArray()
-        val ks = KeyStore.getInstance("PKCS12")
-        p12Stream.use { ks.load(it, pass) }
-        val alias = ks.aliases().nextElement()
-        val key = ks.getKey(alias, pass) as PrivateKey
-        val cert = ks.getCertificate(alias) as X509Certificate
-        return key to cert
     }
 
     private fun crc32(data: ByteArray): Long {
