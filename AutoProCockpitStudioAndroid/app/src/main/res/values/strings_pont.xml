@@ -270,4 +270,16 @@
     <string name="pont_prep_acc_body">Sur un véhicule à bouton de démarrage, appuyez deux fois sur le bouton sans toucher à la pédale de frein : le poste est alimenté sans démarrer le moteur. La procédure varie selon le véhicule.</string>
     <string name="pont_prep_battery_low">La batterie du téléphone est faible (%1$d %%). Branchez le chargeur avant de continuer.</string>
 
+    <!-- ===== Ajouts : USB-OTG ADB & AutoProdz Launcher Pro ===== -->
+    <string name="pont_connect_usb_scan">Rechercher un poste USB-OTG</string>
+    <string name="pont_connect_usb_button">Connecter via USB-OTG</string>
+    <string name="pont_connect_usb_none">Aucun appareil USB-OTG détecté. Vérifiez le câble OTG et l’alimentation du poste.</string>
+    <string name="pont_connect_usb_no_adb">Appareil USB détecté sans interface ADB. Activez le débogage ADB sur le poste (étape 2).</string>
+    <string name="pont_connect_usb_ready">Interface ADB USB-OTG prête</string>
+    <string name="pont_step5_launcher_pro_banner">Launcher officiel AutoPro DZ · Commande volant &amp; cockpit via ADB</string>
+    <string name="pont_step5_launcher_pro_cta">Installer AutoProdz Launcher Pro</string>
+    <string name="pont_step5_launcher_pro_update">Mettre à jour AutoProdz Launcher Pro</string>
+    <string name="pont_step5_via_usb">Connexion USB-OTG active · installation directe sur le poste</string>
+    <string name="pont_step5_via_wifi">Connexion Wi-Fi ADB active · installation directe sur le poste</string>
+
 </resources>

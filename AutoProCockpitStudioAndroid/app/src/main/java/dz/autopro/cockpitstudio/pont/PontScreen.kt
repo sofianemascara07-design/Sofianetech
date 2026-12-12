@@ -56,14 +56,21 @@ fun PontScreen(
         )
     }
     val installer = remember(appContext, sharedAdbClient, backupStore, licenseManager) {
-        val licState = { licenseManager.loadCachedState() }
+        val resolveLic = {
+            val cached = licenseManager.loadCachedState()
+            if (cached.valid && cached.token.isBlank()) {
+                licenseManager.checkSessionRemote()
+            } else {
+                cached
+            }
+        }
         PontAppInstaller(
             adbClient = sharedAdbClient,
             backupStore = backupStore,
             cacheDir = File(appContext.cacheDir, "pont_downloads"),
             metadataReader = AndroidApkMetadataReader(appContext),
             downloader = CatalogDownloader { app, destFile, isCancelled ->
-                val lic = licState()
+                val lic = resolveLic()
                 val resolvedUrl = PontCatalogRepository.resolveApkUrl(BuildConfig.LICENSE_API_BASE, app.apkUrl)
                 PontCatalogRepository.downloadApkToFile(
                     resolvedUrl = resolvedUrl,
@@ -75,14 +82,30 @@ fun PontScreen(
                 )
             },
             metadataPreparer = AppMetadataPreparer { app ->
-                val lic = licState()
-                PontCatalogRepository.prepareAppMetadata(
+                val lic = resolveLic()
+                val firstTry = PontCatalogRepository.prepareAppMetadata(
                     apiBaseUrl = BuildConfig.LICENSE_API_BASE,
                     appId = app.id,
                     licenseKey = "",
                     hwid = lic.hwid,
                     bearerToken = lic.token,
                 )
+                if (firstTry != null || !lic.valid) {
+                    firstTry
+                } else {
+                    val refreshed = licenseManager.checkSessionRemote()
+                    if (refreshed.valid && refreshed.token.isNotBlank()) {
+                        PontCatalogRepository.prepareAppMetadata(
+                            apiBaseUrl = BuildConfig.LICENSE_API_BASE,
+                            appId = app.id,
+                            licenseKey = "",
+                            hwid = refreshed.hwid,
+                            bearerToken = refreshed.token,
+                        )
+                    } else {
+                        null
+                    }
+                }
             },
         )
     }
@@ -211,6 +234,10 @@ fun PontScreen(
                             )
                             3 -> PontStep3Screen(
                                 state = state,
+                                onSelectConnectMode = resolvedViewModel::selectConnectMode,
+                                onRefreshUsbDevicesClick = resolvedViewModel::refreshUsbOtgDevices,
+                                onSelectUsbDevice = resolvedViewModel::selectUsbOtgDevice,
+                                onConnectUsbClick = { resolvedViewModel.connectUsbOtg() },
                                 onInitSavedEndpoint = resolvedViewModel::initWifiEndpointIfDefault,
                                 onIpChange = resolvedViewModel::updateWifiIp,
                                 onPortChange = resolvedViewModel::updateWifiPort,
@@ -232,14 +259,25 @@ fun PontScreen(
                                 state = state,
                                 onLoadCatalog = {
                                     resolvedViewModel.loadCatalog {
-                                        val lic = licenseManager.loadCachedState()
-                                        PontCatalogRepository.fetchCatalog(
+                                        var lic = licenseManager.loadCachedState()
+                                        if (lic.valid) {
+                                            val refreshed = licenseManager.checkSessionRemote()
+                                            if (refreshed.valid) lic = refreshed
+                                        }
+                                        val outcome = PontCatalogRepository.fetchCatalog(
                                             apiBaseUrl = BuildConfig.LICENSE_API_BASE,
                                             licenseKey = "",
                                             hwid = lic.hwid,
                                             fallbackContext = appContext,
                                             bearerToken = lic.token,
-                                        ).apps
+                                        )
+                                        if (outcome.fromEmbeddedFallback && !lic.valid) {
+                                            outcome.apps.map { app ->
+                                                if (app.requiresLicense) app.copy(locked = true, apkUrl = "") else app
+                                            }
+                                        } else {
+                                            outcome.apps
+                                        }
                                     }
                                 },
                                 onToggleSelectApp = resolvedViewModel::toggleAppSelection,

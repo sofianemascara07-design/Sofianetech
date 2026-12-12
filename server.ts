@@ -5118,7 +5118,7 @@ async function fetchAutoProdzApkFromPrivateGithub(
 
   const fetchLatestArtifactByName = async (artifactName: string) => {
     const listRes = await fetch(
-      `https://api.github.com/repos/${AUTOPRODZ_REPO}/actions/artifacts?name=${encodeURIComponent(artifactName)}&per_page=1`,
+      `https://api.github.com/repos/${AUTOPRODZ_REPO}/actions/artifacts?name=${encodeURIComponent(artifactName)}&per_page=20`,
       {
         headers: {
           Accept: 'application/vnd.github+json',
@@ -5130,7 +5130,15 @@ async function fetchAutoProdzApkFromPrivateGithub(
     );
     if (!listRes.ok) return null;
     const listJson: any = await listRes.json();
-    return Array.isArray(listJson?.artifacts) ? listJson.artifacts[0] : null;
+    const list = Array.isArray(listJson?.artifacts) ? listJson.artifacts : [];
+    const active = list
+      .filter((a: any) => a && !a.expired && typeof a.archive_download_url === 'string')
+      .sort((a: any, b: any) => {
+        const diff = Date.parse(b.created_at || '') - Date.parse(a.created_at || '');
+        if (!Number.isNaN(diff) && diff !== 0) return diff;
+        return (Number(b.id) || 0) - (Number(a.id) || 0);
+      });
+    return active[0] || list[0] || null;
   };
 
   try {

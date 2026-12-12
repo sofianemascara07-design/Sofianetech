@@ -37,6 +37,9 @@ data class PontUiState(
     val vehicleSearchQuery: String = "",
     val selectedVehicle: PontVehicle? = null,
     val adbActivationConfirmed: Boolean = false,
+    val connectMode: PontConnectMode = PontConnectMode.USB_OTG,
+    val usbOtgDevices: List<UsbOtgDeviceSummary> = emptyList(),
+    val selectedUsbDeviceKey: String? = null,
     val wifiIp: String = "192.168.43.100",
     val wifiPort: String = "5555",
     val wifiPairingCode: String = "",
@@ -272,6 +275,82 @@ class PontAssistantViewModel(
         }
     }
 
+    fun selectConnectMode(mode: PontConnectMode) {
+        uiState = uiState.copy(connectMode = mode, connectError = null)
+        if (mode == PontConnectMode.USB_OTG) {
+            refreshUsbOtgDevices()
+        }
+    }
+
+    fun refreshUsbOtgDevices() {
+        val client = adbClient ?: return
+        ioExecutor.execute {
+            val found = runCatching { client.listUsbOtgDevices() }.getOrDefault(emptyList())
+            mainDispatcher {
+                val currentKey = uiState.selectedUsbDeviceKey
+                val nextKey = when {
+                    currentKey != null && found.any { it.deviceKey == currentKey } -> currentKey
+                    else -> found.firstOrNull { it.hasAdbInterface }?.deviceKey ?: found.firstOrNull()?.deviceKey
+                }
+                uiState = uiState.copy(
+                    usbOtgDevices = found,
+                    selectedUsbDeviceKey = nextKey,
+                )
+            }
+        }
+    }
+
+    fun selectUsbOtgDevice(deviceKey: String) {
+        uiState = uiState.copy(selectedUsbDeviceKey = deviceKey, connectError = null)
+    }
+
+    fun connectUsbOtg(timeoutMs: Long = 20_000L) {
+        val client = adbClient ?: return
+        val deviceKey = uiState.selectedUsbDeviceKey
+        uiState = uiState.copy(
+            isConnecting = true,
+            connectError = null,
+            connectedDeviceLabel = null,
+        )
+
+        ioExecutor.execute {
+            val result = client.connectUsbOtg(deviceKey = deviceKey, timeoutMs = timeoutMs)
+            val refreshedList = runCatching { client.listUsbOtgDevices() }.getOrDefault(uiState.usbOtgDevices)
+            mainDispatcher {
+                uiState = when (result) {
+                    is AdbConnectResult.Connected -> {
+                        val next = uiState.copy(
+                            isConnecting = false,
+                            connectedDeviceLabel = result.deviceLabel,
+                            connectError = null,
+                            usbOtgDevices = refreshedList,
+                        )
+                        uiState = next
+                        appendLog("USB_OK", result.deviceLabel)
+                        uiState
+                    }
+                    is AdbConnectResult.Failed -> {
+                        val next = uiState.copy(
+                            isConnecting = false,
+                            connectedDeviceLabel = null,
+                            connectError = mapAdbFailureToStringRes(result.cause, result.detail),
+                            usbOtgDevices = refreshedList,
+                        )
+                        uiState = next
+                        appendLog("USB_ERR", "${result.cause}: ${result.detail}")
+                        uiState
+                    }
+                    AdbConnectResult.Cancelled -> uiState.copy(
+                        isConnecting = false,
+                        connectedDeviceLabel = null,
+                        connectError = null,
+                        usbOtgDevices = refreshedList,
+                    )
+                }
+            }
+        }
+    }
+
     fun cancelWifiConnection() {
         adbClient?.cancelCurrentConnection()
         uiState = uiState.copy(isConnecting = false, connectError = null)
@@ -279,7 +358,7 @@ class PontAssistantViewModel(
 
     fun disconnectWifi() {
         adbClient?.disconnect()
-        appendLog("WIFI_DISC", uiState.connectedDeviceLabel.orEmpty())
+        appendLog("ADB_DISC", uiState.connectedDeviceLabel.orEmpty())
         uiState = uiState.copy(connectedDeviceLabel = null, connectError = null)
     }
 

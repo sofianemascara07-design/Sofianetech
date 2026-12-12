@@ -218,6 +218,18 @@ fun PontStep5Screen(
                 )
             }
         } else {
+            val launcherProApp = state.catalogApps.firstOrNull { it.id == "autoprodz-launcher-pro" }
+            if (launcherProApp != null) {
+                LauncherProSpotlightCard(
+                    app = launcherProApp,
+                    connectedViaUsb = state.connectedDeviceLabel?.contains("USB", ignoreCase = true) == true,
+                    installedVersion = state.installedAppVersions[launcherProApp.packageName],
+                    outcome = state.appInstallResults[launcherProApp.id],
+                    canInstall = state.canInstallStep5 && !launcherProApp.locked,
+                    onInstallClick = { onInstallSingleClick(launcherProApp) },
+                )
+            }
+
             val selectedCount = state.selectedAppIds.size
             if (selectedCount > 0) {
                 Row(
@@ -439,3 +451,105 @@ private fun CatalogAppCard(
         }
     }
 }
+
+@Composable
+private fun LauncherProSpotlightCard(
+    app: CatalogApp,
+    connectedViaUsb: Boolean,
+    installedVersion: String?,
+    outcome: AppInstallOutcome?,
+    canInstall: Boolean,
+    onInstallClick: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0E293B)),
+        border = BorderStroke(1.5.dp, Color(0xFFFBBF24)),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(id = R.string.pont_step5_launcher_pro_banner),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFFBBF24),
+            )
+            Text(
+                text = app.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            Text(
+                text = stringResource(
+                    id = if (connectedViaUsb) R.string.pont_step5_via_usb else R.string.pont_step5_via_wifi,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF22D3EE),
+            )
+            Text(
+                text = "${stringResource(id = R.string.pont_app_version, app.versionName)} · ${app.packageName}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF94A3B8),
+            )
+            if (installedVersion != null) {
+                Text(
+                    text = "${stringResource(id = R.string.pont_app_installed)} ($installedVersion)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF38BDF8),
+                )
+            }
+            if (app.locked) {
+                Text(
+                    text = stringResource(id = R.string.pont_extras_locked),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFFBBF24),
+                )
+            } else {
+                Button(
+                    onClick = onInstallClick,
+                    enabled = canInstall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFBBF24),
+                        contentColor = Color(0xFF020617),
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            id = if (installedVersion != null) {
+                                R.string.pont_step5_launcher_pro_update
+                            } else {
+                                R.string.pont_step5_launcher_pro_cta
+                            },
+                        ),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            if (outcome != null) {
+                val msgUi = mapInstallOutcomeToUi(outcome)
+                val outcomeText = when {
+                    msgUi.arg1 != null && msgUi.arg2 != null ->
+                        stringResource(id = msgUi.messageResId, msgUi.arg1, msgUi.arg2)
+                    msgUi.arg1 != null ->
+                        stringResource(id = msgUi.messageResId, msgUi.arg1)
+                    else ->
+                        stringResource(id = msgUi.messageResId)
+                }
+                Text(
+                    text = outcomeText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (outcome is AppInstallOutcome.Success) Color(0xFF6EE7B7) else Color(0xFFFCA5A5),
+                )
+            }
+        }
+    }
+}
+

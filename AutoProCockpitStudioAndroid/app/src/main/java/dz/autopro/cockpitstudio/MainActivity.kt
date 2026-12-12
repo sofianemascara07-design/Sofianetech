@@ -38,6 +38,8 @@ class MainActivity : AppCompatActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val adbClient: AdbClient by lazy { WifiAdbClient(applicationContext) }
 
+    private val studioPackageInstaller: StudioPackageInstaller by lazy { StudioPackageInstaller(this) }
+
     private lateinit var tvLicenseBadge: TextView
     private lateinit var tvHwid: TextView
     private lateinit var etLicenseKey: EditText
@@ -51,8 +53,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cbCloudTranslate: CheckBox
     private lateinit var btnTranslateSign: Button
     private lateinit var tvBuildResult: TextView
+    private lateinit var tvFingerprints: TextView
     private lateinit var btnInstallApk: Button
     private lateinit var btnShareWhatsapp: Button
+    private lateinit var btnUninstallExisting: Button
     private lateinit var btnImportDict: Button
     private lateinit var btnExportMissing: Button
     private lateinit var etAdbIp: EditText
@@ -68,7 +72,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var selectedInputApkFile: File? = null
+    private var selectedOriginInspection: ApkOriginInspection? = null
     private var lastSignedApkFile: File? = null
+    private var lastSignedPackageName: String = ""
+    private var lastSignerSha256: String = ""
     private var lastMissingStringsFile: File? = null
 
     private val pickApkLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -241,7 +248,16 @@ class MainActivity : AppCompatActivity() {
             text = ""
             textSize = 12f
             setTextColor(Color.parseColor("#34D399"))
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        tvFingerprints = TextView(this).apply {
+            text = ""
+            textSize = 10.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#94A3B8"))
+            setTextIsSelectable(true)
+            visibility = View.GONE
+            setPadding(0, 0, 0, dp(8))
         }
 
         val actionRow = LinearLayout(this).apply {
@@ -259,6 +275,11 @@ class MainActivity : AppCompatActivity() {
         }
         actionRow.addView(btnInstallApk, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
         actionRow.addView(btnShareWhatsapp, LinearLayout.LayoutParams(0, dp(44), 1f))
+
+        btnUninstallExisting = makeButton("Désinstaller l’application d’origine", "#F97316", "#020617").apply {
+            visibility = View.GONE
+            setOnClickListener { openSystemUninstallForTarget() }
+        }
 
         val dictRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -285,7 +306,12 @@ class MainActivity : AppCompatActivity() {
         workSection.addView(cbCloudTranslate)
         workSection.addView(btnTranslateSign, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)))
         workSection.addView(tvBuildResult)
+        workSection.addView(tvFingerprints)
         workSection.addView(actionRow)
+        workSection.addView(
+            btnUninstallExisting,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(8) }
+        )
         workSection.addView(dictRow)
         container.addView(workSection, cardLp())
 
@@ -418,10 +444,45 @@ class MainActivity : AppCompatActivity() {
             contentResolver.openInputStream(uri)?.use { ins ->
                 dest.outputStream().use { out -> ins.copyTo(out) }
             }
+            val inspection = PreInstallChecker.inspectPickedInputApk(this, dest)
             selectedInputApkFile = dest
+            selectedOriginInspection = inspection
             runOnUiThread {
-                tvSelectedApk.text = "APK sélectionné : $name (${dest.length() / 1024} Ko)"
-                appendLog("APK importé dans l'espace sécurisé : $name")
+                val m = inspection.manifestInfo
+                val pkgLine = m.packageName.ifBlank { "-" }
+                val verLine = m.versionName.ifBlank { m.versionCode.toString() }
+                val origSigner = inspection.originalSignerSha256s.firstOrNull()?.take(16)?.plus("...") ?: "-"
+                val classLabel = if (inspection.isSystemBlocked) {
+                    "système : ne pas re-signer"
+                } else {
+                    "remplaçable"
+                }
+                tvSelectedApk.text =
+                    "APK : $name (${dest.length() / 1024} Ko)\nPaquet : $pkgLine · v$verLine · targetSdk ${m.targetSdkVersion}\nSignataire d'origine : $origSigner · Classe : $classLabel"
+                tvFingerprints.text = "APK d'origine SHA-256 : ${inspection.originalApkSha256}"
+                tvFingerprints.visibility = View.VISIBLE
+                btnUninstallExisting.visibility = View.GONE
+                lastSignedApkFile = null
+                btnInstallApk.isEnabled = false
+                btnInstallApk.alpha = 0.45f
+                btnShareWhatsapp.isEnabled = false
+                btnShareWhatsapp.alpha = 0.45f
+
+                if (inspection.isSystemBlocked) {
+                    tvSelectedApk.setTextColor(Color.parseColor("#F87171"))
+                    btnTranslateSign.isEnabled = false
+                    btnTranslateSign.alpha = 0.45f
+                    tvBuildResult.setTextColor(Color.parseColor("#F87171"))
+                    tvBuildResult.text = inspection.systemBlockMessage ?: PreInstallChecker.SYSTEM_APP_BLOCK_MESSAGE
+                    appendLog(inspection.systemBlockMessage ?: PreInstallChecker.SYSTEM_APP_BLOCK_MESSAGE)
+                } else {
+                    tvSelectedApk.setTextColor(Color.parseColor("#CBD5E1"))
+                    val antiBrickOk = AntiBrickGuard.evaluate().safe
+                    btnTranslateSign.isEnabled = antiBrickOk
+                    btnTranslateSign.alpha = if (antiBrickOk) 1f else 0.45f
+                    tvBuildResult.text = ""
+                    appendLog("APK importé ($pkgLine v$verLine, $classLabel) : $name")
+                }
             }
         }
     }
@@ -430,6 +491,14 @@ class MainActivity : AppCompatActivity() {
         val input = selectedInputApkFile
         if (input == null || !input.exists()) {
             appendLog("Sélectionnez d'abord un fichier .APK.")
+            return
+        }
+        val originCheck = selectedOriginInspection ?: PreInstallChecker.inspectPickedInputApk(this, input)
+        if (originCheck.isSystemBlocked) {
+            val msg = originCheck.systemBlockMessage ?: PreInstallChecker.SYSTEM_APP_BLOCK_MESSAGE
+            tvBuildResult.setTextColor(Color.parseColor("#F87171"))
+            tvBuildResult.text = msg
+            appendLog(msg)
             return
         }
         val safety = AntiBrickGuard.evaluate()
@@ -446,6 +515,8 @@ class MainActivity : AppCompatActivity() {
         btnInstallApk.alpha = 0.45f
         btnShareWhatsapp.isEnabled = false
         btnShareWhatsapp.alpha = 0.45f
+        btnUninstallExisting.visibility = View.GONE
+        tvBuildResult.setTextColor(Color.parseColor("#34D399"))
         tvBuildResult.text = "Traitement en cours (vérification session + traduction + signature APK)..."
         executor.execute {
             val live = licenseManager.checkSessionRemote()
@@ -503,12 +574,20 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
                 lastSignedApkFile = report.signedApkFile
+                lastSignedPackageName = report.manifestInfo.packageName
+                lastSignerSha256 = report.signerSha256
                 lastMissingStringsFile = report.missingStringsFile
+                val preInstallVerdict = PreInstallChecker.inspectBeforeInstall(
+                    this,
+                    report.signedApkFile,
+                    report.signerSha256
+                )
                 runOnUiThread {
                     btnTranslateSign.isEnabled = true
-                    btnInstallApk.isEnabled = report.verifiedByApkVerifier && report.signedApkFile.exists()
+                    val blockedSystem = preInstallVerdict is PreInstallVerdict.BlockedSystem
+                    btnInstallApk.isEnabled = !blockedSystem && report.verifiedByApkVerifier && report.signedApkFile.exists()
                     btnInstallApk.alpha = if (btnInstallApk.isEnabled) 1f else 0.45f
-                    btnShareWhatsapp.isEnabled = btnInstallApk.isEnabled
+                    btnShareWhatsapp.isEnabled = !blockedSystem && report.verifiedByApkVerifier && report.signedApkFile.exists()
                     btnShareWhatsapp.alpha = if (btnShareWhatsapp.isEnabled) 1f else 0.45f
                     val hasMissing = report.missingStringsFile != null && report.remainingUntranslatedCount > 0
                     btnExportMissing.isEnabled = hasMissing
@@ -524,8 +603,31 @@ class MainActivity : AppCompatActivity() {
                         ""
                     }
                     val sigLabel = if (report.v1Signed) "v1+v2+v3" else "v2+v3"
+                    val preNote = when (preInstallVerdict) {
+                        is PreInstallVerdict.BlockedSystem -> {
+                            tvBuildResult.setTextColor(Color.parseColor("#F87171"))
+                            "\n${preInstallVerdict.message}"
+                        }
+                        is PreInstallVerdict.SignatureMismatchNeedsUninstall -> {
+                            tvBuildResult.setTextColor(Color.parseColor("#FBBF24"))
+                            btnUninstallExisting.visibility = View.VISIBLE
+                            "\n${preInstallVerdict.message}"
+                        }
+                        is PreInstallVerdict.DowngradeBlocked -> {
+                            tvBuildResult.setTextColor(Color.parseColor("#FBBF24"))
+                            "\n${preInstallVerdict.message}"
+                        }
+                        else -> {
+                            tvBuildResult.setTextColor(Color.parseColor("#34D399"))
+                            btnUninstallExisting.visibility = View.GONE
+                            ""
+                        }
+                    }
                     tvBuildResult.text =
-                        "Prêt ! ${report.translatedStrings} chaînes traduites (ARSC: ${report.arscStringsTranslated} · DEX: ${report.dexStringsTranslated} · XML: ${report.xmlStringsTranslated} [${report.xmlFilesTranslated} f.] · Cloud: ${report.cloudTranslatedStrings}$missingLine) · Signé $sigLabel (minSdk ${report.minSdkVersion}, ApkVerifier OK · ${report.outputSizeBytes / 1024} Ko)$cloudNoteLine\nSHA-256 signataire : ${report.signerSha256.take(16)}... · Origine : ${report.backupSha256.take(16)}..."
+                        "Prêt ! ${report.translatedStrings} chaînes traduites (ARSC: ${report.arscStringsTranslated} · DEX: ${report.dexStringsTranslated} · XML: ${report.xmlStringsTranslated} [${report.xmlFilesTranslated} f.] · Cloud: ${report.cloudTranslatedStrings}$missingLine) · Signé $sigLabel (minSdk ${report.minSdkVersion}, ApkVerifier OK · ${report.outputSizeBytes / 1024} Ko)$cloudNoteLine$preNote"
+                    tvFingerprints.text =
+                        "Empreinte SHA-256 signataire :\n${report.signerSha256}\nEmpreinte SHA-256 APK d’origine :\n${report.backupSha256}"
+                    tvFingerprints.visibility = View.VISIBLE
                     appendLog(
                         "APK généré : ${report.signedApkFile.name} (${report.translatedStrings} traductions = ${report.arscStringsTranslated} ARSC + ${report.dexStringsTranslated} DEX + ${report.xmlStringsTranslated} XML, Cloud: ${report.cloudTranslatedStrings}, restantes: ${report.remainingUntranslatedCount}, ApkVerifier OK)."
                     )
@@ -538,6 +640,7 @@ class MainActivity : AppCompatActivity() {
                     btnInstallApk.alpha = 0.45f
                     btnShareWhatsapp.isEnabled = false
                     btnShareWhatsapp.alpha = 0.45f
+                    tvBuildResult.setTextColor(Color.parseColor("#F87171"))
                     tvBuildResult.text = "Erreur : ${exc.message}"
                     appendLog("Échec traitement APK : ${exc.message}")
                 }
@@ -556,12 +659,75 @@ class MainActivity : AppCompatActivity() {
             appendLog("Autorisez l'installation d'applications inconnues puis réappuyez sur Installer.")
             return
         }
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        val verdict = PreInstallChecker.inspectBeforeInstall(this, apk, lastSignerSha256)
+        when (verdict) {
+            is PreInstallVerdict.BlockedSystem -> {
+                tvBuildResult.setTextColor(Color.parseColor("#F87171"))
+                tvBuildResult.text = verdict.message
+                appendLog(verdict.message)
+                return
+            }
+            is PreInstallVerdict.SignatureMismatchNeedsUninstall -> {
+                tvBuildResult.setTextColor(Color.parseColor("#FBBF24"))
+                tvBuildResult.text = verdict.message
+                btnUninstallExisting.visibility = View.VISIBLE
+                appendLog(verdict.message)
+                return
+            }
+            is PreInstallVerdict.DowngradeBlocked -> {
+                tvBuildResult.setTextColor(Color.parseColor("#FBBF24"))
+                tvBuildResult.text = verdict.message
+                appendLog(verdict.message)
+                return
+            }
+            is PreInstallVerdict.ReadyNewInstall,
+            is PreInstallVerdict.ReadyUpdate -> Unit
         }
-        startActivity(intent)
+
+        btnInstallApk.isEnabled = false
+        appendLog("Lancement de l'installation via PackageInstaller...")
+        studioPackageInstaller.installApk(apk) { event ->
+            runOnUiThread {
+                when (event) {
+                    is StudioInstallEvent.PendingUserAction -> {
+                        startActivity(event.confirmIntent)
+                    }
+                    is StudioInstallEvent.Success -> {
+                        btnInstallApk.isEnabled = true
+                        btnUninstallExisting.visibility = View.GONE
+                        tvBuildResult.setTextColor(Color.parseColor("#34D399"))
+                        tvBuildResult.text = "Installation réussie !"
+                        appendLog("PackageInstaller : installation réussie.")
+                    }
+                    is StudioInstallEvent.Failure -> {
+                        btnInstallApk.isEnabled = true
+                        tvBuildResult.setTextColor(Color.parseColor("#F87171"))
+                        tvBuildResult.text = event.frenchMessage
+                        if (event.isSignatureConflict && lastSignedPackageName.isNotBlank()) {
+                            btnUninstallExisting.visibility = View.VISIBLE
+                        }
+                        appendLog("PackageInstaller : ${event.frenchMessage}")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun openSystemUninstallForTarget() {
+        val pkg = lastSignedPackageName.ifBlank {
+            selectedOriginInspection?.manifestInfo?.packageName.orEmpty()
+        }
+        if (pkg.isBlank()) {
+            appendLog("Nom de paquet introuvable pour la désinstallation.")
+            return
+        }
+        startActivity(PreInstallChecker.openSystemUninstallDialogIntent(this, pkg))
+    }
+
+    override fun onDestroy() {
+        studioPackageInstaller.unregisterReceiver()
+        super.onDestroy()
     }
 
     private fun shareSignedApk() {

@@ -2,6 +2,7 @@ package dz.autopro.cockpitstudio.pont
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,10 @@ private const val KEY_LAST_PORT = "last_wifi_port"
 @Composable
 fun PontStep3Screen(
     state: PontUiState,
+    onSelectConnectMode: (PontConnectMode) -> Unit,
+    onRefreshUsbDevicesClick: () -> Unit,
+    onSelectUsbDevice: (String) -> Unit,
+    onConnectUsbClick: () -> Unit,
     onInitSavedEndpoint: (String?, Int?) -> Unit,
     onIpChange: (String) -> Unit,
     onPortChange: (String) -> Unit,
@@ -61,6 +66,12 @@ fun PontStep3Screen(
         val savedHost = prefs.getString(KEY_LAST_HOST, null)
         val savedPort = if (prefs.contains(KEY_LAST_PORT)) prefs.getInt(KEY_LAST_PORT, 5555) else null
         onInitSavedEndpoint(savedHost, savedPort)
+    }
+
+    LaunchedEffect(state.connectMode) {
+        if (state.connectMode == PontConnectMode.USB_OTG) {
+            onRefreshUsbDevicesClick()
+        }
     }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -86,79 +97,209 @@ fun PontStep3Screen(
             color = Color.White,
         )
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E293B)),
-            border = BorderStroke(1.dp, Color(0xFF22D3EE)),
-            shape = RoundedCornerShape(10.dp),
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(id = R.string.pont_connect_mode_wifi),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF22D3EE),
-                modifier = Modifier.padding(12.dp),
-            )
+            val usbActive = state.connectMode == PontConnectMode.USB_OTG
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = if (usbActive) Color(0xFF0E293B) else Color(0xFF0F172A),
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    if (usbActive) Color(0xFF22D3EE) else Color(0xFF334155),
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(enabled = !state.isConnecting) {
+                        onSelectConnectMode(PontConnectMode.USB_OTG)
+                    },
+            ) {
+                Text(
+                    text = stringResource(id = R.string.pont_connect_mode_usb),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (usbActive) Color(0xFF22D3EE) else Color(0xFF94A3B8),
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+
+            val wifiActive = state.connectMode == PontConnectMode.WIFI
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = if (wifiActive) Color(0xFF0E293B) else Color(0xFF0F172A),
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    if (wifiActive) Color(0xFF22D3EE) else Color(0xFF334155),
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(enabled = !state.isConnecting) {
+                        onSelectConnectMode(PontConnectMode.WIFI)
+                    },
+            ) {
+                Text(
+                    text = stringResource(id = R.string.pont_connect_mode_wifi),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (wifiActive) Color(0xFF22D3EE) else Color(0xFF94A3B8),
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
         }
 
-        Text(
-            text = stringResource(id = R.string.pont_connect_wifi_ip_label),
-            style = MaterialTheme.typography.labelLarge,
-            color = Color(0xFFCBD5E1),
-        )
-        OutlinedTextField(
-            value = state.wifiIp,
-            onValueChange = onIpChange,
-            enabled = !state.isConnecting,
-            placeholder = {
+        if (state.connectMode == PontConnectMode.USB_OTG) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                border = BorderStroke(1.dp, Color(0xFF1E293B)),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(
-                    text = stringResource(id = R.string.pont_connect_wifi_ip_hint),
-                    color = Color(0xFF64748B),
+                    text = stringResource(id = R.string.pont_connect_usb_instructions),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFCBD5E1),
+                    modifier = Modifier.padding(12.dp),
                 )
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            shape = RoundedCornerShape(10.dp),
-            colors = fieldColors,
-            modifier = Modifier.fillMaxWidth(),
-        )
+            }
 
-        Text(
-            text = stringResource(id = R.string.pont_connect_wifi_port_label),
-            style = MaterialTheme.typography.labelLarge,
-            color = Color(0xFFCBD5E1),
-        )
-        OutlinedTextField(
-            value = state.wifiPort,
-            onValueChange = onPortChange,
-            enabled = !state.isConnecting,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(10.dp),
-            colors = fieldColors,
-            modifier = Modifier.fillMaxWidth(),
-        )
+            OutlinedButton(
+                onClick = onRefreshUsbDevicesClick,
+                enabled = !state.isConnecting,
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, Color(0xFF334155)),
+                shape = RoundedCornerShape(10.dp),
+            ) {
+                Text(
+                    text = stringResource(id = R.string.pont_connect_usb_scan),
+                    color = Color(0xFF22D3EE),
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
 
-        Text(
-            text = stringResource(id = R.string.pont_connect_wifi_pair_label),
-            style = MaterialTheme.typography.labelLarge,
-            color = Color(0xFFCBD5E1),
-        )
-        OutlinedTextField(
-            value = state.wifiPairingCode,
-            onValueChange = onPairingCodeChange,
-            enabled = !state.isConnecting,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(10.dp),
-            colors = fieldColors,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text(
-            text = stringResource(id = R.string.pont_connect_wifi_pair_help),
-            style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF94A3B8),
-        )
+            if (state.usbOtgDevices.isEmpty()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                    border = BorderStroke(1.dp, Color(0xFF334155)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.pont_connect_usb_none),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF94A3B8),
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            } else {
+                for (dev in state.usbOtgDevices) {
+                    val isSelected = dev.deviceKey == state.selectedUsbDeviceKey
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isSelected) Color(0xFF0E293B) else Color(0xFF0F172A),
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                !dev.hasAdbInterface -> Color(0xFFF59E0B)
+                                isSelected -> Color(0xFF22D3EE)
+                                else -> Color(0xFF334155)
+                            },
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !state.isConnecting) {
+                                onSelectUsbDevice(dev.deviceKey)
+                            },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = dev.displayName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = if (dev.hasAdbInterface) {
+                                    stringResource(id = R.string.pont_connect_usb_ready)
+                                } else {
+                                    stringResource(id = R.string.pont_connect_usb_no_adb)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (dev.hasAdbInterface) Color(0xFF6EE7B7) else Color(0xFFFBBF24),
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Text(
+                text = stringResource(id = R.string.pont_connect_wifi_ip_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = Color(0xFFCBD5E1),
+            )
+            OutlinedTextField(
+                value = state.wifiIp,
+                onValueChange = onIpChange,
+                enabled = !state.isConnecting,
+                placeholder = {
+                    Text(
+                        text = stringResource(id = R.string.pont_connect_wifi_ip_hint),
+                        color = Color(0xFF64748B),
+                    )
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                shape = RoundedCornerShape(10.dp),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Text(
+                text = stringResource(id = R.string.pont_connect_wifi_port_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = Color(0xFFCBD5E1),
+            )
+            OutlinedTextField(
+                value = state.wifiPort,
+                onValueChange = onPortChange,
+                enabled = !state.isConnecting,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(10.dp),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Text(
+                text = stringResource(id = R.string.pont_connect_wifi_pair_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = Color(0xFFCBD5E1),
+            )
+            OutlinedTextField(
+                value = state.wifiPairingCode,
+                onValueChange = onPairingCodeChange,
+                enabled = !state.isConnecting,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(10.dp),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = stringResource(id = R.string.pont_connect_wifi_pair_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF94A3B8),
+            )
+        }
 
         if (state.isConnecting) {
             Card(
@@ -270,32 +411,51 @@ fun PontStep3Screen(
                 )
             }
         } else if (!state.isConnecting) {
-            Button(
-                onClick = {
-                    onConnectClick { host, port ->
-                        context.getSharedPreferences(PONT_WIFI_PREFS, Context.MODE_PRIVATE)
-                            .edit()
-                            .putString(KEY_LAST_HOST, host)
-                            .putInt(KEY_LAST_PORT, port)
-                            .apply()
-                    }
-                },
-                enabled = state.canStartWifiConnect,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF22D3EE),
-                    contentColor = Color(0xFF020617),
-                    disabledContainerColor = Color(0xFF1E293B),
-                    disabledContentColor = Color(0xFF64748B),
-                ),
-                shape = RoundedCornerShape(10.dp),
-            ) {
-                Text(
-                    text = stringResource(id = R.string.pont_connect_button),
-                    fontWeight = FontWeight.Bold,
-                )
+            if (state.connectMode == PontConnectMode.USB_OTG) {
+                Button(
+                    onClick = onConnectUsbClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF22D3EE),
+                        contentColor = Color(0xFF020617),
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.pont_connect_usb_button),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            } else {
+                Button(
+                    onClick = {
+                        onConnectClick { host, port ->
+                            context.getSharedPreferences(PONT_WIFI_PREFS, Context.MODE_PRIVATE)
+                                .edit()
+                                .putString(KEY_LAST_HOST, host)
+                                .putInt(KEY_LAST_PORT, port)
+                                .apply()
+                        }
+                    },
+                    enabled = state.canStartWifiConnect,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF22D3EE),
+                        contentColor = Color(0xFF020617),
+                        disabledContainerColor = Color(0xFF1E293B),
+                        disabledContentColor = Color(0xFF64748B),
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.pont_connect_button),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }
