@@ -526,10 +526,10 @@ object ApkPipeline {
             }
             if (eocdInTail < 0) return emptyList()
 
-            val eocdBuf = ByteBuffer.wrap(tail, eocdInTail, 22).order(ByteOrder.LITTLE_ENDIAN)
-            val entryCount = eocdBuf.getShort(10).toInt() and 0xFFFF
-            val cdSize = eocdBuf.getInt(12).toLong() and 0xFFFFFFFFL
-            val cdOffset = eocdBuf.getInt(16).toLong() and 0xFFFFFFFFL
+            val eocdBuf = ByteBuffer.wrap(tail).order(ByteOrder.LITTLE_ENDIAN)
+            val entryCount = eocdBuf.getShort(eocdInTail + 10).toInt() and 0xFFFF
+            val cdSize = eocdBuf.getInt(eocdInTail + 12).toLong() and 0xFFFFFFFFL
+            val cdOffset = eocdBuf.getInt(eocdInTail + 16).toLong() and 0xFFFFFFFFL
             if (cdOffset + cdSize > fileLen) return emptyList()
 
             val cdBytes = ByteArray(cdSize.toInt())
