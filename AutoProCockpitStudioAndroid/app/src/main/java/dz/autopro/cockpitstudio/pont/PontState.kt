@@ -613,7 +613,10 @@ class PontAssistantViewModel(
                 )
                 appendLog(
                     "LOCAL_INSTALL",
-                    if (outcome is AppInstallOutcome.Success) "OK:${outcome.app.packageName}" else "ERR:${outcome.app.name}",
+                    when (outcome) {
+                        is AppInstallOutcome.Success -> "OK:${outcome.app.packageName}"
+                        is AppInstallOutcome.Failed -> "ERR:${outcome.app.name}"
+                    },
                 )
             }
         }
