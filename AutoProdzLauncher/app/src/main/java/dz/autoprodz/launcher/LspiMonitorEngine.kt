@@ -261,7 +261,7 @@ object Elm327Mode6Parser {
             cursor += 9
 
             if (mid !in 0xA1..0xAF) continue
-            val midHex = "%02X".format(Locale.US, mid)
+            val midHex = "%02X".format(Locale.US, mid).ifBlank { requestedMidHex.uppercase(Locale.US) }
             val tidHex = "%02X".format(Locale.US, tid)
             val uasHex = "%02X".format(Locale.US, uas)
             val value = (valMsb shl 8) or valLsb
@@ -424,7 +424,7 @@ class LspiDetector {
                 advice = advice
             )
             freezeFrames.add(0, createdFrame)
-            while (freezeFrames.size > 30) freezeFrames.removeLast()
+            while (freezeFrames.size > 30) freezeFrames.removeAt(freezeFrames.lastIndex)
         }
 
         return buildSnapshot(nowMs) to createdFrame

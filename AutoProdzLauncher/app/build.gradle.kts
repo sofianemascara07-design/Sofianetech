@@ -112,6 +112,20 @@ android {
     kotlinOptions {
         jvmTarget = "1.8"
     }
+
+    testOptions {
+        unitTests {
+            all {
+                it.testLogging {
+                    events("passed", "skipped", "failed")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                    showExceptions = true
+                    showCauses = true
+                    showStackTraces = true
+                }
+            }
+        }
+    }
 }
 
 dependencies {
@@ -120,4 +134,5 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-rtsp:1.3.1")
     implementation("org.uvccamera:lib:0.0.13")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

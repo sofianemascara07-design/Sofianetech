@@ -36,7 +36,7 @@ class LauncherStringParityTest {
     }
 
     private fun extractPlaceholders(value: String): List<String> =
-        Regex("%(?:\\d+\u0024)?[sdfox]").findAll(value).map { it.value }.toList().sorted()
+        Regex("%(?:\\d+\\u0024)?[sdfox]").findAll(value).map { it.value }.toList().sorted()
 
     @Test
     fun frArEnStringsHaveExactKeyAndPlaceholderParity() {
