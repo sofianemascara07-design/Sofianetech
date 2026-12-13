@@ -289,6 +289,32 @@
                             android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
+
+                    <!-- Surveillance LSPI BHE15-EFZ (Fenêtre Flottante Mode $01 + Mode $06) -->
+                    <LinearLayout
+                        android:id="@+id/btn_lspi_monitor"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/glass_pill"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingLeft="8dp"
+                        android:paddingTop="5dp"
+                        android:paddingRight="8dp"
+                        android:paddingBottom="5dp">
+
+                        <TextView
+                            android:id="@+id/tv_lspi_badge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:tag="txt_primary"
+                            android:text="@string/lspi_badge"
+                            android:textColor="#38BDF8"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
             </HorizontalScrollView>
 
@@ -543,7 +569,7 @@
                         android:adjustViewBounds="true"
                         android:contentDescription="@string/app_name"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/hero_car_suv" />
+                        android:src="@drawable/vec_car_suv" />
 
                     <!-- Bouton Flottant Matrice Vocale IA (Pro uniquement, toujours visible) -->
                     <LinearLayout

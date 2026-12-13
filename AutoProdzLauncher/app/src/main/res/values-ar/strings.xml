@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brand_badge">AUTOPRO DZ</string>
+    <string name="wifi_label">واي فاي</string>
+    <string name="bt_label">بلوتوث</string>
+    <string name="obd_label">OBD2 برو</string>
+    <string name="obd_disconnected">OBD2 برو</string>
+    <string name="obd_connecting">جارٍ الاتصال...</string>
+    <string name="obd_connected">OBD2 متصل</string>
+    <string name="theme_label">ثيمات 3D</string>
+    <string name="day_night_auto">تلقائي</string>
+    <string name="voice_label">المساعد الصوتي</string>
+    <string name="status_offline">غير متصل</string>
+    <string name="status_disconnected">غير متصل</string>
+    <string name="status_connected">متصل</string>
+    <string name="trip_label">الرحلة</string>
+    <string name="total_label">الإجمالي</string>
+    <string name="unit_km">كم</string>
+    <string name="speed_title">السرعة / الدوران</string>
+    <string name="unit_kmh">كم/س</string>
+    <string name="range_title">الوقود والمستشعرات</string>
+    <string name="unit_liters">ل</string>
+    <string name="health_title">حالة المركبة والمحرك</string>
+    <string name="health_coolant">التبريد</string>
+    <string name="health_oil">الزيت</string>
+    <string name="health_load">حمل المحرك</string>
+    <string name="health_intake">هواء السحب</string>
+    <string name="no_data">لا توجد بيانات</string>
+    <string name="next_service">أعطال الكمبيوتر</string>
+    <string name="battery_title">البطارية 12V</string>
+    <string name="tpms_title">الإطارات</string>
+    <string name="tpms_idle">— · — · — · — بار</string>
+    <string name="toggle_steering">OBD2 برو</string>
+    <string name="toggle_washer">فحص DTC</string>
+    <string name="toggle_defrost">ثيم 3D</string>
+    <string name="carplay_title">Apple CarPlay</string>
+    <string name="android_auto_title">Android Auto</string>
+    <string name="climate_ac">A/C</string>
+    <string name="climate_auto">تلقائي</string>
+    <string name="climate_recy">تدوير</string>
+    <string name="drawer_title">التطبيقات والمفضلة</string>
+    <string name="hint_favoris">اضغط مطولاً على التطبيق لتثبيته</string>
+    <string name="btn_settings">الإعدادات</string>
+    <string name="btn_refresh">تحديث</string>
+    <string name="btn_close">لوحة القيادة</string>
+    <string name="erreur_lancement">تعذر فتح هذا التطبيق</string>
+
+    <!-- اللغات وسلامة القيادة -->
+    <string name="lang_selector_title">لغة الشاشة</string>
+    <string name="lang_system">النظام (تلقائي)</string>
+    <string name="lang_fr">Français</string>
+    <string name="lang_ar">العربية (RTL)</string>
+    <string name="lang_en">English</string>
+    <string name="driving_lock_banner">تم رصد القيادة (%1$d كم/س): تم قفل الشاشة التفصيلية لسلامتك</string>
+    <string name="obd_readonly_notice">وضع القراءة فقط مفعل: لا مسح للأعطال ولا كتابة على الكمبيوتر.</string>
+
+    <!-- ملفات الشاشات والحقوق -->
+    <string name="compat_title">توافق الشاشة</string>
+    <string name="compat_unvalidated_banner">شاشة غير معتمدة (%1$s): الوضع القياسي A+B مفعل</string>
+    <string name="credits_title">الحقوق والإشعارات القانونية</string>
+    <string name="credits_disclaimer">العلامات التجارية المذكورة مملوكة لأصحابها. هذا التطبيق غير تابع أو معتمد من قبل شركات السيارات.</string>
+    <string name="pont_studio_help">مساعدة التثبيت · AutoPro Pont و Studio</string>
+
+    <!-- مراقبة LSPI Mode $01 + Mode $06 -->
+    <string name="lspi_badge">LSPI 1.5T</string>
+    <string name="lspi_title">مراقبة LSPI · BHE15-EFZ</string>
+    <string name="lspi_state_normal">طبيعي · منطقة آمنة</string>
+    <string name="lspi_state_warning">منطقة خطر LSPI — اخفض السرعة أو خفف الحمل</string>
+    <string name="lspi_state_alert">تنبيه LSPI / طرق المحرك — اخفض الغيار فوراً</string>
+    <string name="lspi_tab_monitor">المراقبة</string>
+    <string name="lspi_tab_raw">بيانات $06</string>
+    <string name="lspi_sim_on">محاكي ELM327: نشط</string>
+    <string name="lspi_sim_off">محاكي ELM327</string>
+    <string name="lspi_export_json">تصدير JSON</string>
+    <string name="lspi_export_csv">تصدير CSV</string>
+    <string name="lspi_freeze_count">اللقطات المحفوظة: %1$d</string>
+</resources>

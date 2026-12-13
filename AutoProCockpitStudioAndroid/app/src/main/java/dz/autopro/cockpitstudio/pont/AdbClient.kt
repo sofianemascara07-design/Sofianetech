@@ -1044,10 +1044,52 @@ class WifiAdbClient(
         if (!SAFE_TMP_APK_REGEX.matches(remoteApkPath)) {
             return AdbInstallResult.Failed("Chemin temporaire invalide")
         }
-        val output = executeShell("pm install -r \"$remoteApkPath\"", timeoutMs = 120_000L)
+        val primaryOutput = executeShell("pm install -r \"$remoteApkPath\"", timeoutMs = 120_000L)
             ?: return AdbInstallResult.Failed("Connexion interrompue pendant pm install")
-        val trimmed = output.trim()
-        return parsePmInstallOutput(trimmed)
+        val primaryResult = parsePmInstallOutput(primaryOutput.trim())
+        if (primaryResult == AdbInstallResult.Success ||
+            primaryResult == AdbInstallResult.InsufficientSpace ||
+            primaryResult == AdbInstallResult.SignatureConflict
+        ) {
+            return primaryResult
+        }
+
+        val remoteSizeBytes = queryRemoteFileSizeBytes(remoteApkPath)
+        val fallbackCommands = buildPmInstallFallbackCommands(remoteApkPath, remoteSizeBytes)
+        var bestFailure = primaryResult
+        for (cmd in fallbackCommands) {
+            if (activeTransport.get()?.isOpen != true) break
+            val out = executeShell(cmd, timeoutMs = 120_000L) ?: continue
+            val parsed = parsePmInstallOutput(out.trim())
+            when (parsed) {
+                AdbInstallResult.Success -> return AdbInstallResult.Success
+                AdbInstallResult.InsufficientSpace,
+                AdbInstallResult.SignatureConflict -> return parsed
+                is AdbInstallResult.Failed -> {
+                    if (bestFailure is AdbInstallResult.Failed &&
+                        (bestFailure as AdbInstallResult.Failed).detail == "pm install failed" &&
+                        out.isNotBlank()
+                    ) {
+                        bestFailure = parsed
+                    }
+                }
+            }
+        }
+        return bestFailure
+    }
+
+    private fun queryRemoteFileSizeBytes(remoteApkPath: String): Long? {
+        if (!SAFE_TMP_APK_REGEX.matches(remoteApkPath)) return null
+        val out = executeShell(
+            "stat -c %s \"$remoteApkPath\" 2>/dev/null || wc -c < \"$remoteApkPath\" 2>/dev/null",
+            timeoutMs = 5000L,
+        ) ?: return null
+        return out.trim()
+            .lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() && it.all(Char::isDigit) }
+            ?.toLongOrNull()
+            ?.takeIf { it > 0L }
     }
 
     @Synchronized
@@ -1188,6 +1230,21 @@ class WifiAdbClient(
             return true
         }
 
+        fun buildPmInstallFallbackCommands(
+            remoteApkPath: String,
+            remoteSizeBytes: Long?,
+        ): List<String> = buildList {
+            if (!SAFE_TMP_APK_REGEX.matches(remoteApkPath)) return@buildList
+            add("pm install -r -i com.android.vending \"$remoteApkPath\"")
+            add("pm install -r -i com.android.shell \"$remoteApkPath\"")
+            add("cmd package install -r -i com.android.vending -g \"$remoteApkPath\"")
+            add("cmd package install -r -i com.android.shell -g \"$remoteApkPath\"")
+            if (remoteSizeBytes != null && remoteSizeBytes > 0L) {
+                add("cat \"$remoteApkPath\" | pm install -r -S $remoteSizeBytes")
+                add("cat \"$remoteApkPath\" | cmd package install -r -i com.android.vending -S $remoteSizeBytes")
+            }
+        }
+
         fun parsePmInstallOutput(output: String): AdbInstallResult {
             val upper = output.uppercase()
             return when {
@@ -1197,6 +1254,13 @@ class WifiAdbClient(
                 upper.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") ||
                     upper.contains("INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES") ||
                     upper.contains("INSTALL_FAILED_VERSION_DOWNGRADE") -> AdbInstallResult.SignatureConflict
+                upper.contains("INSTALL_FAILED_USER_RESTRICTED") ||
+                    upper.contains("USER_RESTRICTED") -> AdbInstallResult.Failed(
+                    "Installation ADB bloquée par le poste OEM (USER_RESTRICTED). Activez l'option « Installer via USB » / sources inconnues dans les paramètres développeur ou ingénierie du véhicule, puis réessayez."
+                )
+                upper.contains("INSTALL_FAILED_VERIFICATION_FAILURE") -> AdbInstallResult.Failed(
+                    "Vérification d'installation bloquée par le système du poste (INSTALL_FAILED_VERIFICATION_FAILURE). Désactivez la vérification des applications via USB sur le poste si disponible."
+                )
                 else -> AdbInstallResult.Failed(output.ifBlank { "pm install failed" })
             }
         }

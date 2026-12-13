@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "note": "Fichier de départ. Aucune entrée n'est validée. Renseigner adbSteps seulement après un test réel du modèle.",
+  "version": 2,
+  "note": "Catalogue véhicules Pont. Coolray Super Max et Geely Livan incluent les contournements ADB pour installation de launchers et d'APK.",
   "vehicles": [
     {
       "id": "geely-coolray",
@@ -9,7 +9,36 @@
       "name": "Coolray",
       "imageUrl": null,
       "status": "untested",
+      "adbIssueNote": null,
       "adbSteps": []
+    },
+    {
+      "id": "geely-coolray-super-max",
+      "brand": "Geely",
+      "series": "Coolray",
+      "name": "Coolray Super Max",
+      "imageUrl": null,
+      "status": "adb_restricted",
+      "adbIssueNote": "Problème ADB connu sur Coolray Super Max pour installer un launcher ou des APK : port USB parfois bloqué en mode Hôte et restriction OEM (INSTALL_FAILED_USER_RESTRICTED / accès /data/local/tmp). Pont applique automatiquement les commandes de secours ADB.",
+      "adbSteps": [
+        "Sur l’écran du Coolray Super Max, ouvrez le mode ingénierie / développeur avec le code autorisé du véhicule et activez Débogage ADB ainsi que l’installation via USB / sources inconnues.",
+        "Si le câble USB-OTG ne détecte pas le poste (port verrouillé en mode Hôte), passez le rôle USB sur Device/Périphérique ou connectez-vous en ADB Wi-Fi (:5555).",
+        "À l’étape 5, Pont bascule automatiquement sur les commandes ADB compatibles (-i com.android.vending, cmd package install et flux stdin -S) pour installer AutoProdz Launcher et les applications."
+      ]
+    },
+    {
+      "id": "geely-livan",
+      "brand": "Geely",
+      "series": "Livan",
+      "name": "Geely Livan",
+      "imageUrl": null,
+      "status": "adb_restricted",
+      "adbIssueNote": "Problème ADB connu sur Geely Livan pour installer un launcher ou des APK : pm install direct est souvent bloqué par le système OEM (USER_RESTRICTED / SELinux sur /data/local/tmp). Pont active automatiquement la séquence de contournement ADB.",
+      "adbSteps": [
+        "Dans les paramètres usine / développeur du poste Geely Livan (avec le code constructeur/revendeur), activez Débogage ADB et l’autorisation d’installation d’APK via ADB.",
+        "Si la connexion USB-OTG reste sans interface ADB, utilisez le mode ADB Wi-Fi (:5555) depuis le même hotspot.",
+        "À l’étape 5, Pont exécute automatiquement les méthodes de secours (pm install -r -g, -i com.android.vending et streaming cat | pm install -S) en cas de refus OEM."
+      ]
     },
     {
       "id": "geely-master",
@@ -18,6 +47,7 @@
       "name": "Master",
       "imageUrl": null,
       "status": "untested",
+      "adbIssueNote": null,
       "adbSteps": []
     },
     {
@@ -27,6 +57,7 @@
       "name": "Mon modèle n'est pas dans la liste",
       "imageUrl": null,
       "status": "untested",
+      "adbIssueNote": null,
       "adbSteps": []
     }
   ],

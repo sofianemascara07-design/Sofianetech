@@ -13,6 +13,7 @@ data class PontVehicle(
     val imageUrl: String?,
     val status: String,
     val adbSteps: List<String>,
+    val adbIssueNote: String? = null,
 )
 
 object PontVehicleRepository {
@@ -35,6 +36,7 @@ object PontVehicleRepository {
             val series = obj.optString("series").trim().ifEmpty { name }
             val imageUrl = if (obj.isNull("imageUrl")) null else obj.optString("imageUrl").trim().ifEmpty { null }
             val status = obj.optString("status").trim().ifEmpty { "untested" }
+            val adbIssueNote = if (obj.isNull("adbIssueNote")) null else obj.optString("adbIssueNote").trim().ifEmpty { null }
             val stepsArr = obj.optJSONArray("adbSteps")
             val steps = buildList {
                 if (stepsArr != null) {
@@ -53,6 +55,7 @@ object PontVehicleRepository {
                     imageUrl = imageUrl,
                     status = status,
                     adbSteps = steps,
+                    adbIssueNote = adbIssueNote,
                 )
             )
         }
@@ -68,9 +71,11 @@ object PontVehicleRepository {
             vehicles
         } else {
             vehicles.filter {
+                val combined = "${it.brand} ${it.series} ${it.name}".lowercase()
                 it.brand.lowercase().contains(q) ||
                     it.series.lowercase().contains(q) ||
-                    it.name.lowercase().contains(q)
+                    it.name.lowercase().contains(q) ||
+                    combined.contains(q)
             }
         }
         return filtered.groupBy { it.brand }

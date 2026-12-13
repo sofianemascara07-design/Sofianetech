@@ -108,6 +108,8 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var tvThemeBadge: TextView
     private lateinit var btnDayNight: LinearLayout
     private lateinit var tvDayNight: TextView
+    private lateinit var btnLspiMonitor: LinearLayout
+    private lateinit var tvLspiBadge: TextView
     private lateinit var btnVoiceAi: LinearLayout
     private lateinit var ivVoice: ImageView
     private lateinit var tvVoiceBadge: TextView
@@ -116,6 +118,7 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var tvHeroVoiceBadge: TextView
     private lateinit var tvTripKm: TextView
     private lateinit var tvTotalKm: TextView
+    private var lspiOverlay: LspiFloatingOverlay? = null
 
     // Left Column
     private lateinit var cardSpeed: LinearLayout
@@ -272,6 +275,7 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        CockpitLocaleHelper.applyLocale(this, getSharedPreferences("autoprodz_launcher", MODE_PRIVATE))
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -289,12 +293,18 @@ class MainActivity : Activity(), SensorEventListener {
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
 
         bindViews()
+        lspiOverlay = LspiFloatingOverlay(
+            context = this,
+            hostRoot = rootCockpit,
+            speedProvider = { SpeedSafetyGuard.currentSpeedKmh(latestObd.speedKmh, gpsSpeedKmh) },
+            onSpeakAlert = { msg -> speakLspiOrVoiceAlert(msg) },
+            onConnectRealObd = { showObdProConnectorDialog() }
+        )
         configureEditionUi()
         setupListeners()
         restoreState()
-        if (isPro) {
-            initVoiceTts()
-        }
+        initVoiceTts()
+        checkHeadUnitProfileWarning()
 
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -351,6 +361,8 @@ class MainActivity : Activity(), SensorEventListener {
         tvThemeBadge = findViewById(R.id.tv_theme_badge)
         btnDayNight = findViewById(R.id.btn_day_night)
         tvDayNight = findViewById(R.id.tv_day_night)
+        btnLspiMonitor = findViewById(R.id.btn_lspi_monitor)
+        tvLspiBadge = findViewById(R.id.tv_lspi_badge)
         btnVoiceAi = findViewById(R.id.btn_voice_ai)
         ivVoice = findViewById(R.id.iv_voice)
         tvVoiceBadge = findViewById(R.id.tv_voice_badge)
@@ -439,6 +451,7 @@ class MainActivity : Activity(), SensorEventListener {
         btnObd.setOnClickListener { if (isPro) handleObdClick() }
         btnTheme.setOnClickListener { showThemeAndTabletDialog() }
         btnDayNight.setOnClickListener { if (isPro) cycleDayNightMode() }
+        btnLspiMonitor.setOnClickListener { openLspiOverlay() }
         btnVoiceAi.setOnClickListener { if (isPro) showVoiceMatrixDialog(autoStartListening = false) }
         btnVoiceAi.setOnLongClickListener {
             if (isPro) {
@@ -737,6 +750,8 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() {
         super.onDestroy()
+        lspiOverlay?.destroy()
+        lspiOverlay = null
         AmbientLightingController.stop()
         AudioEqualizer.release()
         tpmsClient.stopScan()
@@ -851,29 +866,37 @@ class MainActivity : Activity(), SensorEventListener {
                     .setItems(
                         arrayOf(
                             "🔑 Activer Licence PRO / Essai 48h",
+                            "🛡 Surveillance LSPI 1.5T (Mode $01 + $06)",
                             "🗺️ Maps Algérie · 58 Wilayas & GPS",
                             "💡 Lumière d'ambiance ($ambientLabel)",
                             "🎛️ Égaliseur Sono & Basses ($eqLabel)",
+                            "🌐 ${getString(R.string.lang_selector_title)}",
+                            "📻 ${getString(R.string.compat_title)}",
                             "🔄 Vérifier les mises à jour OTA (v${BuildConfig.VERSION_NAME})",
                             "🧭 Assistant de configuration initiale",
                             "Adapter la taille d'écran (${activeProfile.label})",
                             "Importer une photo de ma voiture (Galerie)",
-                            "Touches du volant"
+                            "Touches du volant",
+                            "ℹ ${getString(R.string.credits_title)}"
                         )
                     ) { _, which ->
                         when (which) {
                             0 -> LicenseManager.showActivationDialog(this) { recreate() }
-                            1 -> openAlgeriaMapsDialog()
-                            2 -> openAmbientLightingDialog()
-                            3 -> openAudioEqualizerDialog()
-                            4 -> OtaUpdater.checkManually(this)
-                            5 -> OnboardingWizard.show(this, prefs, onOpenObd = { if (isPro) handleObdClick() }) { recreate() }
-                            6 -> showTabletProfilePickerDialog()
-                            7 -> openCarPhotoPicker()
-                            8 -> SteeringWheelDialog.show(this, engineSound)
+                            1 -> openLspiOverlay()
+                            2 -> openAlgeriaMapsDialog()
+                            3 -> openAmbientLightingDialog()
+                            4 -> openAudioEqualizerDialog()
+                            5 -> CockpitLocaleHelper.showLanguagePicker(this, prefs) { recreate() }
+                            6 -> CockpitComplianceDialogs.showCompatibilityDialog(this)
+                            7 -> OtaUpdater.checkManually(this)
+                            8 -> OnboardingWizard.show(this, prefs, onOpenObd = { if (isPro) handleObdClick() }) { recreate() }
+                            9 -> showTabletProfilePickerDialog()
+                            10 -> openCarPhotoPicker()
+                            11 -> SteeringWheelDialog.show(this, engineSound)
+                            12 -> CockpitComplianceDialogs.showCreditsDialog(this)
                         }
                     }
-                    .setNegativeButton("Fermer", null)
+                    .setNegativeButton(getString(R.string.btn_close), null)
                     .show()
                 return
             }
@@ -881,42 +904,49 @@ class MainActivity : Activity(), SensorEventListener {
                 .setTitle("AutoProdz Launcher Standard")
                 .setItems(
                     arrayOf(
+                        "🛡 Surveillance LSPI 1.5T (Mode $01 + $06)",
                         "🗺️ Maps Algérie · 58 Wilayas & GPS",
                         "💡 Lumière d'ambiance ($ambientLabel)",
                         "🎛️ Égaliseur Sono & Basses ($eqLabel)",
+                        "🌐 ${getString(R.string.lang_selector_title)}",
+                        "📻 ${getString(R.string.compat_title)}",
                         "Adapter la taille d'écran (${activeProfile.label})",
                         "Importer une photo de ma voiture (Galerie)",
                         "🔄 Vérifier les mises à jour OTA (v${BuildConfig.VERSION_NAME})",
                         "🧭 Assistant de configuration initiale",
                         "Débloquer Version PRO (Thèmes 3D · OBD2 Pro · Pneus TPMS)",
-                        "Touches du volant"
+                        "Touches du volant",
+                        "ℹ ${getString(R.string.credits_title)}"
                     )
                 ) { _, which ->
                     when (which) {
-                        0 -> openAlgeriaMapsDialog()
-                        1 -> openAmbientLightingDialog()
-                        2 -> openAudioEqualizerDialog()
-                        3 -> showTabletProfilePickerDialog()
-                        4 -> openCarPhotoPicker()
-                        5 -> OtaUpdater.checkManually(this)
-                        6 -> OnboardingWizard.show(this, prefs, onOpenObd = {}) { recreate() }
-                        7 -> AlertDialog.Builder(this)
+                        0 -> openLspiOverlay()
+                        1 -> openAlgeriaMapsDialog()
+                        2 -> openAmbientLightingDialog()
+                        3 -> openAudioEqualizerDialog()
+                        4 -> CockpitLocaleHelper.showLanguagePicker(this, prefs) { recreate() }
+                        5 -> CockpitComplianceDialogs.showCompatibilityDialog(this)
+                        6 -> showTabletProfilePickerDialog()
+                        7 -> openCarPhotoPicker()
+                        8 -> OtaUpdater.checkManually(this)
+                        9 -> OnboardingWizard.show(this, prefs, onOpenObd = {}) { recreate() }
+                        10 -> AlertDialog.Builder(this)
                             .setTitle("AutoProdz Launcher PRO (Payante)")
                             .setMessage(
                                 "La version PRO inclut :\n" +
-                                    "• Thèmes Cockpit 3D (VW, BMW, Jetour, Fiat, Audi, Mercedes, Dacia, Chery, BYD...)\n" +
-                                    "• Catalogue de modèles voitures réels HD\n" +
-                                    "• OBD2 Pro complet (Bluetooth, BLE, Wi-Fi + Scan DTC)\n" +
+                                    "• Thèmes Cockpit 3D et silhouettes vectorielles\n" +
+                                    "• OBD2 Pro complet (Bluetooth, BLE, Wi-Fi + Scan DTC lecture seule)\n" +
                                     "• Capteur pression pneus TPMS BLE léger\n" +
                                     "• Matrice Vocale IA (Jarvis / Darija DZ / Arabe / FR)\n\n" +
                                     "Contactez AutoPro DZ : 05 57 76 78 04 (autoprodz-a7071.web.app)."
                             )
                             .setPositiveButton("OK", null)
                             .show()
-                        8 -> SteeringWheelDialog.show(this, engineSound)
+                        11 -> SteeringWheelDialog.show(this, engineSound)
+                        12 -> CockpitComplianceDialogs.showCreditsDialog(this)
                     }
                 }
-                .setNegativeButton("Fermer", null)
+                .setNegativeButton(getString(R.string.btn_close), null)
                 .show()
             return
         }
@@ -929,12 +959,15 @@ class MainActivity : Activity(), SensorEventListener {
                 arrayOf(
                     "Catalogue Modèles Réels (Télécharger / Importer)",
                     "Thèmes Cockpit par marque (${activeTheme.badge})",
+                    "🛡 Surveillance LSPI 1.5T (Mode $01 + $06)",
                     "💡 Lumière d'ambiance ($ambientLabel)",
                     "🎛️ Égaliseur Sono & Basses ($eqLabel)",
                     "🗺️ Maps Algérie · 58 Wilayas & GPS",
                     "Effet Cockpit 3D (${if (is3DMode) "Activé ✓" else "Désactivé"})",
                     "Couleur d'ambiance (${colorObj.name})",
                     "Mode Jour / Nuit (${dayNightMode.shortLabel})",
+                    "🌐 ${getString(R.string.lang_selector_title)}",
+                    "📻 ${getString(R.string.compat_title)}",
                     "Matrice Vocale IA (${VoiceMatrixEngine.getMatrixName(prefs)})",
                     "Importer une photo de ma voiture (Galerie)",
                     "Adapter la taille d'écran (${activeProfile.label})",
@@ -944,16 +977,18 @@ class MainActivity : Activity(), SensorEventListener {
                     "🔑 Licence (${licStatus.modeLabel})",
                     "🔄 Mise à jour OTA (v${BuildConfig.VERSION_NAME})",
                     "🧭 Assistant 1er démarrage",
-                    "Touches du volant"
+                    "Touches du volant",
+                    "ℹ ${getString(R.string.credits_title)}"
                 )
             ) { _, which ->
                 when (which) {
                     0 -> showRealCarModelsDialog()
                     1 -> showCarThemePickerDialog()
-                    2 -> openAmbientLightingDialog()
-                    3 -> openAudioEqualizerDialog()
-                    4 -> openAlgeriaMapsDialog()
-                    5 -> {
+                    2 -> openLspiOverlay()
+                    3 -> openAmbientLightingDialog()
+                    4 -> openAudioEqualizerDialog()
+                    5 -> openAlgeriaMapsDialog()
+                    6 -> {
                         is3DMode = !is3DMode
                         prefs.edit().putBoolean("cockpit_3d", is3DMode).apply()
                         applyCarTheme(activeTheme)
@@ -963,26 +998,33 @@ class MainActivity : Activity(), SensorEventListener {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    6 -> showAccentColorPickerDialog()
-                    7 -> showDayNightPickerDialog()
-                    8 -> showVoiceMatrixDialog(autoStartListening = false)
-                    9 -> openCarPhotoPicker()
-                    10 -> showTabletProfilePickerDialog()
-                    11 -> EngineSoundDialog.show(
+                    7 -> showAccentColorPickerDialog()
+                    8 -> showDayNightPickerDialog()
+                    9 -> CockpitLocaleHelper.showLanguagePicker(this, prefs) { recreate() }
+                    10 -> CockpitComplianceDialogs.showCompatibilityDialog(this)
+                    11 -> showVoiceMatrixDialog(autoStartListening = false)
+                    12 -> openCarPhotoPicker()
+                    13 -> showTabletProfilePickerDialog()
+                    14 -> EngineSoundDialog.show(
                         this,
                         engineSound,
                         prefs,
                         onBackgroundPermRequest = { requestEngineBgNotificationPermIfNeeded() }
                     ) {}
-                    12 -> startActivity(Intent(this, GaugeClusterActivity::class.java))
-                    13 -> startActivity(Intent(this, CameraActivity::class.java))
-                    14 -> LicenseManager.showActivationDialog(this) { recreate() }
-                    15 -> OtaUpdater.checkManually(this)
-                    16 -> OnboardingWizard.show(this, prefs, onOpenObd = { handleObdClick() }) { recreate() }
-                    17 -> SteeringWheelDialog.show(this, engineSound)
+                    15 -> startActivity(Intent(this, GaugeClusterActivity::class.java))
+                    16 -> {
+                        if (!SpeedSafetyGuard.blockIfMoving(this, latestObd.speedKmh, gpsSpeedKmh)) {
+                            startActivity(Intent(this, CameraActivity::class.java))
+                        }
+                    }
+                    17 -> LicenseManager.showActivationDialog(this) { recreate() }
+                    18 -> OtaUpdater.checkManually(this)
+                    19 -> OnboardingWizard.show(this, prefs, onOpenObd = { handleObdClick() }) { recreate() }
+                    20 -> SteeringWheelDialog.show(this, engineSound)
+                    21 -> CockpitComplianceDialogs.showCreditsDialog(this)
                 }
             }
-            .setNegativeButton("Fermer", null)
+            .setNegativeButton(getString(R.string.btn_close), null)
             .show()
     }
 
@@ -1698,23 +1740,46 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
+    private fun openLspiOverlay() {
+        lspiOverlay?.toggleQuick()
+    }
+
+    private fun checkHeadUnitProfileWarning() {
+        if (prefs.getBoolean("compat_warn_shown_v1", false)) return
+        val check = HeadUnitProfileManager.inspectCurrentDevice(this)
+        if (check.requiresWarning) {
+            prefs.edit().putBoolean("compat_warn_shown_v1", true).apply()
+            uiHandler.postDelayed({
+                if (!isFinishing) {
+                    Toast.makeText(
+                        this,
+                        getString(R.string.compat_unvalidated_banner, check.profile.label),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }, 1800L)
+        }
+    }
+
     private fun handleObdClick() {
         if (obdClient.isConnected()) {
             AlertDialog.Builder(this)
                 .setTitle("OBD2 Pro · ${latestObd.deviceName}")
                 .setItems(
                     arrayOf(
+                        "🛡 Surveillance LSPI 1.5T (Mode $01 + Mode $06)",
                         "Télémétrie complète (16+ PIDs & VIN)",
-                        "Diagnostic Défauts (Modes 03 / 07 / 04)",
+                        "Diagnostic Défauts (Modes 03 / 07 · Lecture seule)",
                         "Changer d'interface OBD2 (BT / BLE / Wi-Fi)",
                         "Déconnecter l'adaptateur"
                     )
                 ) { _, which ->
                     when (which) {
-                        0 -> showAllSensorsDialog()
-                        1 -> triggerDtcScan()
-                        2 -> showObdProConnectorDialog()
-                        3 -> {
+                        0 -> openLspiOverlay()
+                        1 -> showAllSensorsDialog()
+                        2 -> triggerDtcScan()
+                        3 -> showObdProConnectorDialog()
+                        4 -> {
                             prefs.edit()
                                 .remove("obd_transport")
                                 .remove("obd_mac")
@@ -2100,6 +2165,7 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun showDtcResultDialog(confirmed: List<String>, pending: List<String>) {
+        if (SpeedSafetyGuard.blockIfMoving(this, latestObd.speedKmh, gpsSpeedKmh)) return
         val sb = StringBuilder()
         sb.append("Témoin moteur (MIL) : ").append(if (latestObd.milOn) "ALLUMÉ" else "ÉTEINT").append("\n\n")
 
@@ -2120,21 +2186,18 @@ class MainActivity : Activity(), SensorEventListener {
                 sb.append("• ").append(code).append(" — ").append(DtcDictionary.describe(code)).append("\n")
             }
         }
+        sb.append("\n").append(getString(R.string.obd_readonly_notice))
 
-        val b = AlertDialog.Builder(this)
-            .setTitle("Diagnostic OBD2 Pro")
+        AlertDialog.Builder(this)
+            .setTitle("Diagnostic OBD2 Pro (Lecture seule)")
             .setMessage(sb.toString().trim())
-            .setPositiveButton("Fermer", null)
-        if (confirmed.isNotEmpty() || pending.isNotEmpty() || latestObd.milOn) {
-            b.setNeutralButton("Effacer défauts (Mode 04)") { _, _ ->
-                obdClient.requestClearDtcs()
-                Toast.makeText(this, "Commande Mode 04 envoyée au calculateur", Toast.LENGTH_SHORT).show()
-            }
-        }
-        b.show()
+            .setPositiveButton(getString(R.string.btn_close), null)
+            .setNeutralButton("LSPI Mode $06") { _, _ -> openLspiOverlay() }
+            .show()
     }
 
     private fun showAllSensorsDialog() {
+        if (SpeedSafetyGuard.blockIfMoving(this, latestObd.speedKmh, gpsSpeedKmh)) return
         val t = latestObd
         val lines = mutableListOf<String>()
         if (isPro) {
@@ -2804,6 +2867,15 @@ class MainActivity : Activity(), SensorEventListener {
         try {
             applyTtsLocale(VoiceMatrixEngine.getVoiceLang(prefs))
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "autopro_voice_${System.currentTimeMillis()}")
+        } catch (_: Exception) {}
+    }
+
+    private fun speakLspiOrVoiceAlert(text: String) {
+        if (!voiceTtsReady) return
+        val tts = voiceTts ?: return
+        try {
+            applyTtsLocale(VoiceMatrixEngine.getVoiceLang(prefs))
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "autopro_lspi_${System.currentTimeMillis()}")
         } catch (_: Exception) {}
     }
 

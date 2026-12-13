@@ -44,4 +44,34 @@
     <string name="btn_refresh">Actualiser</string>
     <string name="btn_close">Cockpit</string>
     <string name="erreur_lancement">Impossible d\'ouvrir cette application</string>
+
+    <!-- Langues & Sécurité Conduite -->
+    <string name="lang_selector_title">Langue du cockpit</string>
+    <string name="lang_system">Système (Auto)</string>
+    <string name="lang_fr">Français</string>
+    <string name="lang_ar">العربية (RTL)</string>
+    <string name="lang_en">English</string>
+    <string name="driving_lock_banner">Conduite détectée (%1$d km/h) : écran détaillé verrouillé pour votre sécurité</string>
+    <string name="obd_readonly_notice">Mode lecture seule actif : aucun effacement de défauts ni écriture calculateur.</string>
+
+    <!-- Profils Autoradio & Crédits -->
+    <string name="compat_title">Compatibilité autoradio</string>
+    <string name="compat_unvalidated_banner">Poste non validé (%1$s) : mode standard Couches A+B actif</string>
+    <string name="credits_title">Crédits &amp; Mentions légales</string>
+    <string name="credits_disclaimer">Les marques citées appartiennent à leurs propriétaires respectifs. Ce logiciel n\'est ni affilié ni approuvé par ces constructeurs.</string>
+    <string name="pont_studio_help">Aide installation · AutoPro Pont &amp; Studio</string>
+
+    <!-- Surveillance LSPI Mode $01 + Mode $06 -->
+    <string name="lspi_badge">LSPI 1.5T</string>
+    <string name="lspi_title">Surveillance LSPI · BHE15-EFZ</string>
+    <string name="lspi_state_normal">NORMAL · Zone sûre</string>
+    <string name="lspi_state_warning">ZONE CRITIQUE LSPI — Rétrograder / Réduire la charge</string>
+    <string name="lspi_state_alert">ALERTE LSPI / CLIQUETIS — Rétrograder immédiatement</string>
+    <string name="lspi_tab_monitor">Surveillance</string>
+    <string name="lspi_tab_raw">Mode $06 Brut</string>
+    <string name="lspi_sim_on">Simulateur ELM327 : ACTIF</string>
+    <string name="lspi_sim_off">Simulateur ELM327</string>
+    <string name="lspi_export_json">Export JSON</string>
+    <string name="lspi_export_csv">Export CSV</string>
+    <string name="lspi_freeze_count">Instantanés : %1$d</string>
 </resources>

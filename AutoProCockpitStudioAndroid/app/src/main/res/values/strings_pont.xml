@@ -282,4 +282,8 @@
     <string name="pont_step5_via_usb">Connexion USB-OTG active · installation directe sur le poste</string>
     <string name="pont_step5_via_wifi">Connexion Wi-Fi ADB active · installation directe sur le poste</string>
 
+    <!-- ===== Ajouts : contournements ADB véhicules restreints ===== -->
+    <string name="pont_vehicle_adb_restricted_badge">⚠ Problème ADB connu</string>
+    <string name="pont_step3_vehicle_adb_notice">Particularité %1$s : %2$s</string>
+
 </resources>

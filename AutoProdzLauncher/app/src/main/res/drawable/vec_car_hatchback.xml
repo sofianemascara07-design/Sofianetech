@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="480dp"
+    android:height="220dp"
+    android:viewportWidth="480"
+    android:viewportHeight="220">
+    <!-- Ombre sol -->
+    <path
+        android:fillColor="#44000000"
+        android:pathData="M62,184 C120,196 360,196 418,184 C428,181 422,174 398,173 L82,173 C58,174 52,181 62,184 Z" />
+    <!-- Carrosserie Compacte Sport originale -->
+    <path
+        android:fillColor="#1B2332"
+        android:strokeColor="#10B981"
+        android:strokeWidth="2.5"
+        android:pathData="M74,148 L78,108 C82,92 98,66 122,62 C164,56 238,56 286,62 L348,100 L408,110 C420,114 426,126 422,148 L394,152 C390,132 372,122 352,122 C332,122 314,132 310,152 L176,152 C172,132 154,122 134,122 C114,122 96,132 92,152 Z" />
+    <path
+        android:fillColor="#0B111E"
+        android:strokeColor="#64748B"
+        android:strokeWidth="1.5"
+        android:pathData="M112,98 L128,70 C166,64 232,64 276,70 L330,100 L236,100 L234,68 L228,68 L230,100 Z" />
+    <path
+        android:strokeColor="#10B981"
+        android:strokeWidth="2"
+        android:pathData="M98,116 L386,116" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M394,114 L416,118 L412,124 L390,120 Z" />
+    <path
+        android:fillColor="#FB7185"
+        android:pathData="M76,108 L90,108 L88,118 L74,118 Z" />
+    <!-- Roues -->
+    <path
+        android:fillColor="#090D16"
+        android:strokeColor="#94A3B8"
+        android:strokeWidth="3"
+        android:pathData="M352,125 A27,27 0 1,0 352.1,125 Z" />
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#10B981"
+        android:strokeWidth="2"
+        android:pathData="M352,136 A16,16 0 1,0 352.1,136 Z" />
+    <path
+        android:fillColor="#090D16"
+        android:strokeColor="#94A3B8"
+        android:strokeWidth="3"
+        android:pathData="M134,125 A27,27 0 1,0 134.1,125 Z" />
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#10B981"
+        android:strokeWidth="2"
+        android:pathData="M134,136 A16,16 0 1,0 134.1,136 Z" />
+</vector>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="480dp"
+    android:height="220dp"
+    android:viewportWidth="480"
+    android:viewportHeight="220">
+    <!-- Ombre sol -->
+    <path
+        android:fillColor="#44000000"
+        android:pathData="M56,184 C115,196 365,196 424,184 C434,181 428,174 404,173 L76,173 C52,174 46,181 56,184 Z" />
+    <!-- Carrosserie SUV originale (sans logo constructeur) -->
+    <path
+        android:fillColor="#1A2436"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.5"
+        android:pathData="M62,148 L72,112 C78,104 94,96 122,92 L178,60 C196,52 252,50 302,54 C338,57 368,78 394,98 L418,106 C428,112 432,124 430,148 L412,152 L398,152 C394,132 376,120 356,120 C336,120 318,132 314,152 L176,152 C172,132 154,120 134,120 C114,120 96,132 92,152 L72,152 Z" />
+    <!-- Vitrage latéral -->
+    <path
+        android:fillColor="#0B1220"
+        android:strokeColor="#64748B"
+        android:strokeWidth="1.5"
+        android:pathData="M148,92 L188,66 C206,60 250,58 294,61 C322,63 346,77 366,94 L274,94 L268,64 L262,64 L265,94 Z" />
+    <!-- Ligne aérodynamique -->
+    <path
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="2"
+        android:pathData="M96,112 L386,110" />
+    <!-- Phare avant / Feu arrière LED -->
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M398,108 L422,113 L418,120 L396,116 Z" />
+    <path
+        android:fillColor="#FB7185"
+        android:pathData="M68,112 L84,110 L82,118 L66,119 Z" />
+    <!-- Roue avant -->
+    <path
+        android:fillColor="#090D16"
+        android:strokeColor="#94A3B8"
+        android:strokeWidth="3"
+        android:pathData="M356,124 A28,28 0 1,0 356.1,124 Z" />
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="2"
+        android:pathData="M356,136 A16,16 0 1,0 356.1,136 Z" />
+    <!-- Roue arrière -->
+    <path
+        android:fillColor="#090D16"
+        android:strokeColor="#94A3B8"
+        android:strokeWidth="3"
+        android:pathData="M134,124 A28,28 0 1,0 134.1,124 Z" />
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="2"
+        android:pathData="M134,136 A16,16 0 1,0 134.1,136 Z" />
+</vector>

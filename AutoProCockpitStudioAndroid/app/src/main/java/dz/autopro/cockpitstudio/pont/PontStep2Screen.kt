@@ -133,29 +133,48 @@ fun PontStep2Screen(
                     ) {
                         rowItems.forEach { vehicle ->
                             val isSelected = selected?.id == vehicle.id
+                            val isAdbRestricted = vehicle.status == "adb_restricted"
                             Card(
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (isSelected) Color(0xFF0E293B) else Color(0xFF0F172A),
                                 ),
                                 border = BorderStroke(
                                     width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) Color(0xFF22D3EE) else Color(0xFF1E293B),
+                                    color = when {
+                                        isSelected -> Color(0xFF22D3EE)
+                                        isAdbRestricted -> Color(0xFFB45309)
+                                        else -> Color(0xFF1E293B)
+                                    },
                                 ),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable { onSelectVehicle(vehicle) },
                             ) {
-                                Text(
-                                    text = vehicle.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color(0xFF22D3EE) else Color.White,
-                                    textAlign = TextAlign.Center,
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 16.dp),
-                                )
+                                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = vehicle.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) Color(0xFF22D3EE) else Color.White,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    if (isAdbRestricted) {
+                                        Text(
+                                            text = stringResource(id = R.string.pont_vehicle_adb_restricted_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFFFBBF24),
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                }
                             }
                         }
                         if (rowItems.size == 1) {
@@ -198,6 +217,15 @@ fun PontStep2Screen(
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF6EE7B7),
                     )
+                    val issueNote = selected.adbIssueNote
+                    if (!issueNote.isNullOrBlank()) {
+                        Text(
+                            text = issueNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFFBBF24),
+                        )
+                    }
                     if (selected.adbSteps.isNotEmpty()) {
                         selected.adbSteps.forEachIndexed { idx, stepText ->
                             Text(

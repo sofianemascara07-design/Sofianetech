@@ -97,6 +97,29 @@ fun PontStep3Screen(
             color = Color.White,
         )
 
+        val selectedVehicle = state.selectedVehicle
+        val issueNote = selectedVehicle?.adbIssueNote
+        if (selectedVehicle != null && !issueNote.isNullOrBlank()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF231807)),
+                border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(
+                        id = R.string.pont_step3_vehicle_adb_notice,
+                        selectedVehicle.name,
+                        issueNote,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFFDE68A),
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

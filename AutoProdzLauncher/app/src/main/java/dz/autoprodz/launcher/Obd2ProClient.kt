@@ -132,14 +132,15 @@ class Obd2ProClient(
                 channel = channelFactory()
                 activeChannel = channel
 
-                // Initialisation ELM327 Pro
+                // Initialisation ELM327 Pro (Lecture seule stricte)
                 channel.sendCommand("ATZ", 1200)
                 channel.sendCommand("ATE0", 450)
                 channel.sendCommand("ATL0", 450)
                 channel.sendCommand("ATS0", 450)
                 channel.sendCommand("ATH0", 450)
                 channel.sendCommand("ATAT1", 450)
-                channel.sendCommand("ATSP0", 1000)
+                val initProtoCmd = if (LspiMonitorController.realObdMonitoringActive) "ATSP6" else "ATSP0"
+                channel.sendCommand(initProtoCmd, 1000)
 
                 val protoRaw = channel.sendCommand("ATDP", 700)
                 val protocol = protoRaw.replace("AUTO,", "").trim().ifBlank { "OBD2 CAN" }
@@ -162,17 +163,60 @@ class Obd2ProClient(
                 emit(latest)
 
                 var cycle = 0
+                var lastLspiMode6Ms = 0L
+                var prevLspiActive = LspiMonitorController.realObdMonitoringActive
                 while (running.get() && channel.isOpen()) {
-                    if (clearDtcFlag.compareAndSet(true, false)) {
-                        channel.sendCommand("04", 1600)
+                    // Sécurité stricte : aucun effacement Mode 04 autorisé en lecture seule
+                    clearDtcFlag.set(false)
+
+                    val lspiActive = LspiMonitorController.realObdMonitoringActive
+                    if (lspiActive && !prevLspiActive) {
+                        channel.sendCommand("ATSP6", 600)
+                    }
+                    prevLspiActive = lspiActive
+
+                    if (lspiActive) {
+                        val rpmRaw = channel.sendCommand("010C1", 260)
+                        val loadRaw = channel.sendCommand("01041", 260)
+                        val mapRaw = channel.sendCommand("010B1", 260)
+                        val iatRaw = channel.sendCommand("010F1", 260)
+                        val spdRaw = if (cycle % 2 == 0) channel.sendCommand("010D1", 240) else ""
+
+                        val rpm = Elm327Mode6Parser.parseMode01Rpm(rpmRaw) ?: latest.rpm ?: 0
+                        val load = Elm327Mode6Parser.parseMode01LoadPct(loadRaw) ?: latest.engineLoadPct ?: 0
+                        val map = Elm327Mode6Parser.parseMode01MapKpa(mapRaw) ?: latest.mapKpa ?: 0
+                        val iat = Elm327Mode6Parser.parseMode01IatC(iatRaw) ?: latest.intakeTempC ?: 0
+                        val spd = if (spdRaw.isNotEmpty()) parseSingleBytePid(spdRaw, "410D") ?: latest.speedKmh else latest.speedKmh
+
+                        val triggerPostLoad = LspiMonitorController.feedRealMode01(rpm, load, map, iat, spd ?: 0)
+                        val nowMs = System.currentTimeMillis()
+                        if (triggerPostLoad || (nowMs - lastLspiMode6Ms) >= 1500L) {
+                            lastLspiMode6Ms = nowMs
+                            val allM6 = mutableListOf<Mode06Record>()
+                            for (m6Cmd in LspiElmProtocol.MODE06_MIDS) {
+                                if (!LspiCommandGuard.isReadOnlyAllowed(m6Cmd)) continue
+                                val rawM6 = channel.sendCommand(m6Cmd, 650)
+                                allM6.addAll(Elm327Mode6Parser.parseMode06Response(rawM6, m6Cmd.takeLast(2), nowMs))
+                            }
+                            if (allM6.isNotEmpty()) {
+                                LspiMonitorController.feedRealMode06(allM6)
+                            }
+                        }
+
                         latest = latest.copy(
-                            milOn = false,
-                            dtcCount = 0,
-                            dtcCodes = emptyList(),
-                            pendingDtcCodes = emptyList(),
-                            dtcScanCompleted = true
+                            connected = true,
+                            connecting = false,
+                            speedKmh = spd,
+                            rpm = rpm,
+                            engineLoadPct = load,
+                            mapKpa = map,
+                            intakeTempC = iat,
+                            dtcScanCompleted = false
                         )
                         emit(latest)
+                        cycle++
+                        Thread.sleep(250)
+                        continue
                     }
 
                     if (scanDtcFlag.compareAndSet(true, false)) {
@@ -312,8 +356,10 @@ class Obd2ProClient(
         scanDtcFlag.set(true)
     }
 
-    fun requestClearDtcs() {
-        clearDtcFlag.set(true)
+    /** Conformité sécurité : OBD-II en lecture seule stricte (Mode 04 désactivé). */
+    fun requestClearDtcs(): Boolean {
+        clearDtcFlag.set(false)
+        return false
     }
 
     fun disconnect() {
@@ -382,6 +428,7 @@ class Obd2ProClient(
         override fun isOpen(): Boolean = openCheck()
 
         override fun sendCommand(cmd: String, timeoutMs: Long): String {
+            if (!LspiCommandGuard.isReadOnlyAllowed(cmd)) return ""
             while (input.available() > 0) {
                 input.read()
             }
@@ -546,6 +593,7 @@ class Obd2ProClient(
         override fun isOpen(): Boolean = connectedFlag && !failedFlag && gatt != null
 
         override fun sendCommand(cmd: String, timeoutMs: Long): String {
+            if (!LspiCommandGuard.isReadOnlyAllowed(cmd)) return ""
             val g = gatt ?: return ""
             val wc = writeChar ?: return ""
             synchronized(rxLock) {
