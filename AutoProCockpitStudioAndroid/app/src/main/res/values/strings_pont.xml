@@ -286,4 +286,17 @@
     <string name="pont_vehicle_adb_restricted_badge">⚠ Problème ADB connu</string>
     <string name="pont_step3_vehicle_adb_notice">Particularité %1$s : %2$s</string>
 
+    <!-- ===== Ajouts : pub AutoProdz Launcher (2e position avec OTG) & APK local ===== -->
+    <string name="pont_promo_launcher_badge">2e · COCKPIT OFFICIEL AUTOPRO DZ</string>
+    <string name="pont_promo_launcher_image_desc">Illustration publicitaire AutoProdz Launcher avec câble USB-OTG et tableau de bord cockpit.</string>
+    <string name="pont_promo_launcher_title">AutoProdz Launcher · Cockpit 3D &amp; OBD2</string>
+    <string name="pont_promo_launcher_body">Transformez l’écran d’accueil de l’autoradio via OTG ou Wi-Fi sans flash risqué : modèles 3D, jauge LSPI/OBD2, son moteur et commandes au volant en FR/AR/EN.</string>
+    <string name="pont_promo_launcher_cta_hint">Inclus à l’étape 5 · Compatible avec vos fichiers .APK envoyés</string>
+    <string name="pont_local_apk_badge">1er · INSTALLATION DIRECTE PAR FICHIER</string>
+    <string name="pont_local_apk_title">Installer un fichier .APK reçu</string>
+    <string name="pont_local_apk_desc">Le client a déjà reçu le fichier .apk (WhatsApp, USB, Studio) ? Sélectionnez-le pour l’installer normalement sur le poste via ADB.</string>
+    <string name="pont_local_apk_pick_button">Choisir un fichier .APK et installer</string>
+    <string name="pont_local_apk_invalid">Fichier .APK invalide ou illisible.</string>
+    <string name="pont_local_apk_need_connect">Connectez d’abord le poste à l’étape 3 pour installer un .APK.</string>
+
 </resources>

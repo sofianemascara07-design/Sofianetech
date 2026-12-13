@@ -1,7 +1,11 @@
 package dz.autopro.cockpitstudio.pont
 
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -110,6 +114,47 @@ fun PontScreen(
         )
     }
     val state = resolvedViewModel.uiState
+    val pickLocalApkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        var displayName = "application.apk"
+        runCatching {
+            appContext.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) {
+                    val raw = cursor.getString(idx)
+                    if (!raw.isNullOrBlank()) displayName = raw
+                }
+            }
+        }
+        val importDir = File(appContext.cacheDir, "pont_local_imports").apply { mkdirs() }
+        val safeName = displayName.replace(Regex("[^A-Za-z0-9_.-]"), "_").ifBlank { "local_app.apk" }
+        val tempFile = File(importDir, "import_${System.currentTimeMillis()}_$safeName")
+        val copiedOk = runCatching {
+            appContext.contentResolver.openInputStream(uri)?.use { ins ->
+                tempFile.outputStream().use { out -> ins.copyTo(out) }
+                true
+            } ?: false
+        }.getOrDefault(false)
+        if (!copiedOk || !tempFile.isFile || tempFile.length() <= 0L) {
+            runCatching { tempFile.delete() }
+            resolvedViewModel.appendLog("LOCAL_APK_ERR", displayName)
+            return@rememberLauncherForActivityResult
+        }
+        val sdk = PontCatalogRepository.parseAndroidApiLevel(
+            resolvedViewModel.uiState.precheckEvaluation?.deviceInfo?.androidRelease.orEmpty()
+        )
+        if (resolvedViewModel.uiState.activeTab != PontTab.ASSISTANT || resolvedViewModel.uiState.currentStep != 5) {
+            resolvedViewModel.openStoreStep()
+        }
+        resolvedViewModel.installLocalApk(
+            apkFile = tempFile,
+            displayName = displayName.removeSuffix(".apk").ifBlank { displayName },
+            installer = installer,
+            headUnitSdk = sdk,
+            deleteAfterInstall = true,
+        )
+    }
+
     LaunchedEffect(appContext) {
         resolvedViewModel.initConsentAccepted(isPontConsentAccepted(appContext))
     }
@@ -293,6 +338,9 @@ fun PontScreen(
                                     )
                                     resolvedViewModel.installSingleApp(app, installer, sdk)
                                 },
+                                onPickLocalApkClick = {
+                                    pickLocalApkLauncher.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
+                                },
                                 onCancelInstallClick = resolvedViewModel::cancelInstallation,
                                 onNextClick = { resolvedViewModel.proceedFromStep5() },
                             )
@@ -310,6 +358,9 @@ fun PontScreen(
                         adbClient = sharedAdbClient,
                         backupStore = backupStore,
                         onOpenStoreStep = resolvedViewModel::openStoreStep,
+                        onPickLocalApkClick = {
+                            pickLocalApkLauncher.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
+                        },
                         onAppendLog = resolvedViewModel::appendLog,
                     )
                     PontTab.ME -> PontMeScreen(

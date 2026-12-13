@@ -151,6 +151,54 @@ fun PontStep1Screen(
             )
         }
 
+        // 2e position avec les OTG : carte publicitaire AutoProdz Launcher + image promo
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0E293B)),
+            border = BorderStroke(1.5.dp, Color(0xFFFBBF24)),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(id = R.string.pont_promo_launcher_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFFBBF24),
+                )
+                Image(
+                    painter = painterResource(id = R.drawable.img_pont_launcher_promo),
+                    contentDescription = stringResource(id = R.string.pont_promo_launcher_image_desc),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(10.dp)),
+                )
+                Text(
+                    text = stringResource(id = R.string.pont_promo_launcher_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+                Text(
+                    text = stringResource(id = R.string.pont_promo_launcher_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFE2E8F0),
+                )
+                Text(
+                    text = stringResource(id = R.string.pont_promo_launcher_cta_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF22D3EE),
+                )
+            }
+        }
+
         // 3 cartes à cocher + carte sécurité véhicule à l'arrêt
         PontCheckCard(
             title = stringResource(id = R.string.pont_prep_cable_title),

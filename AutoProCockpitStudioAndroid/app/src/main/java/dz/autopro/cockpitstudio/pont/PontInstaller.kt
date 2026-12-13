@@ -214,4 +214,84 @@ class PontAppInstaller(
             runCatching { adbClient.removeRemoteTempFile(remoteTmp) }
         }
     }
+
+    fun installLocalApkFile(
+        apkFile: File,
+        displayName: String = apkFile.nameWithoutExtension.ifBlank { "APK" },
+        headUnitSdk: Int = 0,
+        isCancelled: () -> Boolean = { false },
+        onStage: (CatalogApp, InstallStage) -> Unit = { _, _ -> },
+    ): AppInstallOutcome {
+        val fallbackApp = CatalogApp(
+            id = "local-apk",
+            name = displayName,
+            packageName = "",
+            versionName = "local",
+            sizeBytes = if (apkFile.isFile) apkFile.length() else 0L,
+            source = "APK local",
+            sha256 = "",
+            apkUrl = "",
+            minSdk = 21,
+        )
+        if (!apkFile.isFile || apkFile.length() <= 0L) {
+            return AppInstallOutcome.Failed(fallbackApp, InstallFailureReason.GENERIC, "Fichier .APK introuvable")
+        }
+        val archiveMeta = metadataReader.read(apkFile)
+            ?: return AppInstallOutcome.Failed(fallbackApp, InstallFailureReason.GENERIC, "Fichier .APK invalide")
+
+        if (archiveMeta.minSdk > 0 && headUnitSdk > 0 && archiveMeta.minSdk > headUnitSdk) {
+            return AppInstallOutcome.Failed(
+                fallbackApp.copy(packageName = archiveMeta.packageName, minSdk = archiveMeta.minSdk),
+                InstallFailureReason.GENERIC,
+                "Android SDK ${archiveMeta.minSdk}+ requis",
+            )
+        }
+
+        val localApp = fallbackApp.copy(
+            packageName = archiveMeta.packageName,
+            minSdk = archiveMeta.minSdk.coerceAtLeast(1),
+            sha256 = PontDigest.sha256(apkFile),
+        )
+        val remoteTmp = "/data/local/tmp/autopro_local_apk.apk"
+        try {
+            if (isCancelled()) {
+                return AppInstallOutcome.Failed(localApp, InstallFailureReason.CANCELLED)
+            }
+            val freeKb = adbClient.getFreeSpaceKb("/data/local/tmp")
+            val neededKb = (apkFile.length() / 1024L) + 16_384L
+            if (freeKb != null && freeKb < neededKb) {
+                return AppInstallOutcome.Failed(localApp, InstallFailureReason.INSUFFICIENT_SPACE)
+            }
+
+            onStage(localApp, InstallStage.BACKUP)
+            val createdBackup = when (val bRes = backupStore.createBackupBeforeInstall(adbClient, localApp.packageName)) {
+                is BackupCreateResult.NotInstalled -> null
+                is BackupCreateResult.Created -> bRes.backup
+                is BackupCreateResult.Failed -> {
+                    return AppInstallOutcome.Failed(localApp, InstallFailureReason.GENERIC, bRes.detail)
+                }
+            }
+            if (isCancelled()) {
+                return AppInstallOutcome.Failed(localApp, InstallFailureReason.CANCELLED)
+            }
+
+            onStage(localApp, InstallStage.INSTALL)
+            val pushRes = adbClient.pushFile(apkFile, remoteTmp)
+            if (pushRes is AdbTransferResult.Failed) {
+                return AppInstallOutcome.Failed(localApp, InstallFailureReason.GENERIC, pushRes.detail)
+            }
+
+            return when (val inst = adbClient.installRemoteApk(remoteTmp)) {
+                AdbInstallResult.Success -> AppInstallOutcome.Success(localApp, createdBackup)
+                AdbInstallResult.InsufficientSpace ->
+                    AppInstallOutcome.Failed(localApp, InstallFailureReason.INSUFFICIENT_SPACE)
+                AdbInstallResult.SignatureConflict ->
+                    AppInstallOutcome.Failed(localApp, InstallFailureReason.SIGNATURE_CONFLICT)
+                is AdbInstallResult.Failed ->
+                    AppInstallOutcome.Failed(localApp, InstallFailureReason.GENERIC, inst.detail)
+            }
+        } finally {
+            runCatching { adbClient.removeRemoteTempFile(remoteTmp) }
+        }
+    }
 }

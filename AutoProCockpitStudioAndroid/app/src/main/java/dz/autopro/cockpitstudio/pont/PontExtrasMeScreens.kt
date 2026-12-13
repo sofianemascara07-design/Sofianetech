@@ -207,6 +207,7 @@ fun PontExtrasScreen(
     adbClient: AdbClient,
     backupStore: PontBackupStore,
     onOpenStoreStep: () -> Unit,
+    onPickLocalApkClick: () -> Unit = {},
     onAppendLog: (String, String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
@@ -393,6 +394,29 @@ fun PontExtrasScreen(
                 Text(
                     text = stringResource(id = R.string.pont_extras_store),
                     fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        // Installer un fichier .APK reçu (local)
+        ExtrasSectionCard(
+            title = stringResource(id = R.string.pont_local_apk_title),
+            subtitle = stringResource(id = R.string.pont_local_apk_desc),
+        ) {
+            OutlinedButton(
+                onClick = {
+                    if (isConnected) {
+                        onPickLocalApkClick()
+                    } else {
+                        feedbackMessage = notConnectedMsg
+                        feedbackError = true
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(id = R.string.pont_local_apk_pick_button),
+                    color = Color(0xFF22D3EE),
                 )
             }
         }

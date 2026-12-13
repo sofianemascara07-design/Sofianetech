@@ -28,6 +28,45 @@
       "requiresLicense": false
     },
     {
+      "id": "autoprodz-launcher-pro",
+      "category": "Commande volant",
+      "name": "AutoProdz Launcher Pro · Commande Volant & Cockpit",
+      "packageName": "dz.autoprodz.launcher",
+      "versionName": "1.2",
+      "sizeBytes": 0,
+      "source": "AutoPro DZ Officiel",
+      "sha256": "",
+      "apkUrl": "/api/pont/apk/autoprodz-launcher-pro",
+      "minSdk": 21,
+      "requiresLicense": true
+    },
+    {
+      "id": "autoprodz-launcher-std",
+      "category": "Commande volant",
+      "name": "AutoProdz Launcher Standard · Cockpit & Volant",
+      "packageName": "dz.autoprodz.launcher",
+      "versionName": "1.2",
+      "sizeBytes": 0,
+      "source": "AutoPro DZ Officiel",
+      "sha256": "",
+      "apkUrl": "/api/pont/apk/autoprodz-launcher-std",
+      "minSdk": 21,
+      "requiresLicense": false
+    },
+    {
+      "id": "keymapper",
+      "category": "Commande volant",
+      "name": "Key Mapper · Commande Volant & Boutons",
+      "packageName": "io.github.sds100.keymapper",
+      "versionName": "latest",
+      "sizeBytes": 0,
+      "source": "Coffre · GitHub keymapperorg",
+      "sha256": "",
+      "apkUrl": "/api/pont/apk/keymapper",
+      "minSdk": 21,
+      "requiresLicense": false
+    },
+    {
       "id": "jarvis",
       "category": "Jarvis",
       "name": "JARVIS · Assistant Vocal Auto",
@@ -141,45 +180,6 @@
       "source": "Coffre · GitHub Foadsf",
       "sha256": "",
       "apkUrl": "/api/pont/apk/openobd",
-      "minSdk": 21,
-      "requiresLicense": false
-    },
-    {
-      "id": "autoprodz-launcher-pro",
-      "category": "Commande volant",
-      "name": "AutoProdz Launcher Pro · Commande Volant & Cockpit",
-      "packageName": "dz.autoprodz.launcher",
-      "versionName": "1.2",
-      "sizeBytes": 0,
-      "source": "AutoPro DZ Officiel",
-      "sha256": "",
-      "apkUrl": "/api/pont/apk/autoprodz-launcher-pro",
-      "minSdk": 21,
-      "requiresLicense": true
-    },
-    {
-      "id": "autoprodz-launcher-std",
-      "category": "Commande volant",
-      "name": "AutoProdz Launcher Standard · Cockpit & Volant",
-      "packageName": "dz.autoprodz.launcher",
-      "versionName": "1.2",
-      "sizeBytes": 0,
-      "source": "AutoPro DZ Officiel",
-      "sha256": "",
-      "apkUrl": "/api/pont/apk/autoprodz-launcher-std",
-      "minSdk": 21,
-      "requiresLicense": false
-    },
-    {
-      "id": "keymapper",
-      "category": "Commande volant",
-      "name": "Key Mapper · Commande Volant & Boutons",
-      "packageName": "io.github.sds100.keymapper",
-      "versionName": "latest",
-      "sizeBytes": 0,
-      "source": "Coffre · GitHub keymapperorg",
-      "sha256": "",
-      "apkUrl": "/api/pont/apk/keymapper",
       "minSdk": 21,
       "requiresLicense": false
     }

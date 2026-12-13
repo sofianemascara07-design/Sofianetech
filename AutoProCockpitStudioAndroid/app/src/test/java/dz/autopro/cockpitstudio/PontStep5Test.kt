@@ -99,13 +99,69 @@ class PontStep5Test {
             PontCatalogRepository.parseCatalogJson(it)
         }
         assertTrue(apps.size >= 10)
-        val categories = apps.map { it.category }.toSet()
-        assertTrue(categories.contains("Radio DZ"))
-        assertTrue(categories.contains("Jarvis"))
-        assertTrue(categories.contains("Maps"))
-        assertTrue(categories.contains("Coran"))
-        assertTrue(categories.contains("OBD2"))
-        assertTrue(categories.contains("Commande volant"))
+        val orderedCategories = apps.map { it.category }.distinct()
+        assertTrue(orderedCategories.contains("Radio DZ"))
+        assertTrue(orderedCategories.contains("Jarvis"))
+        assertTrue(orderedCategories.contains("Maps"))
+        assertTrue(orderedCategories.contains("Coran"))
+        assertTrue(orderedCategories.contains("OBD2"))
+        assertTrue(orderedCategories.contains("Commande volant"))
+        assertEquals("Commande volant", orderedCategories[1])
+        val firstCommandeVolantApp = apps.first { it.category == "Commande volant" }
+        assertEquals("autoprodz-launcher-pro", firstCommandeVolantApp.id)
+    }
+
+    @Test
+    fun localApkInstallBacksUpExistingPackageAndPushesViaAdb() {
+        val rootTmp = File(System.getProperty("java.io.tmpdir"), "pont_local_${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val pkg = "dz.autoprodz.launcher"
+            val oldBytes = "OLD_LAUNCHER_V1".toByteArray()
+            val newApkBytes = "CLIENT_PROVIDED_LAUNCHER_V2".toByteArray()
+            val localApkFile = File(rootTmp, "AutoProdzLauncher.apk").apply { writeBytes(newApkBytes) }
+
+            val fakeAdb = FakeInstallAdbClient(
+                installedPackages = mutableMapOf(
+                    pkg to (InstalledPackageInfo(pkg, "1.1", "/data/app/$pkg/base.apk") to oldBytes)
+                )
+            )
+            val installer = PontAppInstaller(
+                adbClient = fakeAdb,
+                backupStore = PontBackupStore(File(rootTmp, "backups")),
+                cacheDir = File(rootTmp, "cache"),
+                metadataReader = ApkMetadataReader { ApkArchiveMetadata(pkg, 21) },
+                downloader = CatalogDownloader { _, _, _ -> CatalogDownloadResult.Ok },
+            )
+
+            val vm = PontAssistantViewModel(
+                adbClient = fakeAdb,
+                ioExecutor = Executor { it.run() },
+                mainDispatcher = { it.run() },
+            )
+            vm.updateBatteryLevel(90)
+            vm.toggleCableReady(true)
+            vm.toggleOtgEnabled(true)
+            vm.toggleAccModeReady(true)
+            vm.toggleVehicleParked(true)
+            assertTrue(vm.proceedFromStep1())
+            vm.selectVehicle(PontVehicle("geely-coolray", "Geely", "Coolray", "Coolray", null, "validated", emptyList()))
+            vm.toggleAdbActivationConfirmed(true)
+            assertTrue(vm.proceedFromStep2())
+            vm.connectWifi()
+            assertTrue(vm.proceedFromStep3())
+            vm.runPrecheck(listOf(WhitelistEntry("qcm6125", "*", null, Compat.VALIDATED, "OK")))
+            assertTrue(vm.proceedFromStep4())
+
+            vm.installLocalApk(localApkFile, "AutoProdzLauncher.apk", installer, headUnitSdk = 30)
+
+            assertTrue(vm.uiState.localApkOutcome is AppInstallOutcome.Success)
+            val backupIdx = fakeAdb.operationOrder.indexOf("BACKUP_PULL:$pkg")
+            val pushIdx = fakeAdb.operationOrder.indexOf("PUSH:/data/local/tmp/autopro_local_apk.apk")
+            val installIdx = fakeAdb.operationOrder.indexOf("INSTALL:/data/local/tmp/autopro_local_apk.apk")
+            assertTrue(backupIdx in 0 until pushIdx && pushIdx < installIdx)
+        } finally {
+            rootTmp.deleteRecursively()
+        }
     }
 
     @Test

@@ -59,6 +59,7 @@ data class PontUiState(
     val currentInstallStage: InstallStage? = null,
     val appInstallResults: Map<String, AppInstallOutcome> = emptyMap(),
     val installSummary: Pair<Int, Int>? = null,
+    val localApkOutcome: AppInstallOutcome? = null,
     val backups: List<Backup> = emptyList(),
     val executionLogs: List<PontLogEntry> = emptyList(),
 ) {
@@ -544,6 +545,78 @@ class PontAssistantViewModel(
     fun cancelInstallation() {
         installCancelRequested.set(true)
         appendLog("INSTALL_CANCEL", "user")
+    }
+
+    fun installLocalApk(
+        apkFile: java.io.File,
+        displayName: String,
+        installer: PontAppInstaller,
+        headUnitSdk: Int = 0,
+        deleteAfterInstall: Boolean = false,
+    ) {
+        if (!uiState.canInstallStep5) return
+        if (uiState.precheckEvaluation?.compat == Compat.BLOCKED) return
+
+        installCancelRequested.set(false)
+        uiState = uiState.copy(
+            isInstalling = true,
+            currentInstallAppName = displayName,
+            currentInstallStage = InstallStage.VERIFY,
+            localApkOutcome = null,
+            installSummary = null,
+        )
+
+        ioExecutor.execute {
+            val outcome = try {
+                installer.installLocalApkFile(
+                    apkFile = apkFile,
+                    displayName = displayName,
+                    headUnitSdk = headUnitSdk,
+                    isCancelled = { installCancelRequested.get() },
+                    onStage = { app, stage ->
+                        mainDispatcher {
+                            uiState = uiState.copy(
+                                currentInstallAppName = app.name,
+                                currentInstallStage = stage,
+                            )
+                        }
+                    },
+                )
+            } finally {
+                if (deleteAfterInstall) {
+                    runCatching { apkFile.delete() }
+                }
+            }
+
+            mainDispatcher {
+                val refreshedVersions = LinkedHashMap<String, String>(uiState.installedAppVersions)
+                val updatedBackups = if (outcome is AppInstallOutcome.Success) {
+                    if (outcome.app.packageName.isNotBlank()) {
+                        refreshedVersions[outcome.app.packageName] = "local"
+                    }
+                    if (outcome.backup != null) {
+                        (uiState.backups + outcome.backup).distinctBy { it.id }
+                    } else {
+                        uiState.backups
+                    }
+                } else {
+                    uiState.backups
+                }
+                uiState = uiState.copy(
+                    isInstalling = false,
+                    currentInstallAppName = null,
+                    currentInstallStage = null,
+                    installedAppVersions = refreshedVersions,
+                    localApkOutcome = outcome,
+                    installSummary = if (outcome is AppInstallOutcome.Success) 1 to 0 else 0 to 1,
+                    backups = updatedBackups,
+                )
+                appendLog(
+                    "LOCAL_INSTALL",
+                    if (outcome is AppInstallOutcome.Success) "OK:${outcome.app.packageName}" else "ERR:${outcome.app.name}",
+                )
+            }
+        }
     }
 
     fun proceedFromStep5(): Boolean {

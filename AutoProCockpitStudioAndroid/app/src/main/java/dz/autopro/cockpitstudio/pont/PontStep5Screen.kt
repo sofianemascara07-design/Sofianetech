@@ -1,11 +1,13 @@
 package dz.autopro.cockpitstudio.pont
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +31,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +48,7 @@ fun PontStep5Screen(
     onToggleSelectApp: (String) -> Unit,
     onInstallSelectedClick: () -> Unit,
     onInstallSingleClick: (CatalogApp) -> Unit,
+    onPickLocalApkClick: () -> Unit = {},
     onCancelInstallClick: () -> Unit,
     onNextClick: () -> Unit,
 ) {
@@ -153,6 +159,12 @@ fun PontStep5Screen(
                 )
             }
         }
+
+        LocalApkInstallCard(
+            canInstall = state.canInstallStep5,
+            outcome = state.localApkOutcome,
+            onPickLocalApkClick = onPickLocalApkClick,
+        )
 
         if (state.isLoadingCatalog) {
             Card(
@@ -453,6 +465,78 @@ private fun CatalogAppCard(
 }
 
 @Composable
+private fun LocalApkInstallCard(
+    canInstall: Boolean,
+    outcome: AppInstallOutcome?,
+    onPickLocalApkClick: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+        border = BorderStroke(1.dp, Color(0xFF22D3EE)),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(id = R.string.pont_local_apk_badge),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF22D3EE),
+            )
+            Text(
+                text = stringResource(id = R.string.pont_local_apk_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            Text(
+                text = stringResource(id = R.string.pont_local_apk_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFCBD5E1),
+            )
+            Button(
+                onClick = onPickLocalApkClick,
+                enabled = canInstall,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF22D3EE),
+                    contentColor = Color(0xFF020617),
+                    disabledContainerColor = Color(0xFF1E293B),
+                    disabledContentColor = Color(0xFF64748B),
+                ),
+                shape = RoundedCornerShape(10.dp),
+            ) {
+                Text(
+                    text = stringResource(id = R.string.pont_local_apk_pick_button),
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            if (outcome != null) {
+                val msgUi = mapInstallOutcomeToUi(outcome)
+                val outcomeText = when {
+                    msgUi.arg1 != null && msgUi.arg2 != null ->
+                        stringResource(id = msgUi.messageResId, msgUi.arg1, msgUi.arg2)
+                    msgUi.arg1 != null ->
+                        stringResource(id = msgUi.messageResId, msgUi.arg1)
+                    else ->
+                        stringResource(id = msgUi.messageResId)
+                }
+                Text(
+                    text = outcomeText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (outcome is AppInstallOutcome.Success) Color(0xFF6EE7B7) else Color(0xFFFCA5A5),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun LauncherProSpotlightCard(
     app: CatalogApp,
     connectedViaUsb: Boolean,
@@ -472,10 +556,25 @@ private fun LauncherProSpotlightCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(id = R.string.pont_step5_launcher_pro_banner),
+                text = stringResource(id = R.string.pont_promo_launcher_badge),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFFFBBF24),
+            )
+            Image(
+                painter = painterResource(id = R.drawable.img_pont_launcher_promo),
+                contentDescription = stringResource(id = R.string.pont_promo_launcher_image_desc),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(10.dp)),
+            )
+            Text(
+                text = stringResource(id = R.string.pont_step5_launcher_pro_banner),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFFDE68A),
             )
             Text(
                 text = app.name,
