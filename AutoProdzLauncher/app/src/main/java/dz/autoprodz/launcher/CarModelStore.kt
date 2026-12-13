@@ -50,7 +50,7 @@ object CarModelStore {
             themeId = "suv_ice",
             fileName = "coolray_x50.png",
             downloadUrl = "${HOSTING_BASE}coolray_x50.png",
-            builtinDrawableRes = R.drawable.vec_car_suv
+            builtinDrawableRes = R.drawable.hero_car_suv
         ),
         CarModelEntry(
             id = "golf8_r",
@@ -60,7 +60,7 @@ object CarModelStore {
             themeId = "vag_r",
             fileName = "golf8_r.png",
             downloadUrl = "${HOSTING_BASE}golf8_r.png",
-            builtinDrawableRes = R.drawable.vec_car_hatchback
+            builtinDrawableRes = R.drawable.car_vag_r
         ),
         CarModelEntry(
             id = "megane_rs",
@@ -70,7 +70,7 @@ object CarModelStore {
             themeId = "renault_amber",
             fileName = "megane_rs.png",
             downloadUrl = "${HOSTING_BASE}megane_rs.png",
-            builtinDrawableRes = R.drawable.vec_car_sedan
+            builtinDrawableRes = R.drawable.car_renault_amber
         ),
         CarModelEntry(
             id = "peugeot_3008",
@@ -80,7 +80,7 @@ object CarModelStore {
             themeId = "psa_emerald",
             fileName = "peugeot_3008.png",
             downloadUrl = "${HOSTING_BASE}peugeot_3008.png",
-            builtinDrawableRes = R.drawable.vec_car_suv
+            builtinDrawableRes = R.drawable.car_psa_emerald
         ),
         CarModelEntry(
             id = "tiggo8_pro",
@@ -90,7 +90,7 @@ object CarModelStore {
             themeId = "cn_neon",
             fileName = "tiggo8_pro.png",
             downloadUrl = "${HOSTING_BASE}tiggo8_pro.png",
-            builtinDrawableRes = R.drawable.vec_car_suv
+            builtinDrawableRes = R.drawable.car_cn_neon
         ),
         CarModelEntry(
             id = "mercedes_amg",
@@ -100,57 +100,7 @@ object CarModelStore {
             themeId = "amg_crimson",
             fileName = "mercedes_amg.png",
             downloadUrl = "${HOSTING_BASE}mercedes_amg.png",
-            builtinDrawableRes = R.drawable.vec_car_sedan
-        ),
-        CarModelEntry(
-            id = "vw_gti_passat",
-            name = "Volkswagen Golf GTI / Passat / Touareg",
-            brand = "Volkswagen",
-            category = "GTI Tornado · Inclus",
-            themeId = "vw_gti",
-            fileName = "vw_gti.png",
-            downloadUrl = "${HOSTING_BASE}vw_gti.png",
-            builtinDrawableRes = R.drawable.vec_car_hatchback
-        ),
-        CarModelEntry(
-            id = "bmw_msport",
-            name = "BMW Série 3 / X5 M-Sport",
-            brand = "BMW",
-            category = "M-Sport Bavarois · Inclus",
-            themeId = "bmw_m",
-            fileName = "bmw_msport.png",
-            downloadUrl = "${HOSTING_BASE}bmw_msport.png",
-            builtinDrawableRes = R.drawable.vec_car_sedan
-        ),
-        CarModelEntry(
-            id = "jetour_dashing_t2",
-            name = "Jetour Dashing / T2 / X70 Plus",
-            brand = "Jetour",
-            category = "SUV Cyber · Inclus",
-            themeId = "jetour_dashing",
-            fileName = "jetour_dashing.png",
-            downloadUrl = "${HOSTING_BASE}jetour_dashing.png",
-            builtinDrawableRes = R.drawable.vec_car_suv
-        ),
-        CarModelEntry(
-            id = "fiat_tipo_500x",
-            name = "Fiat Tipo / 500X / Doblo",
-            brand = "Fiat",
-            category = "Italia Corsa · Inclus",
-            themeId = "fiat_tipo",
-            fileName = "fiat_tipo.png",
-            downloadUrl = "${HOSTING_BASE}fiat_tipo.png",
-            builtinDrawableRes = R.drawable.vec_car_sedan
-        ),
-        CarModelEntry(
-            id = "audi_rs_q8",
-            name = "Audi RS3 / Q8 S-Line",
-            brand = "Audi",
-            category = "Sport Quattro · Inclus",
-            themeId = "audi_rs",
-            fileName = "audi_rs.png",
-            downloadUrl = "${HOSTING_BASE}audi_rs.png",
-            builtinDrawableRes = R.drawable.vec_car_hatchback
+            builtinDrawableRes = R.drawable.car_amg_crimson
         ),
         CarModelEntry(
             id = "dacia_duster",
@@ -160,7 +110,57 @@ object CarModelStore {
             themeId = "dacia_extreme",
             fileName = "dacia_duster.png",
             downloadUrl = "${HOSTING_BASE}dacia_duster.png",
-            builtinDrawableRes = R.drawable.vec_car_suv
+            builtinDrawableRes = R.drawable.car_dacia_duster
+        ),
+        CarModelEntry(
+            id = "vw_gti_passat",
+            name = "Volkswagen Golf GTI / Passat / Touareg",
+            brand = "Volkswagen",
+            category = "GTI Tornado · Inclus",
+            themeId = "vw_gti",
+            fileName = "vw_gti.png",
+            downloadUrl = "${HOSTING_BASE}vw_gti.png",
+            builtinDrawableRes = R.drawable.car_vag_r
+        ),
+        CarModelEntry(
+            id = "bmw_msport",
+            name = "BMW Série 3 / X5 M-Sport",
+            brand = "BMW",
+            category = "M-Sport Bavarois · Inclus",
+            themeId = "bmw_m",
+            fileName = "bmw_msport.png",
+            downloadUrl = "${HOSTING_BASE}bmw_msport.png",
+            builtinDrawableRes = R.drawable.car_amg_crimson
+        ),
+        CarModelEntry(
+            id = "jetour_dashing_t2",
+            name = "Jetour Dashing / T2 / X70 Plus",
+            brand = "Jetour",
+            category = "SUV Cyber · Inclus",
+            themeId = "jetour_dashing",
+            fileName = "jetour_dashing.png",
+            downloadUrl = "${HOSTING_BASE}jetour_dashing.png",
+            builtinDrawableRes = R.drawable.hero_car_suv
+        ),
+        CarModelEntry(
+            id = "fiat_tipo_500x",
+            name = "Fiat Tipo / 500X / Doblo",
+            brand = "Fiat",
+            category = "Italia Corsa · Inclus",
+            themeId = "fiat_tipo",
+            fileName = "fiat_tipo.png",
+            downloadUrl = "${HOSTING_BASE}fiat_tipo.png",
+            builtinDrawableRes = R.drawable.car_renault_amber
+        ),
+        CarModelEntry(
+            id = "audi_rs_q8",
+            name = "Audi RS3 / Q8 S-Line",
+            brand = "Audi",
+            category = "Sport Quattro · Inclus",
+            themeId = "audi_rs",
+            fileName = "audi_rs.png",
+            downloadUrl = "${HOSTING_BASE}audi_rs.png",
+            builtinDrawableRes = R.drawable.car_vag_r
         ),
         CarModelEntry(
             id = "byd_livan_x3",
@@ -170,7 +170,7 @@ object CarModelStore {
             themeId = "byd_livan",
             fileName = "byd_livan.png",
             downloadUrl = "${HOSTING_BASE}byd_livan.png",
-            builtinDrawableRes = R.drawable.vec_car_suv
+            builtinDrawableRes = R.drawable.car_cn_neon
         ),
         CarModelEntry(
             id = "toyota_gr_sport",
@@ -180,7 +180,7 @@ object CarModelStore {
             themeId = "toyota_gr",
             fileName = "toyota_gr.png",
             downloadUrl = "${HOSTING_BASE}toyota_gr.png",
-            builtinDrawableRes = R.drawable.vec_car_suv
+            builtinDrawableRes = R.drawable.car_psa_emerald
         )
     )
 
@@ -204,11 +204,15 @@ object CarModelStore {
                             val id = o.optString("id")
                             val file = o.optString("file")
                             val builtinName = o.optString("builtinDrawable", "")
-                            val builtinRes = when (builtinName) {
-                                "vec_car_suv", "hero_car_suv", "car_psa_emerald", "car_cn_neon" -> R.drawable.vec_car_suv
-                                "vec_car_hatchback", "car_vag_r" -> R.drawable.vec_car_hatchback
-                                "vec_car_sedan", "car_renault_amber", "car_amg_crimson" -> R.drawable.vec_car_sedan
-                                else -> R.drawable.vec_car_suv
+                            val builtinRes = when {
+                                id == "dacia_duster" -> R.drawable.car_dacia_duster
+                                builtinName == "hero_car_suv" || builtinName == "vec_car_suv" -> R.drawable.hero_car_suv
+                                builtinName == "car_vag_r" || builtinName == "vec_car_hatchback" -> R.drawable.car_vag_r
+                                builtinName == "car_renault_amber" || builtinName == "vec_car_sedan" -> R.drawable.car_renault_amber
+                                builtinName == "car_psa_emerald" -> R.drawable.car_psa_emerald
+                                builtinName == "car_cn_neon" -> R.drawable.car_cn_neon
+                                builtinName == "car_amg_crimson" -> R.drawable.car_amg_crimson
+                                else -> R.drawable.hero_car_suv
                             }
                             if (id.isNotBlank() && file.isNotBlank()) {
                                 out.add(

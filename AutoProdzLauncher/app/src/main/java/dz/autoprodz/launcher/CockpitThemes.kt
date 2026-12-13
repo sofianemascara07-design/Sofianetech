@@ -74,7 +74,7 @@ object CockpitThemes {
             cardTopHex = "#59222C3D",
             cardBottomHex = "#7A121926",
             cardStrokeHex = "#33FFFFFF",
-            carDrawableRes = R.drawable.vec_car_suv
+            carDrawableRes = R.drawable.hero_car_suv
         ),
         CockpitCarTheme(
             id = "vag_r",
@@ -89,7 +89,7 @@ object CockpitThemes {
             cardTopHex = "#5E11203B",
             cardBottomHex = "#80091224",
             cardStrokeHex = "#4038BDF8",
-            carDrawableRes = R.drawable.vec_car_hatchback
+            carDrawableRes = R.drawable.car_vag_r
         ),
         CockpitCarTheme(
             id = "vw_gti",
@@ -104,7 +104,7 @@ object CockpitThemes {
             cardTopHex = "#5E2B1115",
             cardBottomHex = "#8015070A",
             cardStrokeHex = "#40EF4444",
-            carDrawableRes = R.drawable.vec_car_hatchback
+            carDrawableRes = R.drawable.car_vag_r
         ),
         CockpitCarTheme(
             id = "bmw_m",
@@ -119,7 +119,7 @@ object CockpitThemes {
             cardTopHex = "#5E101F42",
             cardBottomHex = "#80081024",
             cardStrokeHex = "#403B82F6",
-            carDrawableRes = R.drawable.vec_car_sedan
+            carDrawableRes = R.drawable.car_amg_crimson
         ),
         CockpitCarTheme(
             id = "bmw_laser",
@@ -134,7 +134,7 @@ object CockpitThemes {
             cardTopHex = "#5E0F2936",
             cardBottomHex = "#8007161E",
             cardStrokeHex = "#4006B6D4",
-            carDrawableRes = R.drawable.vec_car_sedan
+            carDrawableRes = R.drawable.car_amg_crimson
         ),
         CockpitCarTheme(
             id = "jetour_dashing",
@@ -149,7 +149,7 @@ object CockpitThemes {
             cardTopHex = "#5E2B1A0D",
             cardBottomHex = "#80160D06",
             cardStrokeHex = "#40FB923C",
-            carDrawableRes = R.drawable.vec_car_suv
+            carDrawableRes = R.drawable.hero_car_suv
         ),
         CockpitCarTheme(
             id = "fiat_tipo",
@@ -164,7 +164,7 @@ object CockpitThemes {
             cardTopHex = "#5E2A0F1A",
             cardBottomHex = "#8015070D",
             cardStrokeHex = "#40FB7185",
-            carDrawableRes = R.drawable.vec_car_sedan
+            carDrawableRes = R.drawable.car_renault_amber
         ),
         CockpitCarTheme(
             id = "audi_rs",
@@ -179,7 +179,7 @@ object CockpitThemes {
             cardTopHex = "#5E261017",
             cardBottomHex = "#8014070B",
             cardStrokeHex = "#40F43F5E",
-            carDrawableRes = R.drawable.vec_car_hatchback
+            carDrawableRes = R.drawable.car_vag_r
         ),
         CockpitCarTheme(
             id = "renault_amber",
@@ -194,7 +194,7 @@ object CockpitThemes {
             cardTopHex = "#5E211B13",
             cardBottomHex = "#80120F0B",
             cardStrokeHex = "#40F59E0B",
-            carDrawableRes = R.drawable.vec_car_sedan
+            carDrawableRes = R.drawable.car_renault_amber
         ),
         CockpitCarTheme(
             id = "psa_emerald",
@@ -209,7 +209,7 @@ object CockpitThemes {
             cardTopHex = "#5E10241F",
             cardBottomHex = "#80081411",
             cardStrokeHex = "#4010B981",
-            carDrawableRes = R.drawable.vec_car_suv
+            carDrawableRes = R.drawable.car_psa_emerald
         ),
         CockpitCarTheme(
             id = "cn_neon",
@@ -224,7 +224,7 @@ object CockpitThemes {
             cardTopHex = "#5E1E1433",
             cardBottomHex = "#800E091A",
             cardStrokeHex = "#40C084FC",
-            carDrawableRes = R.drawable.vec_car_suv
+            carDrawableRes = R.drawable.car_cn_neon
         ),
         CockpitCarTheme(
             id = "amg_crimson",
@@ -239,7 +239,7 @@ object CockpitThemes {
             cardTopHex = "#5E261016",
             cardBottomHex = "#8014070B",
             cardStrokeHex = "#40FB7185",
-            carDrawableRes = R.drawable.vec_car_sedan
+            carDrawableRes = R.drawable.car_amg_crimson
         ),
         CockpitCarTheme(
             id = "dacia_extreme",
@@ -254,7 +254,7 @@ object CockpitThemes {
             cardTopHex = "#5E1A2611",
             cardBottomHex = "#800D1408",
             cardStrokeHex = "#4084CC16",
-            carDrawableRes = R.drawable.vec_car_suv
+            carDrawableRes = R.drawable.car_dacia_duster
         ),
         CockpitCarTheme(
             id = "byd_livan",
@@ -269,7 +269,7 @@ object CockpitThemes {
             cardTopHex = "#5E142240",
             cardBottomHex = "#800A1124",
             cardStrokeHex = "#4060A5FA",
-            carDrawableRes = R.drawable.vec_car_suv
+            carDrawableRes = R.drawable.car_cn_neon
         ),
         CockpitCarTheme(
             id = "toyota_gr",
@@ -284,7 +284,7 @@ object CockpitThemes {
             cardTopHex = "#5E261114",
             cardBottomHex = "#8014080A",
             cardStrokeHex = "#40EF4444",
-            carDrawableRes = R.drawable.vec_car_suv
+            carDrawableRes = R.drawable.car_psa_emerald
         )
     )
 

@@ -569,7 +569,7 @@
                         android:adjustViewBounds="true"
                         android:contentDescription="@string/app_name"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/vec_car_suv" />
+                        android:src="@drawable/hero_car_suv" />
 
                     <!-- Bouton Flottant Matrice Vocale IA (Pro uniquement, toujours visible) -->
                     <LinearLayout

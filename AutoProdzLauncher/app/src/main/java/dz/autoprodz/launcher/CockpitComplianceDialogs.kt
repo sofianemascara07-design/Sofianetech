@@ -124,7 +124,7 @@ object CockpitComplianceDialogs {
         val body = buildString {
             append("AutoProdz Cockpit Launcher · v${BuildConfig.VERSION_NAME}\n\n")
             append("Visuels véhicules :\n")
-            append("• Silhouettes vectorielles originales intégrées (SUV, Berline, Compacte).\n")
+            append("• Modèles de voitures réels studio intégrés (Geely Coolray, VW Golf 8 R, Renault Megane, Peugeot 3008, Chery Tiggo 8, Mercedes AMG, Dacia Duster).\n")
             append("• Photos personnalisées importées par l'utilisateur ou pack sous licence vérifiée (vehicle_images.py).\n")
             append("• Diagnostic OBD-II strictement en lecture seule (Modes 01 / 03 / 06 / 07 / 09).\n\n")
             append(activity.getString(R.string.credits_disclaimer))
