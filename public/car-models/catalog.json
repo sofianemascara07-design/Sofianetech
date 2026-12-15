@@ -65,13 +65,40 @@
       "builtinDrawable": "car_vag_r"
     },
     {
+      "id": "vw_tharu",
+      "name": "Volkswagen Tharu / Tharu XR",
+      "brand": "Volkswagen",
+      "category": "SUV Cobalt",
+      "themeId": "vw_tharu",
+      "file": "vw_tharu.png",
+      "builtinDrawable": "car_vw_tharu"
+    },
+    {
+      "id": "vw_troc",
+      "name": "Volkswagen T-Roc R-Line",
+      "brand": "Volkswagen",
+      "category": "SUV Compact",
+      "themeId": "vw_troc",
+      "file": "vw_troc.png",
+      "builtinDrawable": "car_vw_troc"
+    },
+    {
       "id": "bmw_msport",
       "name": "BMW Série 3 / X5 M-Sport",
       "brand": "BMW",
       "category": "M-Sport Bavarois",
       "themeId": "bmw_m",
       "file": "bmw_msport.png",
-      "builtinDrawable": "car_amg_crimson"
+      "builtinDrawable": "car_bmw_m"
+    },
+    {
+      "id": "bmw_laser_x6",
+      "name": "BMW Série 5 / X6 Laser Night",
+      "brand": "BMW",
+      "category": "Laser Night",
+      "themeId": "bmw_laser",
+      "file": "bmw_laser.png",
+      "builtinDrawable": "car_bmw_laser"
     },
     {
       "id": "jetour_dashing_t2",
@@ -93,12 +120,12 @@
     },
     {
       "id": "audi_rs_q8",
-      "name": "Audi RS3 / Q8 S-Line",
+      "name": "Audi A3 / RS3 / Q8 S-Line",
       "brand": "Audi",
       "category": "Sport Quattro",
       "themeId": "audi_rs",
       "file": "audi_rs.png",
-      "builtinDrawable": "car_vag_r"
+      "builtinDrawable": "car_audi_rs"
     },
     {
       "id": "dacia_duster",

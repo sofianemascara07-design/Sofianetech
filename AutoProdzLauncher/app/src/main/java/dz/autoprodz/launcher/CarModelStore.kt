@@ -123,6 +123,26 @@ object CarModelStore {
             builtinDrawableRes = R.drawable.car_vag_r
         ),
         CarModelEntry(
+            id = "vw_tharu",
+            name = "Volkswagen Tharu / Tharu XR",
+            brand = "Volkswagen",
+            category = "SUV Cobalt · Inclus",
+            themeId = "vw_tharu",
+            fileName = "vw_tharu.png",
+            downloadUrl = "${HOSTING_BASE}vw_tharu.png",
+            builtinDrawableRes = R.drawable.car_vw_tharu
+        ),
+        CarModelEntry(
+            id = "vw_troc",
+            name = "Volkswagen T-Roc R-Line",
+            brand = "Volkswagen",
+            category = "SUV Compact · Inclus",
+            themeId = "vw_troc",
+            fileName = "vw_troc.png",
+            downloadUrl = "${HOSTING_BASE}vw_troc.png",
+            builtinDrawableRes = R.drawable.car_vw_troc
+        ),
+        CarModelEntry(
             id = "bmw_msport",
             name = "BMW Série 3 / X5 M-Sport",
             brand = "BMW",
@@ -130,7 +150,17 @@ object CarModelStore {
             themeId = "bmw_m",
             fileName = "bmw_msport.png",
             downloadUrl = "${HOSTING_BASE}bmw_msport.png",
-            builtinDrawableRes = R.drawable.car_amg_crimson
+            builtinDrawableRes = R.drawable.car_bmw_m
+        ),
+        CarModelEntry(
+            id = "bmw_laser_x6",
+            name = "BMW Série 5 / X6 Laser Night",
+            brand = "BMW",
+            category = "Laser Night · Inclus",
+            themeId = "bmw_laser",
+            fileName = "bmw_laser.png",
+            downloadUrl = "${HOSTING_BASE}bmw_laser.png",
+            builtinDrawableRes = R.drawable.car_bmw_laser
         ),
         CarModelEntry(
             id = "jetour_dashing_t2",
@@ -154,13 +184,13 @@ object CarModelStore {
         ),
         CarModelEntry(
             id = "audi_rs_q8",
-            name = "Audi RS3 / Q8 S-Line",
+            name = "Audi A3 / RS3 / Q8 S-Line",
             brand = "Audi",
             category = "Sport Quattro · Inclus",
             themeId = "audi_rs",
             fileName = "audi_rs.png",
             downloadUrl = "${HOSTING_BASE}audi_rs.png",
-            builtinDrawableRes = R.drawable.car_vag_r
+            builtinDrawableRes = R.drawable.car_audi_rs
         ),
         CarModelEntry(
             id = "byd_livan_x3",
@@ -206,6 +236,11 @@ object CarModelStore {
                             val builtinName = o.optString("builtinDrawable", "")
                             val builtinRes = when {
                                 id == "dacia_duster" -> R.drawable.car_dacia_duster
+                                id == "vw_tharu" || builtinName == "car_vw_tharu" -> R.drawable.car_vw_tharu
+                                id == "vw_troc" || builtinName == "car_vw_troc" -> R.drawable.car_vw_troc
+                                id == "bmw_msport" || builtinName == "car_bmw_m" -> R.drawable.car_bmw_m
+                                id == "bmw_laser_x6" || builtinName == "car_bmw_laser" -> R.drawable.car_bmw_laser
+                                id == "audi_rs_q8" || builtinName == "car_audi_rs" -> R.drawable.car_audi_rs
                                 builtinName == "hero_car_suv" || builtinName == "vec_car_suv" -> R.drawable.hero_car_suv
                                 builtinName == "car_vag_r" || builtinName == "vec_car_hatchback" -> R.drawable.car_vag_r
                                 builtinName == "car_renault_amber" || builtinName == "vec_car_sedan" -> R.drawable.car_renault_amber

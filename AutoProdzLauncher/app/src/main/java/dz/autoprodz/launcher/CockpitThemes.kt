@@ -107,6 +107,36 @@ object CockpitThemes {
             carDrawableRes = R.drawable.car_vag_r
         ),
         CockpitCarTheme(
+            id = "vw_tharu",
+            title = "Volkswagen Tharu / Tharu XR",
+            subtitle = "Bleu Cobalt & Studio Glace",
+            badge = "VW · THARU",
+            topBgHex = "#060D1A",
+            centerMistHex = "#0F1E36",
+            bottomBgHex = "#040810",
+            glowHex = "#4D3B82F6",
+            accentHex = "#3B82F6",
+            cardTopHex = "#5E122447",
+            cardBottomHex = "#80091326",
+            cardStrokeHex = "#403B82F6",
+            carDrawableRes = R.drawable.car_vw_tharu
+        ),
+        CockpitCarTheme(
+            id = "vw_troc",
+            title = "Volkswagen T-Roc R-Line",
+            subtitle = "Champagne Titane & Studio Nuit",
+            badge = "VW · T-ROC",
+            topBgHex = "#0F0C07",
+            centerMistHex = "#1E180E",
+            bottomBgHex = "#070503",
+            glowHex = "#45F59E0B",
+            accentHex = "#F59E0B",
+            cardTopHex = "#5E261E10",
+            cardBottomHex = "#80141008",
+            cardStrokeHex = "#40F59E0B",
+            carDrawableRes = R.drawable.car_vw_troc
+        ),
+        CockpitCarTheme(
             id = "bmw_m",
             title = "BMW Série 3 / X5 M-Sport",
             subtitle = "Bleu Bavarois M & Obsidienne",
@@ -119,7 +149,7 @@ object CockpitThemes {
             cardTopHex = "#5E101F42",
             cardBottomHex = "#80081024",
             cardStrokeHex = "#403B82F6",
-            carDrawableRes = R.drawable.car_amg_crimson
+            carDrawableRes = R.drawable.car_bmw_m
         ),
         CockpitCarTheme(
             id = "bmw_laser",
@@ -134,7 +164,7 @@ object CockpitThemes {
             cardTopHex = "#5E0F2936",
             cardBottomHex = "#8007161E",
             cardStrokeHex = "#4006B6D4",
-            carDrawableRes = R.drawable.car_amg_crimson
+            carDrawableRes = R.drawable.car_bmw_laser
         ),
         CockpitCarTheme(
             id = "jetour_dashing",
@@ -179,7 +209,7 @@ object CockpitThemes {
             cardTopHex = "#5E261017",
             cardBottomHex = "#8014070B",
             cardStrokeHex = "#40F43F5E",
-            carDrawableRes = R.drawable.car_vag_r
+            carDrawableRes = R.drawable.car_audi_rs
         ),
         CockpitCarTheme(
             id = "renault_amber",
