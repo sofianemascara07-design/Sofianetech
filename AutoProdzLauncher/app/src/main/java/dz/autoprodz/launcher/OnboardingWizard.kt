@@ -252,43 +252,44 @@ object OnboardingWizard {
                 }
 
                 3 -> {
+                    if (!BuildConfig.IS_PRO) {
+                        LicenseManager.ensureStandardTrialStarted(activity)
+                    }
                     val status = LicenseManager.getStatus(activity)
-                    tvTitle.text = if (BuildConfig.IS_PRO) "4. Licence PRO & Mises à jour OTA" else "4. Prêt à rouler (Standard)"
+                    tvTitle.text = if (BuildConfig.IS_PRO) "4. Licence PRO & Mises à jour OTA" else "4. Licence Standard (Essai 48h) & OTA"
                     body.addView(TextView(activity).apply {
                         text = "${status.modeLabel}\nID Poste : ${status.deviceId}\nVersion : v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
                         setTextColor(Color.parseColor("#CBD5E1"))
                         textSize = 13f
                     })
 
-                    if (BuildConfig.IS_PRO) {
-                        if (!status.trialUsed && !status.unlocked) {
-                            val btnTrial = Button(activity).apply {
-                                text = "Démarrer l'Essai PRO 48h gratuit"
-                                isAllCaps = false
-                                setTextColor(Color.parseColor("#081018"))
-                                setBackgroundColor(Color.parseColor("#34D399"))
-                                setOnClickListener {
-                                    LicenseManager.startDiscoveryTrial(activity)
-                                    Toast.makeText(activity, "Essai PRO 48h activé !", Toast.LENGTH_SHORT).show()
-                                    renderStep()
-                                }
-                            }
-                            body.addView(btnTrial, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * d).roundToInt() })
-                        }
-
-                        val btnLic = Button(activity).apply {
-                            text = if (status.unlocked) "Gérer / Changer la clé de licence" else "Saisir une clé d'activation PRO"
+                    if (BuildConfig.IS_PRO && !status.trialUsed && !status.unlocked) {
+                        val btnTrial = Button(activity).apply {
+                            text = "Démarrer l'Essai PRO 48h gratuit"
                             isAllCaps = false
-                            setTextColor(Color.WHITE)
-                            setBackgroundColor(Color.parseColor("#1E293B"))
+                            setTextColor(Color.parseColor("#081018"))
+                            setBackgroundColor(Color.parseColor("#34D399"))
                             setOnClickListener {
-                                LicenseManager.showActivationDialog(activity) {
-                                    renderStep()
-                                }
+                                LicenseManager.startDiscoveryTrial(activity)
+                                Toast.makeText(activity, "Essai PRO 48h activé !", Toast.LENGTH_SHORT).show()
+                                renderStep()
                             }
                         }
-                        body.addView(btnLic, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * d).roundToInt() })
+                        body.addView(btnTrial, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * d).roundToInt() })
                     }
+
+                    val btnLic = Button(activity).apply {
+                        text = if (status.unlocked) "Gérer / Changer la clé de licence" else "Saisir une clé d'activation AutoPro DZ"
+                        isAllCaps = false
+                        setTextColor(Color.WHITE)
+                        setBackgroundColor(Color.parseColor("#1E293B"))
+                        setOnClickListener {
+                            LicenseManager.showActivationDialog(activity) {
+                                renderStep()
+                            }
+                        }
+                    }
+                    body.addView(btnLic, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * d).roundToInt() })
 
                     val btnOta = Button(activity).apply {
                         text = "Vérifier les mises à jour OTA"

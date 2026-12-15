@@ -265,6 +265,20 @@ object VoiceMatrixEngine {
         val actions = mutableListOf<VoiceAction>()
         val replies = mutableListOf<String>()
 
+        if (lower.contains("coolray voice") || lower.contains("coolrayvoice") ||
+            lower.contains("assistant coolray") || lower.contains("voix coolray") ||
+            lower.contains("كولراي فويس") || (lower.contains("coolray") && (lower.contains("ouvre") || lower.contains("lance") || lower.contains("open")))
+        ) {
+            actions.add(VoiceAction("open_coolray_voice"))
+            replies.add(localized(voiceLang, "Ouverture de Coolray Voice.", "تشغيل Coolray Voice.", "Opening Coolray Voice."))
+        } else if (lower.contains("lspi") || lower.contains("cliquetis")) {
+            actions.add(VoiceAction("open_lspi"))
+            replies.add(localized(voiceLang, "Ouverture de la surveillance LSPI 1.5T.", "فتح مراقبة LSPI 1.5T.", "Opening LSPI 1.5T monitor."))
+        } else if (lower.contains("voyant") || lower.contains("capteur") || lower.contains("sensor") || lower.contains("état voiture")) {
+            actions.add(VoiceAction("open_sensors"))
+            replies.add(localized(voiceLang, "Affichage des voyants et capteurs.", "عرض المؤشرات والمستشعرات.", "Showing indicators and sensors."))
+        }
+
         if (lower.contains("obd") || lower.contains("dtc") || lower.contains("défaut") ||
             lower.contains("defaut") || lower.contains("سكانير") || lower.contains("diag")
         ) {

@@ -140,13 +140,18 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var cardBattery: LinearLayout
     private lateinit var cardTpms: LinearLayout
     private lateinit var dotCoolant: View
+    private lateinit var tvCoolantLbl: TextView
     private lateinit var tvCoolantVal: TextView
     private lateinit var dotOil: View
+    private lateinit var tvOilLbl: TextView
     private lateinit var tvOilVal: TextView
     private lateinit var dotLoad: View
+    private lateinit var tvLoadLbl: TextView
     private lateinit var tvLoadVal: TextView
     private lateinit var dotIntake: View
+    private lateinit var tvIntakeLbl: TextView
     private lateinit var tvIntakeVal: TextView
+    private lateinit var tvMaintLbl: TextView
     private lateinit var tvMaintValue: TextView
     private lateinit var tvBatteryValue: TextView
     private lateinit var tvTpmsSummary: TextView
@@ -233,6 +238,7 @@ class MainActivity : Activity(), SensorEventListener {
     private var pendingVoiceCallTarget: String? = null
     private var pendingVoiceCallCallback: ((String) -> Unit)? = null
     private var activeRadioDialog: AlertDialog? = null
+    private var standardPaywallDialog: AlertDialog? = null
     private val engineSound by lazy { EngineSoundHolder.get(applicationContext) }
 
     private val timeReceiver = object : BroadcastReceiver() {
@@ -266,6 +272,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
             lastLocation = location
             refreshSpeedAndRpm()
+            refreshDashboardIndicators()
         }
 
         @Deprecated("API 29 compatibility")
@@ -300,6 +307,7 @@ class MainActivity : Activity(), SensorEventListener {
             onSpeakAlert = { msg -> speakLspiOrVoiceAlert(msg) },
             onConnectRealObd = { showObdProConnectorDialog() }
         )
+        LicenseManager.ensureStandardTrialStarted(this)
         configureEditionUi()
         setupListeners()
         restoreState()
@@ -329,6 +337,7 @@ class MainActivity : Activity(), SensorEventListener {
                 }
             }
         } else {
+            enforceStandardPaywallIfExpired()
             uiHandler.postDelayed({
                 if (!isFinishing) {
                     OtaUpdater.checkInBackgroundIfDue(this)
@@ -394,13 +403,18 @@ class MainActivity : Activity(), SensorEventListener {
         cardBattery = findViewById(R.id.card_battery)
         cardTpms = findViewById(R.id.card_tpms)
         dotCoolant = findViewById(R.id.dot_coolant)
+        tvCoolantLbl = findViewById(R.id.tv_coolant_lbl)
         tvCoolantVal = findViewById(R.id.tv_coolant_val)
         dotOil = findViewById(R.id.dot_oil)
+        tvOilLbl = findViewById(R.id.tv_oil_lbl)
         tvOilVal = findViewById(R.id.tv_oil_val)
         dotLoad = findViewById(R.id.dot_load)
+        tvLoadLbl = findViewById(R.id.tv_load_lbl)
         tvLoadVal = findViewById(R.id.tv_load_val)
         dotIntake = findViewById(R.id.dot_intake)
+        tvIntakeLbl = findViewById(R.id.tv_intake_lbl)
         tvIntakeVal = findViewById(R.id.tv_intake_val)
+        tvMaintLbl = findViewById(R.id.tv_maint_lbl)
         tvMaintValue = findViewById(R.id.tv_maint_value)
         tvBatteryValue = findViewById(R.id.tv_battery_value)
         tvTpmsSummary = findViewById(R.id.tv_tpms_summary)
@@ -461,21 +475,30 @@ class MainActivity : Activity(), SensorEventListener {
                 false
             }
         }
-        btnHeroVoiceAi.setOnClickListener { if (isPro) showVoiceMatrixDialog(autoStartListening = false) }
+        btnHeroVoiceAi.setOnClickListener {
+            if (isPro) {
+                showVoiceMatrixDialog(autoStartListening = false)
+            } else {
+                launchCoolrayVoiceOrPicker(forcePicker = false)
+            }
+        }
         btnHeroVoiceAi.setOnLongClickListener {
             if (isPro) {
                 showVoiceMatrixDialog(autoStartListening = true)
-                true
             } else {
-                false
+                launchCoolrayVoiceOrPicker(forcePicker = true)
             }
+            true
         }
         ivHeroCar.setOnClickListener { showThemeAndTabletDialog() }
         tvEcuBrandVin.setOnClickListener { showThemeAndTabletDialog() }
 
         cardHealth.setOnClickListener {
-            if (!isPro) return@setOnClickListener
-            if (latestObd.connected) showAllSensorsDialog() else handleObdClick()
+            if (isPro && !latestObd.connected) {
+                handleObdClick()
+            } else {
+                showAllSensorsDialog()
+            }
         }
         cardBattery.setOnClickListener {
             if (!isPro) {
@@ -617,20 +640,10 @@ class MainActivity : Activity(), SensorEventListener {
         btnObd.visibility = View.GONE
         btnDayNight.visibility = View.GONE
         btnVoiceAi.visibility = View.GONE
-        btnHeroVoiceAi.visibility = View.GONE
-        cardHealth.visibility = View.GONE
+        // Coolray Voice reste visible sur le hero en Standard; cardHealth reste visible pour les voyants Sans BLE
+        btnHeroVoiceAi.visibility = View.VISIBLE
+        cardHealth.visibility = View.VISIBLE
         cardTpms.visibility = View.GONE
-
-        // Équilibrer la colonne droite sans OBD2 ni TPMS en Standard
-        cardBattery.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            0,
-            1.1f
-        ).apply {
-            bottomMargin = (6 * resources.displayMetrics.density).roundToInt()
-        }
-        cardBattery.orientation = LinearLayout.VERTICAL
-        cardBattery.gravity = Gravity.CENTER_VERTICAL
 
         // Adapter la carte gauche sans carburant ECU
         tvRangeValue.text = "Capteurs GPS & Sys"
@@ -640,6 +653,21 @@ class MainActivity : Activity(), SensorEventListener {
         (btnCapteurs.getChildAt(1) as? TextView)?.text = "GPS"
         (btnScanDtc.getChildAt(1) as? TextView)?.text = "Réglages"
         (btnThemeGpsTile.getChildAt(1) as? TextView)?.text = "Écran"
+    }
+
+    private fun enforceStandardPaywallIfExpired() {
+        if (BuildConfig.IS_PRO) return
+        LicenseManager.ensureStandardTrialStarted(this)
+        if (!LicenseManager.isAccessBlocked(this)) {
+            standardPaywallDialog?.dismiss()
+            standardPaywallDialog = null
+            return
+        }
+        if (standardPaywallDialog?.isShowing == true || isFinishing) return
+        standardPaywallDialog = LicenseManager.showActivationDialog(this, lockedPaywall = true) {
+            standardPaywallDialog = null
+            recreate()
+        }
     }
 
     private fun restoreState() {
@@ -721,6 +749,7 @@ class MainActivity : Activity(), SensorEventListener {
         updateClock()
         updateConnectivityStatus()
         updateBatteryInfo()
+        refreshDashboardIndicators()
         updateTripCounters()
         loadApps()
         startGpsIfPermitted()
@@ -732,6 +761,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
             applyTpmsReadings(tpmsClient.snapshot())
         }
+        enforceStandardPaywallIfExpired()
     }
 
     override fun onPause() {
@@ -900,10 +930,14 @@ class MainActivity : Activity(), SensorEventListener {
                     .show()
                 return
             }
+            val stdLic = LicenseManager.getStatus(this)
+            val coolrayLabel = resolveCoolrayVoiceApp()?.label ?: "Associer APK"
             AlertDialog.Builder(this)
-                .setTitle("AutoProdz Launcher Standard")
+                .setTitle("AutoProdz Standard · ${stdLic.deviceId}")
                 .setItems(
                     arrayOf(
+                        "🔑 Licence Standard (${stdLic.modeLabel})",
+                        "🎙 Coolray Voice ($coolrayLabel)",
                         "🛡 Surveillance LSPI 1.5T (Mode $01 + $06)",
                         "🗺️ Maps Algérie · 58 Wilayas & GPS",
                         "💡 Lumière d'ambiance ($ambientLabel)",
@@ -920,20 +954,23 @@ class MainActivity : Activity(), SensorEventListener {
                     )
                 ) { _, which ->
                     when (which) {
-                        0 -> openLspiOverlay()
-                        1 -> openAlgeriaMapsDialog()
-                        2 -> openAmbientLightingDialog()
-                        3 -> openAudioEqualizerDialog()
-                        4 -> CockpitLocaleHelper.showLanguagePicker(this, prefs) { recreate() }
-                        5 -> CockpitComplianceDialogs.showCompatibilityDialog(this)
-                        6 -> showTabletProfilePickerDialog()
-                        7 -> openCarPhotoPicker()
-                        8 -> OtaUpdater.checkManually(this)
-                        9 -> OnboardingWizard.show(this, prefs, onOpenObd = {}) { recreate() }
-                        10 -> AlertDialog.Builder(this)
+                        0 -> LicenseManager.showActivationDialog(this) { recreate() }
+                        1 -> launchCoolrayVoiceOrPicker(forcePicker = false)
+                        2 -> openLspiOverlay()
+                        3 -> openAlgeriaMapsDialog()
+                        4 -> openAmbientLightingDialog()
+                        5 -> openAudioEqualizerDialog()
+                        6 -> CockpitLocaleHelper.showLanguagePicker(this, prefs) { recreate() }
+                        7 -> CockpitComplianceDialogs.showCompatibilityDialog(this)
+                        8 -> showTabletProfilePickerDialog()
+                        9 -> openCarPhotoPicker()
+                        10 -> OtaUpdater.checkManually(this)
+                        11 -> OnboardingWizard.show(this, prefs, onOpenObd = {}) { recreate() }
+                        12 -> AlertDialog.Builder(this)
                             .setTitle("AutoProdz Launcher PRO (Payante)")
                             .setMessage(
-                                "La version PRO inclut :\n" +
+                                "La version Standard offre 48h d'essai gratuit puis nécessite une clé.\n\n" +
+                                    "La version PRO inclut en plus :\n" +
                                     "• Thèmes Cockpit 3D et silhouettes vectorielles\n" +
                                     "• OBD2 Pro complet (Bluetooth, BLE, Wi-Fi + Scan DTC lecture seule)\n" +
                                     "• Capteur pression pneus TPMS BLE léger\n" +
@@ -942,8 +979,8 @@ class MainActivity : Activity(), SensorEventListener {
                             )
                             .setPositiveButton("OK", null)
                             .show()
-                        11 -> SteeringWheelDialog.show(this, engineSound)
-                        12 -> CockpitComplianceDialogs.showCreditsDialog(this)
+                        13 -> SteeringWheelDialog.show(this, engineSound)
+                        14 -> CockpitComplianceDialogs.showCreditsDialog(this)
                     }
                 }
                 .setNegativeButton(getString(R.string.btn_close), null)
@@ -953,6 +990,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         val colorObj = CockpitThemes.accentById(activeColorId)
         val licStatus = LicenseManager.getStatus(this)
+        val coolrayProLabel = resolveCoolrayVoiceApp()?.label ?: "Associer APK"
         AlertDialog.Builder(this)
             .setTitle("Thèmes 3D, Ambiance, Sono & Maps DZ")
             .setItems(
@@ -969,6 +1007,7 @@ class MainActivity : Activity(), SensorEventListener {
                     "🌐 ${getString(R.string.lang_selector_title)}",
                     "📻 ${getString(R.string.compat_title)}",
                     "Matrice Vocale IA (${VoiceMatrixEngine.getMatrixName(prefs)})",
+                    "🎙 Coolray Voice ($coolrayProLabel)",
                     "Importer une photo de ma voiture (Galerie)",
                     "Adapter la taille d'écran (${activeProfile.label})",
                     "Son moteur (${if (prefs.getBoolean("engine_on", false)) "Activé" else "Désactivé"})",
@@ -1003,25 +1042,26 @@ class MainActivity : Activity(), SensorEventListener {
                     9 -> CockpitLocaleHelper.showLanguagePicker(this, prefs) { recreate() }
                     10 -> CockpitComplianceDialogs.showCompatibilityDialog(this)
                     11 -> showVoiceMatrixDialog(autoStartListening = false)
-                    12 -> openCarPhotoPicker()
-                    13 -> showTabletProfilePickerDialog()
-                    14 -> EngineSoundDialog.show(
+                    12 -> launchCoolrayVoiceOrPicker(forcePicker = false)
+                    13 -> openCarPhotoPicker()
+                    14 -> showTabletProfilePickerDialog()
+                    15 -> EngineSoundDialog.show(
                         this,
                         engineSound,
                         prefs,
                         onBackgroundPermRequest = { requestEngineBgNotificationPermIfNeeded() }
                     ) {}
-                    15 -> startActivity(Intent(this, GaugeClusterActivity::class.java))
-                    16 -> {
+                    16 -> startActivity(Intent(this, GaugeClusterActivity::class.java))
+                    17 -> {
                         if (!SpeedSafetyGuard.blockIfMoving(this, latestObd.speedKmh, gpsSpeedKmh)) {
                             startActivity(Intent(this, CameraActivity::class.java))
                         }
                     }
-                    17 -> LicenseManager.showActivationDialog(this) { recreate() }
-                    18 -> OtaUpdater.checkManually(this)
-                    19 -> OnboardingWizard.show(this, prefs, onOpenObd = { handleObdClick() }) { recreate() }
-                    20 -> SteeringWheelDialog.show(this, engineSound)
-                    21 -> CockpitComplianceDialogs.showCreditsDialog(this)
+                    18 -> LicenseManager.showActivationDialog(this) { recreate() }
+                    19 -> OtaUpdater.checkManually(this)
+                    20 -> OnboardingWizard.show(this, prefs, onOpenObd = { handleObdClick() }) { recreate() }
+                    21 -> SteeringWheelDialog.show(this, engineSound)
+                    22 -> CockpitComplianceDialogs.showCreditsDialog(this)
                 }
             }
             .setNegativeButton(getString(R.string.btn_close), null)
@@ -1405,14 +1445,16 @@ class MainActivity : Activity(), SensorEventListener {
             active = dayNightMode != DayNightMode.AUTO
         )
         ivTheme.setColorFilter(accent)
+        btnHeroVoiceAi.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 20f, density, resolvedIsDay, effective3D)
+        ivHeroVoice.setColorFilter(accent)
         if (isPro) {
             val matrixName = VoiceMatrixEngine.getMatrixName(prefs)
             btnVoiceAi.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 20f, density, resolvedIsDay, effective3D)
             ivVoice.setColorFilter(accent)
             tvVoiceBadge.text = matrixName
-            btnHeroVoiceAi.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 20f, density, resolvedIsDay, effective3D)
-            ivHeroVoice.setColorFilter(accent)
             tvHeroVoiceBadge.text = matrixName
+        } else {
+            tvHeroVoiceBadge.text = resolveCoolrayVoiceApp()?.label ?: "Coolray Voice"
         }
 
         tvDayNight.text = when (dayNightMode) {
@@ -1477,6 +1519,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         updateConnectivityStatus()
         updateBatteryInfo()
+        refreshDashboardIndicators()
         if (isPro) {
             applyTpmsReadings(latestTpms)
         }
@@ -1633,10 +1676,12 @@ class MainActivity : Activity(), SensorEventListener {
                 }
                 computeCompassHeading()
                 refreshSystemSensorLine()
+                refreshDashboardIndicators()
             }
             Sensor.TYPE_MAGNETIC_FIELD -> {
                 magVals = ev.values.clone()
                 computeCompassHeading()
+                refreshDashboardIndicators()
             }
             Sensor.TYPE_LIGHT -> {
                 lightLux = ev.values[0].roundToInt()
@@ -2027,83 +2072,7 @@ class MainActivity : Activity(), SensorEventListener {
             updateFuelBar(0)
         }
 
-        // LDR (0105)
-        val clt = t.coolantTempC
-        if (clt != null) {
-            tvCoolantVal.text = "$clt °C"
-            when {
-                clt >= 105 -> {
-                    dotCoolant.setBackgroundResource(R.drawable.status_dot_err)
-                    tvCoolantVal.setTextColor(Color.parseColor("#EF4444"))
-                }
-                clt < 55 -> {
-                    dotCoolant.setBackgroundResource(R.drawable.status_dot_warn)
-                    tvCoolantVal.setTextColor(Color.parseColor("#F59E0B"))
-                }
-                else -> {
-                    dotCoolant.setBackgroundResource(R.drawable.status_dot_ok)
-                    tvCoolantVal.setTextColor(Color.parseColor("#10B981"))
-                }
-            }
-        } else {
-            dotCoolant.setBackgroundResource(R.drawable.status_dot)
-            tvCoolantVal.text = getString(R.string.no_data)
-            tvCoolantVal.setTextColor(Color.parseColor("#64748B"))
-        }
-
-        // Huile (015C)
-        val oil = t.oilTempC
-        if (oil != null) {
-            tvOilVal.text = "$oil °C"
-            dotOil.setBackgroundResource(if (oil > 125) R.drawable.status_dot_err else R.drawable.status_dot_ok)
-            tvOilVal.setTextColor(if (oil > 125) Color.parseColor("#EF4444") else Color.parseColor("#10B981"))
-        } else {
-            dotOil.setBackgroundResource(R.drawable.status_dot)
-            tvOilVal.text = if (t.connected) "N/D ECU" else getString(R.string.no_data)
-            tvOilVal.setTextColor(Color.parseColor("#64748B"))
-        }
-
-        // Charge Moteur ECU (0104)
-        val valClr = Color.parseColor(if (resolvedIsDay) "#1E293B" else "#E2E8F0")
-        val noDataClr = Color.parseColor(if (resolvedIsDay) "#64748B" else "#64748B")
-        val load = t.engineLoadPct
-        if (load != null) {
-            tvLoadVal.text = "$load %"
-            dotLoad.setBackgroundResource(if (load > 85) R.drawable.status_dot_warn else R.drawable.status_dot_ok)
-            tvLoadVal.setTextColor(valClr)
-        } else {
-            dotLoad.setBackgroundResource(R.drawable.status_dot)
-            tvLoadVal.text = getString(R.string.no_data)
-            tvLoadVal.setTextColor(noDataClr)
-        }
-
-        // Air Admission (010F)
-        val iat = t.intakeTempC
-        if (iat != null) {
-            tvIntakeVal.text = "$iat °C"
-            dotIntake.setBackgroundResource(R.drawable.status_dot_ok)
-            tvIntakeVal.setTextColor(valClr)
-        } else {
-            dotIntake.setBackgroundResource(R.drawable.status_dot)
-            tvIntakeVal.text = getString(R.string.no_data)
-            tvIntakeVal.setTextColor(noDataClr)
-        }
-
-        // Défauts Calculateur / MIL (0101)
-        if (t.connected && t.dtcCount != null) {
-            val cnt = t.dtcCount
-            if (cnt > 0 || t.milOn) {
-                tvMaintValue.text = "$cnt défaut(s) · MIL ON"
-                tvMaintValue.setTextColor(Color.parseColor("#EF4444"))
-            } else {
-                tvMaintValue.text = "0 défaut · Sain"
-                tvMaintValue.setTextColor(Color.parseColor("#10B981"))
-            }
-        } else {
-            tvMaintValue.text = "—"
-            tvMaintValue.setTextColor(if (resolvedIsDay) Color.parseColor("#0F172A") else Color.WHITE)
-        }
-
+        refreshDashboardIndicators()
         updateBatteryInfo()
 
         // Température extérieure réelle (0146)
@@ -2116,6 +2085,187 @@ class MainActivity : Activity(), SensorEventListener {
             pendingDtcPopup = false
             showDtcResultDialog(t.dtcCodes, t.pendingDtcCodes)
         }
+    }
+
+    /**
+     * Voyants hybrides :
+     * - Sans BLE : capteurs Android/GPS en direct (Température système, Alim/Batterie, Force-G, Fix GPS/Cap).
+     * - Avec BLE / OBD2 connecté : télémétrie ECU précise (LDR 0105, Huile 015C, Charge 0104, Admission 010F, MIL/DTC 0101).
+     */
+    private fun refreshDashboardIndicators() {
+        val t = latestObd
+        val valClr = Color.parseColor(if (resolvedIsDay) "#1E293B" else "#E2E8F0")
+        val noDataClr = Color.parseColor("#64748B")
+
+        if (isPro && t.connected) {
+            tvCoolantLbl.text = getString(R.string.health_coolant)
+            tvOilLbl.text = getString(R.string.health_oil)
+            tvLoadLbl.text = getString(R.string.health_load)
+            tvIntakeLbl.text = getString(R.string.health_intake)
+            tvMaintLbl.text = getString(R.string.next_service)
+
+            // LDR (0105)
+            val clt = t.coolantTempC
+            if (clt != null) {
+                tvCoolantVal.text = "$clt °C"
+                when {
+                    clt >= 105 -> {
+                        dotCoolant.setBackgroundResource(R.drawable.status_dot_err)
+                        tvCoolantVal.setTextColor(Color.parseColor("#EF4444"))
+                    }
+                    clt < 55 -> {
+                        dotCoolant.setBackgroundResource(R.drawable.status_dot_warn)
+                        tvCoolantVal.setTextColor(Color.parseColor("#F59E0B"))
+                    }
+                    else -> {
+                        dotCoolant.setBackgroundResource(R.drawable.status_dot_ok)
+                        tvCoolantVal.setTextColor(Color.parseColor("#10B981"))
+                    }
+                }
+            } else {
+                dotCoolant.setBackgroundResource(R.drawable.status_dot)
+                tvCoolantVal.text = getString(R.string.no_data)
+                tvCoolantVal.setTextColor(noDataClr)
+            }
+
+            // Huile (015C)
+            val oil = t.oilTempC
+            if (oil != null) {
+                tvOilVal.text = "$oil °C"
+                dotOil.setBackgroundResource(if (oil > 125) R.drawable.status_dot_err else R.drawable.status_dot_ok)
+                tvOilVal.setTextColor(if (oil > 125) Color.parseColor("#EF4444") else Color.parseColor("#10B981"))
+            } else {
+                dotOil.setBackgroundResource(R.drawable.status_dot)
+                tvOilVal.text = "N/D ECU"
+                tvOilVal.setTextColor(noDataClr)
+            }
+
+            // Charge Moteur ECU (0104)
+            val load = t.engineLoadPct
+            if (load != null) {
+                tvLoadVal.text = "$load %"
+                dotLoad.setBackgroundResource(if (load > 85) R.drawable.status_dot_warn else R.drawable.status_dot_ok)
+                tvLoadVal.setTextColor(valClr)
+            } else {
+                dotLoad.setBackgroundResource(R.drawable.status_dot)
+                tvLoadVal.text = getString(R.string.no_data)
+                tvLoadVal.setTextColor(noDataClr)
+            }
+
+            // Air Admission (010F)
+            val iat = t.intakeTempC
+            if (iat != null) {
+                tvIntakeVal.text = "$iat °C"
+                dotIntake.setBackgroundResource(R.drawable.status_dot_ok)
+                tvIntakeVal.setTextColor(valClr)
+            } else {
+                dotIntake.setBackgroundResource(R.drawable.status_dot)
+                tvIntakeVal.text = getString(R.string.no_data)
+                tvIntakeVal.setTextColor(noDataClr)
+            }
+
+            // Défauts Calculateur / MIL (0101)
+            if (t.dtcCount != null) {
+                val cnt = t.dtcCount
+                if (cnt > 0 || t.milOn) {
+                    tvMaintValue.text = "$cnt défaut(s) · MIL ON"
+                    tvMaintValue.setTextColor(Color.parseColor("#EF4444"))
+                } else {
+                    tvMaintValue.text = "0 défaut · ECU OK"
+                    tvMaintValue.setTextColor(Color.parseColor("#10B981"))
+                }
+            } else {
+                tvMaintValue.text = "ECU BLE/OBD Actif"
+                tvMaintValue.setTextColor(Color.parseColor("#10B981"))
+            }
+            return
+        }
+
+        // Mode SANS BLE : voyants temps réel basés sur les capteurs Android & GPS du poste
+        tvCoolantLbl.text = "Temp. Sys"
+        tvOilLbl.text = "Alim. Sys"
+        tvLoadLbl.text = "Force-G"
+        tvIntakeLbl.text = "GPS / Cap"
+        tvMaintLbl.text = "Mode Voyants"
+
+        // 1. Température système / batterie poste
+        val sysTemp = deviceBatteryTempC
+        if (sysTemp != null) {
+            tvCoolantVal.text = String.format(Locale.US, "%.0f °C", sysTemp)
+            when {
+                sysTemp >= 50f -> {
+                    dotCoolant.setBackgroundResource(R.drawable.status_dot_err)
+                    tvCoolantVal.setTextColor(Color.parseColor("#EF4444"))
+                }
+                sysTemp >= 42f -> {
+                    dotCoolant.setBackgroundResource(R.drawable.status_dot_warn)
+                    tvCoolantVal.setTextColor(Color.parseColor("#F59E0B"))
+                }
+                else -> {
+                    dotCoolant.setBackgroundResource(R.drawable.status_dot_ok)
+                    tvCoolantVal.setTextColor(Color.parseColor("#10B981"))
+                }
+            }
+        } else {
+            dotCoolant.setBackgroundResource(R.drawable.status_dot)
+            tvCoolantVal.text = "—"
+            tvCoolantVal.setTextColor(noDataClr)
+        }
+
+        // 2. Alimentation / Tension poste
+        val sysVolt = deviceBatteryVolt
+        val sysPct = deviceBatteryPct
+        if (sysVolt != null || sysPct != null) {
+            val lowPower = (sysVolt != null && sysVolt < 3.55f) || (sysPct != null && sysPct < 15)
+            dotOil.setBackgroundResource(if (lowPower) R.drawable.status_dot_warn else R.drawable.status_dot_ok)
+            tvOilVal.text = sysVolt?.let { String.format(Locale.US, "%.2f V", it) } ?: "${sysPct}%"
+            tvOilVal.setTextColor(Color.parseColor(if (lowPower) "#F59E0B" else "#10B981"))
+        } else {
+            dotOil.setBackgroundResource(R.drawable.status_dot)
+            tvOilVal.text = "—"
+            tvOilVal.setTextColor(noDataClr)
+        }
+
+        // 3. Dynamique Force-G (accéléromètre)
+        tvLoadVal.text = String.format(Locale.US, "%.2f G", gForce)
+        when {
+            gForce >= 1.45f -> {
+                dotLoad.setBackgroundResource(R.drawable.status_dot_err)
+                tvLoadVal.setTextColor(Color.parseColor("#EF4444"))
+            }
+            gForce >= 1.25f -> {
+                dotLoad.setBackgroundResource(R.drawable.status_dot_warn)
+                tvLoadVal.setTextColor(Color.parseColor("#F59E0B"))
+            }
+            else -> {
+                dotLoad.setBackgroundResource(R.drawable.status_dot_ok)
+                tvLoadVal.setTextColor(valClr)
+            }
+        }
+
+        // 4. Signal GPS / Boussole
+        val gps = gpsSpeedKmh
+        val hdg = headingDeg
+        when {
+            gps != null -> {
+                dotIntake.setBackgroundResource(R.drawable.status_dot_ok)
+                tvIntakeVal.text = "$gps km/h"
+                tvIntakeVal.setTextColor(Color.parseColor("#10B981"))
+            }
+            hdg != null -> {
+                dotIntake.setBackgroundResource(R.drawable.status_dot_warn)
+                tvIntakeVal.text = "Cap ${hdg}°"
+                tvIntakeVal.setTextColor(Color.parseColor("#F59E0B"))
+            }
+            else -> {
+                dotIntake.setBackgroundResource(R.drawable.status_dot_warn)
+                tvIntakeVal.text = "GPS attente"
+                tvIntakeVal.setTextColor(noDataClr)
+            }
+        }
+
+        tvMaintValue.text = "Sans BLE · Capteurs"
+        tvMaintValue.setTextColor(Color.parseColor("#38BDF8"))
     }
 
     private fun updateFuelBar(pct: Int) {
@@ -2200,9 +2350,18 @@ class MainActivity : Activity(), SensorEventListener {
         if (SpeedSafetyGuard.blockIfMoving(this, latestObd.speedKmh, gpsSpeedKmh)) return
         val t = latestObd
         val lines = mutableListOf<String>()
+        lines.add("=== SANS BLE : VOYANTS SYSTÈME & GPS (ACTIFS) ===")
+        lines.add("Vitesse GPS : ${gpsSpeedKmh?.let { "$it km/h" } ?: "Autoriser GPS"}")
+        lines.add("Altitude GPS : ${gpsAltitudeM?.let { "$it m" } ?: "—"}")
+        lines.add("Force G (Accél.) : ${String.format(Locale.US, "%.2f G", gForce)}")
+        lines.add("Boussole / Cap : ${headingDeg?.let { "$it°" } ?: "—"}")
+        lines.add("Luminosité : ${lightLux?.let { "$it lux" } ?: "—"}")
+        lines.add("Pression Baro Tablet : ${pressureHpa?.let { "$it hPa" } ?: "Non équipé"}")
+        lines.add("Alim. / Temp. Poste : ${deviceBatteryPct?.let { "$it%" } ?: "—"} · ${deviceBatteryVolt?.let { String.format(Locale.US, "%.2f V", it) } ?: "—"} (${deviceBatteryTempC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—"})")
+        lines.add("")
         if (isPro) {
-            lines.add("=== CALCULATEUR MOTEUR (OBD2 PRO) ===")
-            lines.add("Interface : ${if (t.connected) "${t.deviceName} · ${t.transport.label} (${t.protocol})" else "Non connecté"}")
+            lines.add("=== AVEC BLE / OBD2 : TÉLÉMÉTRIE ECU PRÉCISE ===")
+            lines.add("Interface : ${if (t.connected) "${t.deviceName} · ${t.transport.label} (${t.protocol})" else "Non connecté — branchez BLE/BT/Wi-Fi pour lire le calculateur"}")
             if (t.vin.isNotBlank()) {
                 lines.add("VIN / Châssis : ${t.vin} (${t.vinBrand})")
             }
@@ -2225,17 +2384,6 @@ class MainActivity : Activity(), SensorEventListener {
             lines.add("Temp. Extérieure ECU : ${t.ambientTempC?.let { "$it °C" } ?: "—"}")
             lines.add("Défauts DTC : ${t.dtcCount?.toString() ?: "—"} (MIL ${if (t.milOn) "ON" else "OFF"})")
             lines.add("")
-        }
-        lines.add("=== CAPTEURS SYSTÈME ANDROID ===")
-        lines.add("Vitesse GPS : ${gpsSpeedKmh?.let { "$it km/h" } ?: "Autoriser GPS"}")
-        lines.add("Altitude GPS : ${gpsAltitudeM?.let { "$it m" } ?: "—"}")
-        lines.add("Force G (Accél.) : ${String.format(Locale.US, "%.2f G", gForce)}")
-        lines.add("Boussole / Cap : ${headingDeg?.let { "$it°" } ?: "—"}")
-        lines.add("Luminosité : ${lightLux?.let { "$it lux" } ?: "—"}")
-        lines.add("Pression Baro Tablet : ${pressureHpa?.let { "$it hPa" } ?: "Non équipé"}")
-        lines.add("Batterie Appareil : ${deviceBatteryPct?.let { "$it%" } ?: "—"} · ${deviceBatteryVolt?.let { String.format(Locale.US, "%.2f V", it) } ?: "—"} (${deviceBatteryTempC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—"})")
-        if (isPro) {
-            lines.add("")
             lines.add("=== PRESSION PNEUS (TPMS BLE) ===")
             TirePos.values().forEach { pos ->
                 val r = latestTpms[pos]
@@ -2244,14 +2392,17 @@ class MainActivity : Activity(), SensorEventListener {
                 val macTxt = if (!r?.mac.isNullOrBlank()) " [${r?.mac}]" else " [Non associé]"
                 lines.add("${pos.shortLabel} : $pTxt$tTxt$macTxt")
             }
+        } else {
+            lines.add("=== AVEC BLE / OBD2 (VERSION PRO) ===")
+            lines.add("Les voyants moteur calculateur (LDR 0105, Huile, Charge ECU, Pression Turbo, codes défauts MIL/DTC) nécessitent un boîtier OBD2 BLE/BT/Wi-Fi connecté.")
         }
 
         val builder = AlertDialog.Builder(this)
-            .setTitle(if (isPro) "OBD2 Pro · Télémétrie & Capteurs" else "GPS & Capteurs Système")
+            .setTitle(if (isPro) "Voyants & Télémétrie (Sans BLE + BLE/ECU)" else "Voyants Sans BLE (Capteurs & GPS)")
             .setMessage(lines.joinToString("\n"))
             .setPositiveButton("OK", null)
         if (isPro) {
-            builder.setNeutralButton(if (t.connected) "Scan DTC" else "Connecter OBD2 Pro") { _, _ ->
+            builder.setNeutralButton(if (t.connected) "Scan DTC" else "Connecter OBD2 / BLE") { _, _ ->
                 if (t.connected) triggerDtcScan() else showObdProConnectorDialog()
             }
         }
@@ -2469,6 +2620,7 @@ class MainActivity : Activity(), SensorEventListener {
             tvBatteryValue.text = "$pctStr · $vStr"
             tvBatteryValue.setTextColor(if (resolvedIsDay) Color.parseColor("#0F172A") else Color.WHITE)
         }
+        refreshDashboardIndicators()
     }
 
     private fun updateTripCounters() {
@@ -2612,6 +2764,7 @@ class MainActivity : Activity(), SensorEventListener {
         }
         fillDrawerFavorites()
         refreshDockSlots()
+        refreshCoolrayVoiceBadges()
     }
 
     private fun toItem(ri: ResolveInfo): AppItem {
@@ -2701,6 +2854,61 @@ class MainActivity : Activity(), SensorEventListener {
             .show()
     }
 
+    private fun resolveCoolrayVoiceApp(): AppItem? =
+        resolveSlotApp("coolray_voice_pkg", COOLRAY_VOICE_KEYWORDS)
+
+    private fun refreshCoolrayVoiceBadges() {
+        if (!isPro) {
+            tvHeroVoiceBadge.text = resolveCoolrayVoiceApp()?.label ?: "Coolray Voice"
+        }
+    }
+
+    private fun launchCoolrayVoiceOrPicker(forcePicker: Boolean = false) {
+        if (!forcePicker) {
+            val target = resolveCoolrayVoiceApp()
+            if (target != null) {
+                startApp(target)
+                return
+            }
+        }
+        showCoolrayVoicePicker()
+    }
+
+    private fun showCoolrayVoicePicker() {
+        if (allApps.isEmpty()) {
+            Toast.makeText(this, "Aucune application détectée. Actualisez la liste.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val prioritized = allApps.sortedByDescending { app ->
+            val p = app.pkg.lowercase(Locale.US)
+            val l = app.label.lowercase(Locale.US)
+            COOLRAY_VOICE_KEYWORDS.any { kw -> p.contains(kw) || l.contains(kw) } ||
+                l.contains("voice") || l.contains("voix") || l.contains("assistant")
+        }
+        val savedPkg = prefs.getString("coolray_voice_pkg", null)
+        val labels = prioritized.map { app ->
+            val mark = if (app.pkg == savedPkg) "✓ " else ""
+            "$mark${app.label} (${app.pkg})"
+        }.toTypedArray()
+
+        val b = AlertDialog.Builder(this)
+            .setTitle("Associer l'application Coolray Voice")
+            .setItems(labels) { _, which ->
+                val chosen = prioritized[which]
+                prefs.edit().putString("coolray_voice_pkg", chosen.pkg).apply()
+                refreshCoolrayVoiceBadges()
+                Toast.makeText(this, "${chosen.label} associée à Coolray Voice", Toast.LENGTH_SHORT).show()
+                startApp(chosen)
+            }
+            .setNegativeButton("Fermer", null)
+        if (isPro) {
+            b.setNeutralButton("Matrice Vocale IA") { _, _ ->
+                showVoiceMatrixDialog(autoStartListening = false)
+            }
+        }
+        b.show()
+    }
+
     private fun showDrawerItemOptions(app: AppItem) {
         val isFav = favs().contains(app.pkg)
         val options = arrayOf(
@@ -2709,7 +2917,8 @@ class MainActivity : Activity(), SensorEventListener {
             "Épingler sur Bouton Dock 2",
             "Associer à Apple CarPlay",
             "Associer à Android Auto",
-            "Associer à Radio / Médias"
+            "Associer à Radio / Médias",
+            "Associer à Coolray Voice"
         )
         AlertDialog.Builder(this)
             .setTitle(app.label)
@@ -2735,6 +2944,11 @@ class MainActivity : Activity(), SensorEventListener {
                     5 -> {
                         prefs.edit().putString("dock_radio", app.pkg).apply()
                         refreshDockSlots()
+                    }
+                    6 -> {
+                        prefs.edit().putString("coolray_voice_pkg", app.pkg).apply()
+                        refreshCoolrayVoiceBadges()
+                        Toast.makeText(this, "${app.label} associée à Coolray Voice", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -2827,6 +3041,10 @@ class MainActivity : Activity(), SensorEventListener {
         private val CARPLAY_KEYWORDS = listOf("zlink", "carlink", "autokit", "carletter", "tlink", "speedplay", "carbit")
         private val AA_KEYWORDS = listOf("projection.gearhead", "gb.xxy.hr", "openheadunit", "zlink", "carlink")
         private val RADIO_KEYWORDS = listOf("radiodroid", "fmradio", "com.android.fmradio", "radio", "tunein")
+        private val COOLRAY_VOICE_KEYWORDS = listOf(
+            "coolrayvoice", "coolray voice", "coolray_voice", "coolray",
+            "ecarx.voice", "geely.voice", "aispeech", "iflytek", "txz"
+        )
     }
 
     // --- MATRICE VOCALE IA (AUTOPRODZ LAUNCHER PRO UNIQUEMENT) ---
@@ -3405,6 +3623,26 @@ class MainActivity : Activity(), SensorEventListener {
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
+        val btnCoolrayVoice = Button(this).apply {
+            text = "🎙 Coolray"
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(Color.parseColor("#38BDF8"))
+            setBackgroundColor(Color.parseColor("#162133"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = (6 * density).roundToInt() }
+            setOnClickListener {
+                activeVoiceDialog?.dismiss()
+                launchCoolrayVoiceOrPicker(forcePicker = false)
+            }
+            setOnLongClickListener {
+                activeVoiceDialog?.dismiss()
+                launchCoolrayVoiceOrPicker(forcePicker = true)
+                true
+            }
+        }
         val btnRename = Button(this).apply {
             text = "⚙ Nom"
             textSize = 11f
@@ -3425,6 +3663,7 @@ class MainActivity : Activity(), SensorEventListener {
             ).apply { leftMargin = (6 * density).roundToInt() }
         }
         headerRow.addView(tvTitle)
+        headerRow.addView(btnCoolrayVoice)
         headerRow.addView(btnRename)
         headerRow.addView(btnTts)
         root.addView(headerRow)
@@ -3944,6 +4183,21 @@ class MainActivity : Activity(), SensorEventListener {
                         performed.add("Applications")
                         activeVoiceDialog?.dismiss()
                         openDrawer()
+                    }
+                    "open_coolray_voice" -> {
+                        performed.add("Coolray Voice")
+                        activeVoiceDialog?.dismiss()
+                        launchCoolrayVoiceOrPicker(forcePicker = false)
+                    }
+                    "open_lspi" -> {
+                        performed.add("Surveillance LSPI")
+                        activeVoiceDialog?.dismiss()
+                        openLspiOverlay()
+                    }
+                    "open_sensors" -> {
+                        performed.add("Voyants & Capteurs")
+                        activeVoiceDialog?.dismiss()
+                        showAllSensorsDialog()
                     }
                     "open_settings" -> {
                         performed.add("Paramètres")

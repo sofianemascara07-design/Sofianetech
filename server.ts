@@ -5502,7 +5502,10 @@ app.get('/api/launcher/latest', async (req, res) => {
       sizeBytes: vaultFile.sizeBytes || 0,
       sha256: vaultFile.sha256 || '',
       requiresAuth: edition === 'pro',
-      changelog: `AutoProdz Launcher ${edition.toUpperCase()} (${versionName}) · Mise à jour OTA officielle`,
+      changelog:
+        edition === 'standard'
+          ? `AutoProdz Launcher STANDARD (${versionName}) · Essai gratuit 48h · Activation requise après 48h`
+          : `AutoProdz Launcher PRO (${versionName}) · Mise à jour OTA officielle`,
       downloadUrl: `/api/launcher/ota-download?edition=${edition}`,
     });
   }

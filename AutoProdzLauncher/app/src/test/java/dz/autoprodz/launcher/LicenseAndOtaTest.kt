@@ -58,6 +58,42 @@ class LicenseAndOtaTest {
     }
 
     @Test
+    fun standardTierOfflineLicenseSupportedOnlyWhenAllowed() {
+        val kpg = KeyPairGenerator.getInstance("EC")
+        kpg.initialize(ECGenParameterSpec("secp256r1"))
+        val kp = kpg.generateKeyPair()
+        val pubB64 = Base64.getEncoder().encodeToString(kp.public.encoded)
+
+        val myDevice = LicenseCryptoCore.formatDeviceId("std999", "topway", "TS10")
+        val payload = "$myDevice|standard|0"
+        val sig = Signature.getInstance("SHA256withECDSA").run {
+            initSign(kp.private)
+            update(payload.toByteArray(Charsets.UTF_8))
+            sign()
+        }
+        val b64u = Base64.getUrlEncoder().withoutPadding()
+        val stdKey = "AP2-${b64u.encodeToString(payload.toByteArray(Charsets.UTF_8))}.${b64u.encodeToString(sig)}"
+
+        val rejectedForPro = LicenseCryptoCore.verifyOfflineKey(stdKey, myDevice, pubB64, allowStandardTier = false)
+        assertFalse(rejectedForPro.valid)
+
+        val acceptedForStd = LicenseCryptoCore.verifyOfflineKey(stdKey, myDevice, pubB64, allowStandardTier = true)
+        assertTrue("Clé standard valide doit être acceptée : ${acceptedForStd.error}", acceptedForStd.valid)
+        assertEquals("standard", acceptedForStd.tier)
+    }
+
+    @Test
+    fun trialWindowExpiresExactlyAfter48Hours() {
+        val start = 1_700_000_000_000L
+        val dur = 48L * 3600L * 1000L
+        assertTrue(LicenseCryptoCore.isTrialWithinWindow(start, start, dur))
+        assertTrue(LicenseCryptoCore.isTrialWithinWindow(start, start + dur - 1L, dur))
+        assertFalse(LicenseCryptoCore.isTrialWithinWindow(start, start + dur, dur))
+        assertFalse(LicenseCryptoCore.isTrialWithinWindow(start, start - 1000L, dur))
+        assertFalse(LicenseCryptoCore.isTrialWithinWindow(0L, start, dur))
+    }
+
+    @Test
     fun otaVersionComparisonAndUrlResolutionWork() {
         assertTrue(OtaCore.shouldUpdate(10, 11))
         assertFalse(OtaCore.shouldUpdate(11, 11))

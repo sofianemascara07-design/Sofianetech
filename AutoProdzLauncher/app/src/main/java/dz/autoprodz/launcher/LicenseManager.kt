@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.os.Build
@@ -98,11 +99,18 @@ object LicenseCryptoCore {
         val error: String = ""
     )
 
+    fun isTrialWithinWindow(
+        startMs: Long,
+        nowMs: Long,
+        durationMs: Long = 48L * 3600L * 1000L
+    ): Boolean = startMs > 0L && (nowMs - startMs) in 0L until durationMs
+
     fun verifyOfflineKey(
         rawKey: String,
         expectedDeviceId: String,
         publicSpkiB64: String,
-        nowEpochSec: Long = System.currentTimeMillis() / 1000L
+        nowEpochSec: Long = System.currentTimeMillis() / 1000L,
+        allowStandardTier: Boolean = false
     ): OfflineCheckResult {
         val trimmed = rawKey.trim()
         if (!trimmed.startsWith("AP2-")) {
@@ -149,8 +157,12 @@ object LicenseCryptoCore {
         if (targetDevice != "*" && !targetDevice.equals(expectedDeviceId.trim(), ignoreCase = true)) {
             return OfflineCheckResult(false, error = "Clé attribuée à un autre poste ($targetDevice).")
         }
-        if (tier != "pro") {
-            return OfflineCheckResult(false, error = "Cette clé n'est pas de niveau PRO.")
+        val tierAccepted = tier == "pro" || (allowStandardTier && tier == "standard")
+        if (!tierAccepted) {
+            return OfflineCheckResult(
+                false,
+                error = if (allowStandardTier) "Niveau de licence non reconnu ($tier)." else "Cette clé n'est pas de niveau PRO."
+            )
         }
         if (expEpoch > 0L && nowEpochSec > expEpoch) {
             return OfflineCheckResult(false, error = "Licence hors-ligne expirée.")
@@ -172,7 +184,8 @@ data class LicenseStatusInfo(
     val clientName: String,
     val maskedKey: String,
     val trialRemainingHours: Int,
-    val trialUsed: Boolean
+    val trialUsed: Boolean,
+    val trialExpired: Boolean = false
 )
 
 object LicenseManager {
@@ -206,38 +219,56 @@ object LicenseManager {
         return LicenseCryptoCore.sha256Hex("$devId|$mode|$stamp|$marker|${context.packageName}")
     }
 
+    fun ensureStandardTrialStarted(context: Context) {
+        if (BuildConfig.IS_PRO) return
+        val p = prefs(context)
+        if (p.getLong("std_trial_start_ms", 0L) > 0L) return
+        val now = System.currentTimeMillis()
+        val sig = computeLocalIntegrity(context, "std_trial", now, "48H")
+        p.edit()
+            .putLong("std_trial_start_ms", now)
+            .putString("std_trial_integrity", sig)
+            .apply()
+    }
+
+    fun hasPaidLicense(context: Context): Boolean {
+        val p = prefs(context)
+        if (!p.getBoolean("lic_active", false)) return false
+        val devId = getDeviceId(context)
+        val mode = p.getString("lic_mode", "") ?: ""
+        val expSec = p.getLong("lic_exp_sec", 0L)
+        val stamp = p.getLong("lic_stamp", 0L)
+        val marker = p.getString("lic_marker", "") ?: ""
+        val savedSig = p.getString("lic_integrity", "") ?: ""
+        if (expSec > 0L && (System.currentTimeMillis() / 1000L) > expSec) {
+            return false
+        }
+        if (mode == "offline") {
+            val rawOffline = p.getString("lic_offline_proof", "") ?: ""
+            val res = LicenseCryptoCore.verifyOfflineKey(
+                rawOffline,
+                devId,
+                BuildConfig.LAUNCHER_PUBLIC_KEY,
+                allowStandardTier = !BuildConfig.IS_PRO
+            )
+            if (res.valid) return true
+        }
+        return savedSig.isNotEmpty() && savedSig == computeLocalIntegrity(context, mode, stamp, marker)
+    }
+
     fun isPro(context: Context): Boolean {
         if (!BuildConfig.IS_PRO) return false
         val p = prefs(context)
-        val devId = getDeviceId(context)
 
         // 1. Licence activée (en ligne ou hors-ligne ECDSA)
-        if (p.getBoolean("lic_active", false)) {
-            val mode = p.getString("lic_mode", "") ?: ""
-            val expSec = p.getLong("lic_exp_sec", 0L)
-            val stamp = p.getLong("lic_stamp", 0L)
-            val marker = p.getString("lic_marker", "") ?: ""
-            val savedSig = p.getString("lic_integrity", "") ?: ""
-            if (expSec > 0L && (System.currentTimeMillis() / 1000L) > expSec) {
-                return false
-            }
-            if (mode == "offline") {
-                val rawOffline = p.getString("lic_offline_proof", "") ?: ""
-                val res = LicenseCryptoCore.verifyOfflineKey(rawOffline, devId, BuildConfig.LAUNCHER_PUBLIC_KEY)
-                if (res.valid) return true
-            }
-            if (savedSig.isNotEmpty() && savedSig == computeLocalIntegrity(context, mode, stamp, marker)) {
-                return true
-            }
-        }
+        if (hasPaidLicense(context)) return true
 
         // 2. Essai découverte 48h
         val trialStart = p.getLong("trial_start_ms", 0L)
         if (trialStart > 0L) {
             val trialSig = p.getString("trial_integrity", "") ?: ""
             if (trialSig == computeLocalIntegrity(context, "trial", trialStart, "48H")) {
-                val elapsed = System.currentTimeMillis() - trialStart
-                if (elapsed in 0L until TRIAL_DURATION_MS) {
+                if (LicenseCryptoCore.isTrialWithinWindow(trialStart, System.currentTimeMillis(), TRIAL_DURATION_MS)) {
                     return true
                 }
             }
@@ -246,9 +277,62 @@ object LicenseManager {
         return false
     }
 
+    fun isStandardTrialActive(context: Context): Boolean {
+        if (BuildConfig.IS_PRO) return false
+        ensureStandardTrialStarted(context)
+        val p = prefs(context)
+        val stdStart = p.getLong("std_trial_start_ms", 0L)
+        if (stdStart <= 0L) return false
+        val stdSig = p.getString("std_trial_integrity", "") ?: ""
+        if (stdSig != computeLocalIntegrity(context, "std_trial", stdStart, "48H")) return false
+        return LicenseCryptoCore.isTrialWithinWindow(stdStart, System.currentTimeMillis(), TRIAL_DURATION_MS)
+    }
+
+    fun isStandardAccessActive(context: Context): Boolean {
+        if (BuildConfig.IS_PRO) return true
+        ensureStandardTrialStarted(context)
+        return hasPaidLicense(context) || isStandardTrialActive(context)
+    }
+
+    fun isAccessBlocked(context: Context): Boolean = !BuildConfig.IS_PRO && !isStandardAccessActive(context)
+
     fun getStatus(context: Context): LicenseStatusInfo {
         val p = prefs(context)
         val devId = getDeviceId(context)
+        val mode = p.getString("lic_mode", "") ?: ""
+
+        if (!BuildConfig.IS_PRO) {
+            ensureStandardTrialStarted(context)
+            val paid = hasPaidLicense(context)
+            val stdStart = p.getLong("std_trial_start_ms", 0L)
+            val stdTrialActive = isStandardTrialActive(context)
+            val remHours = if (stdStart > 0L) {
+                val remMs = (TRIAL_DURATION_MS - (System.currentTimeMillis() - stdStart)).coerceAtLeast(0L)
+                ((remMs + 3599_999L) / 3600_000L).toInt()
+            } else {
+                48
+            }
+            val unlocked = paid || stdTrialActive
+            val expired = !unlocked
+            val label = when {
+                paid && mode == "offline" -> "Licence Standard Hors-ligne Active"
+                paid -> "Licence Standard Officielle Active"
+                stdTrialActive -> "Essai Standard (${remHours}h / 48h restantes)"
+                else -> "Essai Standard 48h expiré · Activation payante requise"
+            }
+            return LicenseStatusInfo(
+                editionIsProBuild = false,
+                unlocked = unlocked,
+                modeLabel = label,
+                deviceId = devId,
+                clientName = p.getString("lic_client", "") ?: "",
+                maskedKey = p.getString("lic_masked", "") ?: "",
+                trialRemainingHours = remHours,
+                trialUsed = true,
+                trialExpired = expired
+            )
+        }
+
         val unlocked = isPro(context)
         val trialStart = p.getLong("trial_start_ms", 0L)
         val trialUsed = trialStart > 0L
@@ -258,9 +342,7 @@ object LicenseManager {
         } else {
             48
         }
-        val mode = p.getString("lic_mode", "") ?: ""
         val label = when {
-            !BuildConfig.IS_PRO -> "Édition Standard (Gratuite)"
             p.getBoolean("lic_active", false) && unlocked && mode == "offline" -> "Licence PRO Hors-ligne Active"
             p.getBoolean("lic_active", false) && unlocked -> "Licence PRO Officielle Active"
             unlocked && trialUsed -> "Essai Découverte PRO (${remHours}h restantes)"
@@ -268,14 +350,15 @@ object LicenseManager {
             else -> "PRO non activé · Clé ou Essai 48h disponible"
         }
         return LicenseStatusInfo(
-            editionIsProBuild = BuildConfig.IS_PRO,
+            editionIsProBuild = true,
             unlocked = unlocked,
             modeLabel = label,
             deviceId = devId,
             clientName = p.getString("lic_client", "") ?: "",
             maskedKey = p.getString("lic_masked", "") ?: "",
             trialRemainingHours = remHours,
-            trialUsed = trialUsed
+            trialUsed = trialUsed,
+            trialExpired = !unlocked && trialUsed
         )
     }
 
@@ -283,7 +366,10 @@ object LicenseManager {
         prefs(context).getString("lic_bearer_token", "") ?: ""
 
     fun startDiscoveryTrial(context: Context): Boolean {
-        if (!BuildConfig.IS_PRO) return false
+        if (!BuildConfig.IS_PRO) {
+            ensureStandardTrialStarted(context)
+            return isStandardTrialActive(context)
+        }
         val p = prefs(context)
         if (p.getLong("trial_start_ms", 0L) > 0L) {
             return isPro(context)
@@ -302,10 +388,7 @@ object LicenseManager {
         rawInputKey: String,
         onDone: (Boolean, String) -> Unit
     ) {
-        if (!BuildConfig.IS_PRO) {
-            onDone(false, "Installez l'édition AutoProdz Launcher Pro pour activer une licence PRO.")
-            return
-        }
+        val editionLabel = if (BuildConfig.IS_PRO) "PRO" else "Standard"
         val key = rawInputKey.trim()
         if (key.isEmpty()) {
             onDone(false, "Veuillez saisir votre clé d'activation.")
@@ -315,7 +398,12 @@ object LicenseManager {
 
         // Clé hors-ligne signée ECDSA (AP2-...)
         if (key.startsWith("AP2-")) {
-            val res = LicenseCryptoCore.verifyOfflineKey(key, devId, BuildConfig.LAUNCHER_PUBLIC_KEY)
+            val res = LicenseCryptoCore.verifyOfflineKey(
+                key,
+                devId,
+                BuildConfig.LAUNCHER_PUBLIC_KEY,
+                allowStandardTier = !BuildConfig.IS_PRO
+            )
             if (!res.valid) {
                 onDone(false, res.error)
                 return
@@ -333,7 +421,7 @@ object LicenseManager {
                 .putString("lic_marker", key.takeLast(12))
                 .putString("lic_integrity", sig)
                 .apply()
-            onDone(true, "Licence hors-ligne PRO activée sur ce poste ($devId).")
+            onDone(true, "Licence hors-ligne $editionLabel activée sur ce poste ($devId).")
             return
         }
 
@@ -355,6 +443,7 @@ object LicenseManager {
                 val bodyJson = JSONObject().apply {
                     put("key", key)
                     put("hwid", devId)
+                    put("edition", if (BuildConfig.IS_PRO) "pro" else "standard")
                     put("clientName", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
                 }.toString()
                 conn.outputStream.use { it.write(bodyJson.toByteArray(Charsets.UTF_8)) }
@@ -364,7 +453,7 @@ object LicenseManager {
                 val respText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
                 val json = JSONObject(respText)
                 val valid = json.optBoolean("valid", false)
-                val msg = json.optString("message", if (valid) "Licence PRO activée." else "Clé refusée ($code).")
+                val msg = json.optString("message", if (valid) "Licence $editionLabel activée." else "Clé refusée ($code).")
 
                 if (!valid) {
                     mainHandler.post { onDone(false, msg) }
@@ -374,7 +463,8 @@ object LicenseManager {
                 val token = json.optString("token", "")
                 val offlineProof = json.optString("offlineProof", "")
                 val licObj = json.optJSONObject("license")
-                val masked = licObj?.optString("maskedKey", "AUTO-PRO") ?: "AUTO-PRO"
+                val defaultMask = if (BuildConfig.IS_PRO) "AUTO-PRO" else "AUTO-STD"
+                val masked = licObj?.optString("maskedKey", defaultMask) ?: defaultMask
                 val client = licObj?.optString("clientName", Build.MODEL ?: "Client") ?: "Client"
                 val demoExpStr = licObj?.optString("demoExpiresAt", "") ?: ""
                 val expSec = if (demoExpStr.isNotBlank() && demoExpStr != "null") {
@@ -409,7 +499,11 @@ object LicenseManager {
         }, "AutoProLicenseVerify").start()
     }
 
-    fun showActivationDialog(activity: Activity, onStateChanged: () -> Unit) {
+    fun showActivationDialog(
+        activity: Activity,
+        lockedPaywall: Boolean = false,
+        onStateChanged: () -> Unit
+    ): AlertDialog {
         val status = getStatus(activity)
         val d = activity.resources.displayMetrics.density
         val pad = (16 * d).roundToInt()
@@ -422,10 +516,27 @@ object LicenseManager {
 
         val tvStatus = TextView(activity).apply {
             text = status.modeLabel
-            setTextColor(Color.parseColor(if (status.unlocked) "#34D399" else "#FBBF24"))
+            setTextColor(
+                Color.parseColor(
+                    when {
+                        status.trialExpired -> "#F87171"
+                        status.unlocked -> "#34D399"
+                        else -> "#FBBF24"
+                    }
+                )
+            )
             textSize = 14f
         }
         root.addView(tvStatus)
+
+        if (lockedPaywall) {
+            root.addView(TextView(activity).apply {
+                text = "Votre essai gratuit de 48h est terminé. Saisissez une clé d'activation AutoPro DZ (en ligne ou hors-ligne AP2-...) pour débloquer AutoProdz Launcher Standard."
+                setTextColor(Color.parseColor("#FDE68A"))
+                textSize = 12f
+                setPadding(0, (6 * d).roundToInt(), 0, 0)
+            })
+        }
 
         if (status.clientName.isNotBlank() || status.maskedKey.isNotBlank()) {
             root.addView(TextView(activity).apply {
@@ -529,11 +640,34 @@ object LicenseManager {
             }
         }
 
-        dialog = AlertDialog.Builder(activity)
-            .setTitle("Licence AutoProdz Launcher PRO")
+        val title = when {
+            BuildConfig.IS_PRO -> "Licence AutoProdz Launcher PRO"
+            lockedPaywall -> "Essai 48h expiré · Licence Standard"
+            else -> "Licence AutoProdz Launcher Standard"
+        }
+
+        val builder = AlertDialog.Builder(activity)
+            .setTitle(title)
             .setView(root)
-            .setNegativeButton("Fermer", null)
-            .create()
+            .setCancelable(!lockedPaywall)
+
+        if (lockedPaywall) {
+            builder.setNeutralButton("Paramètres Android") { _, _ ->
+                try {
+                    activity.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {
+                    try {
+                        activity.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: Exception) {}
+                }
+            }
+        } else {
+            builder.setNegativeButton("Fermer", null)
+        }
+
+        dialog = builder.create()
+        dialog.setCanceledOnTouchOutside(!lockedPaywall)
         dialog.show()
+        return dialog
     }
 }
