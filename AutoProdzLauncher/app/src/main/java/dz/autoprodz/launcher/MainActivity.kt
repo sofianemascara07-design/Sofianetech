@@ -3,6 +3,7 @@ package dz.autoprodz.launcher
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.AlertDialog
 import android.app.SearchManager
 import android.bluetooth.BluetoothAdapter
@@ -94,6 +95,8 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var tvDrawerTitle: TextView
 
     // Cockpit Header
+    private lateinit var btnApBrand: LinearLayout
+    private lateinit var tvApBrandSub: TextView
     private lateinit var clock: TextView
     private lateinit var dateView: TextView
     private lateinit var tvWifiStatus: TextView
@@ -122,6 +125,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     // Left Column
     private lateinit var cardSpeed: LinearLayout
+    private lateinit var homeSpeedDial: HomeSpeedDialView
     private lateinit var tvSpeedValue: TextView
     private lateinit var tvRpmValue: TextView
     private lateinit var cardRange: LinearLayout
@@ -160,9 +164,49 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var btnScanDtc: LinearLayout
     private lateinit var btnThemeGpsTile: LinearLayout
 
+    // Quick Actions Strip & 4 Interactive Touch Widgets
+    private lateinit var quickActionsStrip: LinearLayout
+    private lateinit var btnQaMaps: LinearLayout
+    private lateinit var btnQaCamera: LinearLayout
+    private lateinit var btnQaEq: LinearLayout
+    private lateinit var btnQaAmbient: LinearLayout
+    private lateinit var btnQaObd: LinearLayout
+    private lateinit var btnQaThemes: LinearLayout
+    private lateinit var ivQaMaps: ImageView
+    private lateinit var ivQaCamera: ImageView
+    private lateinit var ivQaEq: ImageView
+    private lateinit var ivQaAmbient: ImageView
+    private lateinit var ivQaObd: ImageView
+    private lateinit var tvQaObdLabel: TextView
+    private lateinit var ivQaThemes: ImageView
+
+    private lateinit var widgetCardsRow: LinearLayout
+    private lateinit var widgetAppsSuggest: LinearLayout
+    private lateinit var widgetDriveMode: LinearLayout
+    private lateinit var widgetRamManager: LinearLayout
+    private lateinit var widgetQuickTools: LinearLayout
+    private lateinit var qaAppSlots: List<FrameLayout>
+    private lateinit var qaAppIcons: List<ImageView>
+    private lateinit var tvWidgetGearBadge: TextView
+    private lateinit var tvDriveModeLabel: TextView
+    private lateinit var tvRamValue: TextView
+    private lateinit var tvRamSub: TextView
+    private lateinit var btnWidgetAppMgr: TextView
+    private lateinit var btnUtilGauges: FrameLayout
+    private lateinit var btnUtilRadio: FrameLayout
+    private lateinit var btnUtilLspi: FrameLayout
+    private lateinit var btnUtilSettings: FrameLayout
+    private lateinit var ivUtilGauges: ImageView
+    private lateinit var ivUtilRadio: ImageView
+    private lateinit var ivUtilLspi: ImageView
+
     // Climate Controls
     private lateinit var dockClimate: LinearLayout
     private lateinit var dockClimateTemp: TextView
+    private lateinit var btnTempDown: TextView
+    private lateinit var btnTempUp: TextView
+    private lateinit var btnFanDown: TextView
+    private lateinit var btnFanUp: TextView
     private lateinit var fanBars: List<View>
     private lateinit var btnAc: TextView
     private lateinit var btnAuto: TextView
@@ -356,6 +400,8 @@ class MainActivity : Activity(), SensorEventListener {
         appDrawer = findViewById(R.id.app_drawer)
         tvDrawerTitle = findViewById(R.id.tv_drawer_title)
 
+        btnApBrand = findViewById(R.id.btn_ap_brand)
+        tvApBrandSub = findViewById(R.id.tv_ap_brand_sub)
         clock = findViewById(R.id.clock)
         dateView = findViewById(R.id.date)
         tvWifiStatus = findViewById(R.id.tv_wifi_status)
@@ -382,6 +428,7 @@ class MainActivity : Activity(), SensorEventListener {
         tvTotalKm = findViewById(R.id.tv_total_km)
 
         cardSpeed = findViewById(R.id.card_speed)
+        homeSpeedDial = findViewById(R.id.home_speed_dial)
         tvSpeedValue = findViewById(R.id.tv_speed_value)
         tvRpmValue = findViewById(R.id.tv_rpm_value)
         cardRange = findViewById(R.id.card_range)
@@ -424,8 +471,57 @@ class MainActivity : Activity(), SensorEventListener {
         btnScanDtc = findViewById(R.id.btn_toggle_washer)
         btnThemeGpsTile = findViewById(R.id.btn_toggle_defrost)
 
+        quickActionsStrip = findViewById(R.id.quick_actions_strip)
+        btnQaMaps = findViewById(R.id.btn_qa_maps)
+        btnQaCamera = findViewById(R.id.btn_qa_camera)
+        btnQaEq = findViewById(R.id.btn_qa_eq)
+        btnQaAmbient = findViewById(R.id.btn_qa_ambient)
+        btnQaObd = findViewById(R.id.btn_qa_obd)
+        btnQaThemes = findViewById(R.id.btn_qa_themes)
+        ivQaMaps = findViewById(R.id.iv_qa_maps)
+        ivQaCamera = findViewById(R.id.iv_qa_camera)
+        ivQaEq = findViewById(R.id.iv_qa_eq)
+        ivQaAmbient = findViewById(R.id.iv_qa_ambient)
+        ivQaObd = findViewById(R.id.iv_qa_obd)
+        tvQaObdLabel = findViewById(R.id.tv_qa_obd_label)
+        ivQaThemes = findViewById(R.id.iv_qa_themes)
+
+        widgetCardsRow = findViewById(R.id.widget_cards_row)
+        widgetAppsSuggest = findViewById(R.id.widget_apps_suggest)
+        widgetDriveMode = findViewById(R.id.widget_drive_mode)
+        widgetRamManager = findViewById(R.id.widget_ram_manager)
+        widgetQuickTools = findViewById(R.id.widget_quick_tools)
+        qaAppSlots = listOf(
+            findViewById(R.id.qa_app_slot_1),
+            findViewById(R.id.qa_app_slot_2),
+            findViewById(R.id.qa_app_slot_3),
+            findViewById(R.id.qa_app_slot_4)
+        )
+        qaAppIcons = listOf(
+            findViewById(R.id.qa_app_icon_1),
+            findViewById(R.id.qa_app_icon_2),
+            findViewById(R.id.qa_app_icon_3),
+            findViewById(R.id.qa_app_icon_4)
+        )
+        tvWidgetGearBadge = findViewById(R.id.tv_widget_gear_badge)
+        tvDriveModeLabel = findViewById(R.id.tv_drive_mode_label)
+        tvRamValue = findViewById(R.id.tv_ram_value)
+        tvRamSub = findViewById(R.id.tv_ram_sub)
+        btnWidgetAppMgr = findViewById(R.id.btn_widget_app_mgr)
+        btnUtilGauges = findViewById(R.id.btn_util_gauges)
+        btnUtilRadio = findViewById(R.id.btn_util_radio)
+        btnUtilLspi = findViewById(R.id.btn_util_lspi)
+        btnUtilSettings = findViewById(R.id.btn_util_settings)
+        ivUtilGauges = findViewById(R.id.iv_util_gauges)
+        ivUtilRadio = findViewById(R.id.iv_util_radio)
+        ivUtilLspi = findViewById(R.id.iv_util_lspi)
+
         dockClimate = findViewById(R.id.dock_climate)
         dockClimateTemp = findViewById(R.id.dock_climate_temp)
+        btnTempDown = findViewById(R.id.btn_temp_down)
+        btnTempUp = findViewById(R.id.btn_temp_up)
+        btnFanDown = findViewById(R.id.btn_fan_down)
+        btnFanUp = findViewById(R.id.btn_fan_up)
         fanBars = listOf(
             findViewById(R.id.fan_bar_1),
             findViewById(R.id.fan_bar_2),
@@ -456,6 +552,7 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun setupListeners() {
+        btnApBrand.setOnClickListener { showThemeAndTabletDialog() }
         findViewById<LinearLayout>(R.id.btn_wifi).setOnClickListener {
             openSystemSettings(Settings.ACTION_WIFI_SETTINGS)
         }
@@ -514,12 +611,76 @@ class MainActivity : Activity(), SensorEventListener {
             openSystemSettings(Settings.ACTION_SETTINGS)
         }
 
-        cardSpeed.setOnClickListener { requestGpsIfNeeded() }
+        cardSpeed.setOnClickListener {
+            if (isPro) {
+                startActivity(Intent(this, GaugeClusterActivity::class.java))
+            } else {
+                requestGpsIfNeeded()
+            }
+        }
+        cardSpeed.setOnLongClickListener {
+            requestGpsIfNeeded()
+            true
+        }
         cardRange.setOnClickListener { showAllSensorsDialog() }
 
         gearViews.forEach { (gear, view) ->
             view.setOnClickListener { selectGear(gear) }
         }
+
+        btnQaMaps.setOnClickListener { openAlgeriaMapsDialog() }
+        btnQaCamera.setOnClickListener {
+            if (!SpeedSafetyGuard.blockIfMoving(this, latestObd.speedKmh, gpsSpeedKmh)) {
+                startActivity(Intent(this, CameraActivity::class.java))
+            }
+        }
+        btnQaEq.setOnClickListener { openAudioEqualizerDialog() }
+        btnQaAmbient.setOnClickListener { openAmbientLightingDialog() }
+        btnQaAmbient.setOnLongClickListener {
+            toggleAmbientLighting()
+            true
+        }
+        btnQaObd.setOnClickListener {
+            if (!isPro) {
+                showAllSensorsDialog()
+            } else if (latestObd.connected) {
+                triggerDtcScan()
+            } else {
+                handleObdClick()
+            }
+        }
+        btnQaThemes.setOnClickListener {
+            if (isPro) showRealCarModelsDialog() else showThemeAndTabletDialog()
+        }
+        btnQaThemes.setOnLongClickListener {
+            showThemeAndTabletDialog()
+            true
+        }
+
+        qaAppSlots.forEachIndexed { idx, slot ->
+            slot.setOnClickListener { launchQaAppSlot(idx) }
+            slot.setOnLongClickListener {
+                showAppPicker("qa_app_${idx + 1}", "Épingler App Rapide ${idx + 1}")
+                true
+            }
+        }
+        widgetDriveMode.setOnClickListener { cycleDriveMode() }
+        widgetRamManager.setOnClickListener { optimizeRamAndRefresh() }
+        btnWidgetAppMgr.setOnClickListener { openDrawer() }
+        btnWidgetAppMgr.setOnLongClickListener {
+            openSystemSettings(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
+            true
+        }
+        btnUtilGauges.setOnClickListener {
+            if (isPro) {
+                startActivity(Intent(this, GaugeClusterActivity::class.java))
+            } else {
+                showAllSensorsDialog()
+            }
+        }
+        btnUtilRadio.setOnClickListener { showAlgerianRadioDialog(autoPlayIfIdle = false) }
+        btnUtilLspi.setOnClickListener { openLspiOverlay() }
+        btnUtilSettings.setOnClickListener { showThemeAndTabletDialog() }
 
         btnCapteurs.setOnClickListener {
             if (!isPro) {
@@ -547,19 +708,13 @@ class MainActivity : Activity(), SensorEventListener {
             true
         }
 
-        dockClimateTemp.setOnClickListener {
-            val current = prefs.getInt("climate_temp", 22)
-            val next = if (current >= 28) 18 else current + 1
-            prefs.edit().putInt("climate_temp", next).apply()
-            dockClimateTemp.text = "${next}°"
-        }
+        dockClimateTemp.setOnClickListener { adjustClimateTemp(+1) }
+        btnTempDown.setOnClickListener { adjustClimateTemp(-1) }
+        btnTempUp.setOnClickListener { adjustClimateTemp(+1) }
 
-        findViewById<LinearLayout>(R.id.btn_fan_bars).setOnClickListener {
-            val level = prefs.getInt("climate_fan", 2)
-            val next = if (level >= 6) 1 else level + 1
-            prefs.edit().putInt("climate_fan", next).apply()
-            renderFanBars(next)
-        }
+        findViewById<LinearLayout>(R.id.btn_fan_bars).setOnClickListener { adjustClimateFan(+1) }
+        btnFanDown.setOnClickListener { adjustClimateFan(-1) }
+        btnFanUp.setOnClickListener { adjustClimateFan(+1) }
 
         btnAc.setOnClickListener { toggleClimatePill("climate_ac", btnAc) }
         btnAuto.setOnClickListener { toggleClimatePill("climate_auto", btnAuto) }
@@ -649,10 +804,12 @@ class MainActivity : Activity(), SensorEventListener {
         tvRangeValue.text = "Capteurs GPS & Sys"
         (fuelFill.parent as? View)?.visibility = View.GONE
 
-        // Adapter les 3 tuiles bas-droite en mode Standard
+        // Adapter les 3 tuiles bas-droite + bande tactile en mode Standard
         (btnCapteurs.getChildAt(1) as? TextView)?.text = "GPS"
         (btnScanDtc.getChildAt(1) as? TextView)?.text = "Réglages"
         (btnThemeGpsTile.getChildAt(1) as? TextView)?.text = "Écran"
+        tvQaObdLabel.text = "Capteurs"
+        tvApBrandSub.text = "STANDARD"
     }
 
     private fun enforceStandardPaywallIfExpired() {
@@ -700,6 +857,8 @@ class MainActivity : Activity(), SensorEventListener {
         applyTabletProfile(activeProfile)
 
         selectGear(prefs.getString("gear", "P") ?: "P")
+        renderDriveMode()
+        refreshRamWidget()
         dockClimateTemp.text = "${prefs.getInt("climate_temp", 22)}°"
         renderFanBars(prefs.getInt("climate_fan", 2))
         renderClimatePill(btnAc, prefs.getBoolean("climate_ac", true))
@@ -749,6 +908,7 @@ class MainActivity : Activity(), SensorEventListener {
         updateClock()
         updateConnectivityStatus()
         updateBatteryInfo()
+        refreshRamWidget()
         refreshDashboardIndicators()
         updateTripCounters()
         loadApps()
@@ -1492,10 +1652,26 @@ class MainActivity : Activity(), SensorEventListener {
         listOf(
             cardSpeed, cardRange, cardHealth, cardBattery, cardTpms,
             btnCapteurs, btnScanDtc, btnThemeGpsTile,
+            widgetAppsSuggest, widgetDriveMode, widgetRamManager, widgetQuickTools,
             dockSlot1, dockSlot2, dockCarplay, dockClimate, dockAndroidAuto, dockRadio, dockAllApps
         ).forEach { v ->
             v.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 14f, density, resolvedIsDay, effective3D)
         }
+
+        btnApBrand.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 18f, density, resolvedIsDay, effective3D)
+        tvApBrandSub.setTextColor(accent)
+        listOf(btnQaMaps, btnQaCamera, btnQaEq, btnQaAmbient, btnQaObd, btnQaThemes).forEach { pill ->
+            pill.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 18f, density, resolvedIsDay, effective3D)
+        }
+        listOf(ivQaMaps, ivQaCamera, ivQaEq, ivQaAmbient, ivQaObd, ivQaThemes, ivUtilGauges, ivUtilRadio, ivUtilLspi).forEach { iv ->
+            iv.setColorFilter(accent)
+        }
+        btnWidgetAppMgr.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 12f, density, resolvedIsDay, effective3D, active = true)
+        btnWidgetAppMgr.setTextColor(if (resolvedIsDay) Color.parseColor("#0F172A") else Color.WHITE)
+
+        homeSpeedDial.accentColor = accent
+        homeSpeedDial.isDayMode = resolvedIsDay
+        homeSpeedDial.invalidate()
 
         apply3DCockpitPerspective(effective3D, density)
         applyDayNightTextPalette(cockpitHome, resolvedIsDay)
@@ -1505,6 +1681,7 @@ class MainActivity : Activity(), SensorEventListener {
         tvDrawerTitle.setTextColor(accent)
         fuelFill.setBackgroundColor(accent)
         renderFanBars(prefs.getInt("climate_fan", 2))
+        renderDriveMode()
 
         if (isPro && latestObd.connected) {
             btnObd.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 20f, density, resolvedIsDay, effective3D, active = true)
@@ -1550,6 +1727,7 @@ class MainActivity : Activity(), SensorEventListener {
         listOf(
             cardSpeed, cardRange, cardHealth, cardBattery, cardTpms,
             btnCapteurs, btnScanDtc, btnThemeGpsTile,
+            widgetAppsSuggest, widgetDriveMode, widgetRamManager, widgetQuickTools,
             dockSlot1, dockSlot2, dockCarplay, dockClimate, dockAndroidAuto, dockRadio, dockAllApps
         ).forEach { v ->
             v.elevation = elev
@@ -1588,6 +1766,12 @@ class MainActivity : Activity(), SensorEventListener {
                 dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
                     height = (48 * density).roundToInt()
                 }
+                quickActionsStrip.layoutParams = (quickActionsStrip.layoutParams as LinearLayout.LayoutParams).apply {
+                    height = (30 * density).roundToInt()
+                }
+                widgetCardsRow.layoutParams = (widgetCardsRow.layoutParams as LinearLayout.LayoutParams).apply {
+                    height = (48 * density).roundToInt()
+                }
                 setColumnWeights(26f, 48f, 26f)
             }
             TabletSizeProfile.LARGE -> {
@@ -1603,6 +1787,12 @@ class MainActivity : Activity(), SensorEventListener {
                 dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
                     height = (66 * density).roundToInt()
                 }
+                quickActionsStrip.layoutParams = (quickActionsStrip.layoutParams as LinearLayout.LayoutParams).apply {
+                    height = (38 * density).roundToInt()
+                }
+                widgetCardsRow.layoutParams = (widgetCardsRow.layoutParams as LinearLayout.LayoutParams).apply {
+                    height = (64 * density).roundToInt()
+                }
                 setColumnWeights(23f, 54f, 23f)
             }
             else -> {
@@ -1616,6 +1806,12 @@ class MainActivity : Activity(), SensorEventListener {
                 tvThemeBadge.setMaxWidth((120 * density).roundToInt())
                 tvVoiceBadge.setMaxWidth((84 * density).roundToInt())
                 dockBar.layoutParams = (dockBar.layoutParams as LinearLayout.LayoutParams).apply {
+                    height = (56 * density).roundToInt()
+                }
+                quickActionsStrip.layoutParams = (quickActionsStrip.layoutParams as LinearLayout.LayoutParams).apply {
+                    height = (34 * density).roundToInt()
+                }
+                widgetCardsRow.layoutParams = (widgetCardsRow.layoutParams as LinearLayout.LayoutParams).apply {
                     height = (56 * density).roundToInt()
                 }
                 setColumnWeights(24f, 52f, 24f)
@@ -2287,9 +2483,11 @@ class MainActivity : Activity(), SensorEventListener {
             gpsSpeedKmh
         }
         tvSpeedValue.text = spd?.toString() ?: "—"
+        homeSpeedDial.speedKmh = spd
+        homeSpeedDial.rpmValue = if (isPro && latestObd.connected) latestObd.rpm else null
 
         if (!isPro) {
-            val srcText = if (gpsSpeedKmh != null) "Vitesse GPS · Actif" else "Toucher pour activer GPS"
+            val srcText = if (gpsSpeedKmh != null) "Vitesse GPS · Actif" else "Toucher pour GPS"
             tvRpmValue.text = srcText
             return
         }
@@ -2621,6 +2819,7 @@ class MainActivity : Activity(), SensorEventListener {
             tvBatteryValue.setTextColor(if (resolvedIsDay) Color.parseColor("#0F172A") else Color.WHITE)
         }
         refreshDashboardIndicators()
+        refreshRamWidget()
     }
 
     private fun updateTripCounters() {
@@ -2712,6 +2911,68 @@ class MainActivity : Activity(), SensorEventListener {
                 tv.setTextColor(idleTxt)
             }
         }
+        tvWidgetGearBadge.text = selected
+        tvWidgetGearBadge.background = CockpitThemes.buildCardDrawable(activeTheme, accentHex, 10f, density, resolvedIsDay, is3DMode, active = true)
+        tvWidgetGearBadge.setTextColor(activeTxt)
+    }
+
+    private fun adjustClimateTemp(delta: Int) {
+        val current = prefs.getInt("climate_temp", 22)
+        val next = (current + delta).coerceIn(16, 30)
+        prefs.edit().putInt("climate_temp", next).apply()
+        dockClimateTemp.text = "${next}°"
+    }
+
+    private fun adjustClimateFan(delta: Int) {
+        val current = prefs.getInt("climate_fan", 2)
+        val next = (current + delta).coerceIn(1, 6)
+        prefs.edit().putInt("climate_fan", next).apply()
+        renderFanBars(next)
+    }
+
+    private fun cycleDriveMode() {
+        val modes = listOf("CONFORT", "ÉCO", "SPORT")
+        val cur = prefs.getString("drive_mode", "CONFORT") ?: "CONFORT"
+        val next = modes[(modes.indexOf(cur) + 1) % modes.size]
+        prefs.edit().putString("drive_mode", next).apply()
+        if (isPro) {
+            val style = if (next == "SPORT") DrivingStyle.SPORT else DrivingStyle.CALM
+            engineSound.drivingStyle = style
+            prefs.edit().putString("engine_style", style.id).apply()
+        }
+        renderDriveMode()
+        Toast.makeText(this, "Mode conduite : $next", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun renderDriveMode() {
+        val mode = prefs.getString("drive_mode", "CONFORT") ?: "CONFORT"
+        tvDriveModeLabel.text = mode
+        val clr = when (mode) {
+            "SPORT" -> Color.parseColor("#FB7185")
+            "ÉCO" -> Color.parseColor("#10B981")
+            else -> Color.parseColor(if (isPro) currentAccentHex() else "#22D3EE")
+        }
+        tvDriveModeLabel.setTextColor(clr)
+    }
+
+    private fun refreshRamWidget() {
+        try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+            val mi = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            val availGb = mi.availMem / (1024f * 1024f * 1024f)
+            val totalGb = (mi.totalMem / (1024f * 1024f * 1024f)).coerceAtLeast(0.5f)
+            val freePct = ((mi.availMem * 100L) / mi.totalMem.coerceAtLeast(1L)).toInt()
+            tvRamValue.text = String.format(Locale.US, "%.1f Go", availGb)
+            tvRamSub.text = "Libre $freePct% / ${String.format(Locale.US, "%.0f", totalGb)} Go"
+        } catch (_: Exception) {}
+    }
+
+    private fun optimizeRamAndRefresh() {
+        val before = tvRamValue.text.toString()
+        System.gc()
+        refreshRamWidget()
+        Toast.makeText(this, "Mémoire actualisée ($before → ${tvRamValue.text})", Toast.LENGTH_SHORT).show()
     }
 
     private fun toggleClimatePill(key: String, tv: TextView) {
@@ -2828,6 +3089,45 @@ class MainActivity : Activity(), SensorEventListener {
 
         val aa = resolveSlotApp("dock_aa", AA_KEYWORDS)
         tvAaStatus.text = aa?.label ?: getString(R.string.status_disconnected)
+
+        refreshQaAppSlots()
+    }
+
+    private fun resolveQaSlotApp(index: Int): AppItem? {
+        val key = "qa_app_${index + 1}"
+        val kw = QA_SLOT_KEYWORDS.getOrNull(index) ?: emptyList()
+        return resolveSlotApp(key, kw) ?: allApps.getOrNull(index)
+    }
+
+    private fun refreshQaAppSlots() {
+        val fallbackDrawables = listOf(
+            R.drawable.ic_map,
+            R.drawable.ic_radio,
+            R.drawable.ic_carplay,
+            R.drawable.ic_apps_grid
+        )
+        val accent = Color.parseColor(if (isPro) currentAccentHex() else "#22D3EE")
+        qaAppIcons.forEachIndexed { idx, iv ->
+            val app = resolveQaSlotApp(idx)
+            if (app != null) {
+                iv.clearColorFilter()
+                iv.setImageDrawable(app.icon)
+            } else {
+                iv.setImageResource(fallbackDrawables[idx])
+                iv.setColorFilter(accent)
+            }
+        }
+    }
+
+    private fun launchQaAppSlot(index: Int) {
+        val target = resolveQaSlotApp(index)
+        if (target != null) {
+            startApp(target)
+        } else if (index == 3) {
+            openDrawer()
+        } else {
+            showAppPicker("qa_app_${index + 1}", "Épingler App Rapide ${index + 1}")
+        }
     }
 
     private fun launchDockSlot(prefKey: String, keywords: List<String>, title: String) {
@@ -3044,6 +3344,12 @@ class MainActivity : Activity(), SensorEventListener {
         private val COOLRAY_VOICE_KEYWORDS = listOf(
             "coolrayvoice", "coolray voice", "coolray_voice", "coolray",
             "ecarx.voice", "geely.voice", "aispeech", "iflytek", "txz"
+        )
+        private val QA_SLOT_KEYWORDS = listOf(
+            listOf("waze", "maps", "organicmaps", "osmand", "navi"),
+            listOf("youtube", "smarttube", "newpipe", "vlc", "mxtech"),
+            listOf("spotify", "spotube", "outertune", "music", "radiodroid"),
+            listOf("chrome", "browser", "dialer", "contacts", "settings")
         )
     }
 

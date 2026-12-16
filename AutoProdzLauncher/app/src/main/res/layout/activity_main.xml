@@ -16,12 +16,64 @@
         android:paddingRight="14dp"
         android:paddingBottom="10dp">
 
-        <!-- BARRE HAUTE : HORLOGE · WI-FI · BLUETOOTH · OBD2 PRO · THÈME/ÉCRAN · TRAJET / TOTAL -->
+        <!-- BARRE HAUTE : LOGO AP · HORLOGE · WI-FI · BLUETOOTH · OBD2 PRO · THÈME/ÉCRAN · TRAJET / TOTAL -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
+
+            <!-- Monogramme AP AutoProdz -->
+            <LinearLayout
+                android:id="@+id/btn_ap_brand"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/glass_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="6dp"
+                android:paddingTop="3dp"
+                android:paddingRight="9dp"
+                android:paddingBottom="3dp">
+
+                <ImageView
+                    android:id="@+id/iv_ap_logo"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:contentDescription="@string/brand_badge"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_ap_logo" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tv_ap_brand_title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:letterSpacing="0.06"
+                        android:tag="txt_primary"
+                        android:text="AUTOPRO"
+                        android:textColor="@color/texte"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_ap_brand_sub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:text="COCKPIT"
+                        android:textColor="@color/accent"
+                        android:textSize="8sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -35,7 +87,7 @@
                     android:includeFontPadding="false"
                     android:tag="txt_primary"
                     android:textColor="@color/texte"
-                    android:textSize="30sp"
+                    android:textSize="28sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -389,12 +441,12 @@
             android:id="@+id/center_columns"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="6dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
             android:layout_weight="1"
             android:orientation="horizontal">
 
-            <!-- COLONNE GAUCHE : VITESSE / RÉGIME & CARBURANT / CAPTEURS -->
+            <!-- COLONNE GAUCHE : CADRAN CIRCULAIRE LIVE + CARBURANT / CAPTEURS -->
             <LinearLayout
                 android:id="@+id/col_left"
                 android:layout_width="0dp"
@@ -402,59 +454,42 @@
                 android:layout_weight="24"
                 android:orientation="vertical">
 
-                <!-- Carte Vitesse & RPM ECU -->
+                <!-- Carte Cadran Vitesse Circulaire & RPM ECU -->
                 <LinearLayout
                     android:id="@+id/card_speed"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_marginBottom="8dp"
-                    android:layout_weight="1"
+                    android:layout_marginBottom="6dp"
+                    android:layout_weight="1.35"
                     android:background="@drawable/glass_card"
+                    android:gravity="center_horizontal"
                     android:orientation="vertical"
-                    android:padding="11dp">
+                    android:padding="8dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:tag="txt_secondary"
-                        android:text="@string/speed_title"
-                        android:textColor="@color/texte_discret"
-                        android:textSize="11sp" />
-
-                    <LinearLayout
+                    <dz.autoprodz.launcher.HomeSpeedDialView
+                        android:id="@+id/home_speed_dial"
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
-                        android:layout_weight="1"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_weight="1" />
 
-                        <TextView
-                            android:id="@+id/tv_speed_value"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:includeFontPadding="false"
-                            android:tag="txt_primary"
-                            android:text="—"
-                            android:textColor="@color/texte"
-                            android:textSize="32sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:layout_marginTop="6dp"
-                            android:tag="txt_secondary"
-                            android:text="@string/unit_kmh"
-                            android:textColor="@color/texte_discret"
-                            android:textSize="11sp" />
-                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/tv_speed_value"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:tag="txt_primary"
+                        android:text="—"
+                        android:textColor="@color/texte"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/tv_rpm_value"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
+                        android:gravity="center"
                         android:maxLines="1"
                         android:text="RPM : —  ·  GPS prêt"
                         android:textColor="@color/accent"
@@ -467,10 +502,10 @@
                     android:id="@+id/card_range"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="1"
+                    android:layout_weight="0.85"
                     android:background="@drawable/glass_card"
                     android:orientation="vertical"
-                    android:padding="11dp">
+                    android:padding="9dp">
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -1083,11 +1118,525 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- BANDEAU RACCOURCIS TACTILES VISIBLES (MAPS · CAMÉRA 360 · SONO EQ · AMBIANCE · OBD/DTC · THÈMES) -->
+        <LinearLayout
+            android:id="@+id/quick_actions_strip"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:layout_marginBottom="6dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/btn_qa_maps"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/glass_pill"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
+
+                <ImageView
+                    android:id="@+id/iv_qa_maps"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="Maps DZ"
+                    android:src="@drawable/ic_map"
+                    android:tint="@color/accent" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:tag="txt_primary"
+                    android:text="Maps DZ"
+                    android:textColor="@color/texte"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btn_qa_camera"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/glass_pill"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
+
+                <ImageView
+                    android:id="@+id/iv_qa_camera"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="Caméra 360"
+                    android:src="@drawable/ic_camera"
+                    android:tint="@color/accent" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:tag="txt_primary"
+                    android:text="Cam 360°"
+                    android:textColor="@color/texte"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btn_qa_eq"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/glass_pill"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
+
+                <ImageView
+                    android:id="@+id/iv_qa_eq"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="Sono EQ"
+                    android:src="@drawable/ic_equalizer"
+                    android:tint="@color/accent" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:tag="txt_primary"
+                    android:text="Sono EQ"
+                    android:textColor="@color/texte"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btn_qa_ambient"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/glass_pill"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
+
+                <ImageView
+                    android:id="@+id/iv_qa_ambient"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="Ambiance"
+                    android:src="@drawable/ic_ambient"
+                    android:tint="@color/accent" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:tag="txt_primary"
+                    android:text="Ambiance"
+                    android:textColor="@color/texte"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btn_qa_obd"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/glass_pill"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
+
+                <ImageView
+                    android:id="@+id/iv_qa_obd"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="OBD / Capteurs"
+                    android:src="@drawable/ic_obd"
+                    android:tint="@color/accent" />
+
+                <TextView
+                    android:id="@+id/tv_qa_obd_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:tag="txt_primary"
+                    android:text="OBD / DTC"
+                    android:textColor="@color/texte"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btn_qa_themes"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/glass_pill"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp">
+
+                <ImageView
+                    android:id="@+id/iv_qa_themes"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:contentDescription="Thèmes 3D"
+                    android:src="@drawable/ic_steering"
+                    android:tint="@color/accent" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:tag="txt_primary"
+                    android:text="Modèles"
+                    android:textColor="@color/texte"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- RANGÉE DES 4 WIDGETS TACTILES : APPS RAPIDES · MODE CONDUITE · RAM & APPS · OUTILS AP -->
+        <LinearLayout
+            android:id="@+id/widget_cards_row"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="6dp"
+            android:orientation="horizontal">
+
+            <!-- Widget 1 : 4 Applications Rapides -->
+            <LinearLayout
+                android:id="@+id/widget_apps_suggest"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1.15"
+                android:background="@drawable/glass_card"
+                android:orientation="vertical"
+                android:paddingLeft="8dp"
+                android:paddingTop="4dp"
+                android:paddingRight="8dp"
+                android:paddingBottom="4dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:tag="txt_secondary"
+                    android:text="Apps Rapides"
+                    android:textColor="@color/texte_discret"
+                    android:textSize="8sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <FrameLayout
+                        android:id="@+id/qa_app_slot_1"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:padding="2dp">
+
+                        <ImageView
+                            android:id="@+id/qa_app_icon_1"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="App 1"
+                            android:src="@drawable/ic_map" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/qa_app_slot_2"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:padding="2dp">
+
+                        <ImageView
+                            android:id="@+id/qa_app_icon_2"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="App 2"
+                            android:src="@drawable/ic_radio" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/qa_app_slot_3"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:padding="2dp">
+
+                        <ImageView
+                            android:id="@+id/qa_app_icon_3"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="App 3"
+                            android:src="@drawable/ic_carplay" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/qa_app_slot_4"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:padding="2dp">
+
+                        <ImageView
+                            android:id="@+id/qa_app_icon_4"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="App 4"
+                            android:src="@drawable/ic_apps_grid" />
+                    </FrameLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Widget 2 : Mode de Conduite & Rapport -->
+            <LinearLayout
+                android:id="@+id/widget_drive_mode"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="0.95"
+                android:background="@drawable/glass_card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp">
+
+                <TextView
+                    android:id="@+id/tv_widget_gear_badge"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="@drawable/glass_pill_selected"
+                    android:gravity="center"
+                    android:text="P"
+                    android:textColor="@color/texte"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:tag="txt_secondary"
+                        android:text="Mode Conduite"
+                        android:textColor="@color/texte_discret"
+                        android:textSize="8sp" />
+
+                    <TextView
+                        android:id="@+id/tv_drive_mode_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="CONFORT"
+                        android:textColor="@color/accent"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Widget 3 : Mémoire RAM & Gestionnaire d'Apps -->
+            <LinearLayout
+                android:id="@+id/widget_ram_manager"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1.05"
+                android:background="@drawable/glass_card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="10dp"
+                android:paddingRight="8dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tv_ram_value"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:tag="txt_primary"
+                        android:text="2.4 Go"
+                        android:textColor="@color/texte"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_ram_sub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:tag="txt_secondary"
+                        android:text="RAM libre · Optimiser"
+                        android:textColor="@color/texte_discret"
+                        android:textSize="8sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btn_widget_app_mgr"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:background="@drawable/glass_pill_selected"
+                    android:gravity="center"
+                    android:paddingLeft="9dp"
+                    android:paddingRight="9dp"
+                    android:text="APPS"
+                    android:textColor="@color/texte"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Widget 4 : Outils Cockpit AP (Jauges · Radio · LSPI · Menu AP) -->
+            <LinearLayout
+                android:id="@+id/widget_quick_tools"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1.05"
+                android:background="@drawable/glass_card"
+                android:orientation="vertical"
+                android:paddingLeft="8dp"
+                android:paddingTop="4dp"
+                android:paddingRight="8dp"
+                android:paddingBottom="4dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:tag="txt_secondary"
+                    android:text="Outils AP"
+                    android:textColor="@color/texte_discret"
+                    android:textSize="8sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <FrameLayout
+                        android:id="@+id/btn_util_gauges"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1">
+
+                        <ImageView
+                            android:id="@+id/iv_util_gauges"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="Jauges"
+                            android:src="@drawable/ic_gauge"
+                            android:tint="@color/accent" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/btn_util_radio"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1">
+
+                        <ImageView
+                            android:id="@+id/iv_util_radio"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="Radio DZ"
+                            android:src="@drawable/ic_radio"
+                            android:tint="@color/accent" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/btn_util_lspi"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1">
+
+                        <ImageView
+                            android:id="@+id/iv_util_lspi"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="LSPI 1.5T"
+                            android:src="@drawable/ic_obd"
+                            android:tint="@color/accent" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/btn_util_settings"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1">
+
+                        <ImageView
+                            android:id="@+id/iv_util_settings"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="Menu AP"
+                            android:src="@drawable/ic_ap_logo" />
+                    </FrameLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- DOCK INFÉRIEUR : APPS ÉPINGLÉES · CARPLAY · CLIM / TEMP EXT · ANDROID AUTO · RADIO · GRILLE APPS -->
         <LinearLayout
             android:id="@+id/dock_bar"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="54dp"
             android:orientation="horizontal">
 
             <!-- Dock Slot 1 -->
@@ -1202,29 +1751,52 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Barre Climatisation / Température Extérieure ECU -->
+            <!-- Barre Climatisation / Température Extérieure ECU avec flèches tactiles -->
             <LinearLayout
                 android:id="@+id/dock_climate"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_marginEnd="6dp"
-                android:layout_weight="3.0"
+                android:layout_weight="3.1"
                 android:background="@drawable/glass_card"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp">
+                android:paddingLeft="6dp"
+                android:paddingRight="8dp">
+
+                <TextView
+                    android:id="@+id/btn_temp_down"
+                    android:layout_width="22dp"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:tag="txt_secondary"
+                    android:text="‹"
+                    android:textColor="@color/texte_discret"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/dock_climate_temp"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:paddingLeft="4dp"
-                    android:paddingRight="8dp"
+                    android:paddingLeft="2dp"
+                    android:paddingRight="2dp"
                     android:tag="txt_primary"
                     android:text="22°"
                     android:textColor="@color/texte"
-                    android:textSize="20sp"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btn_temp_up"
+                    android:layout_width="22dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="4dp"
+                    android:gravity="center"
+                    android:tag="txt_secondary"
+                    android:text="›"
+                    android:textColor="@color/texte_discret"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
@@ -1235,61 +1807,90 @@
                     android:orientation="vertical">
 
                     <LinearLayout
-                        android:id="@+id/btn_fan_bars"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:gravity="bottom|center_vertical"
-                        android:orientation="horizontal"
-                        android:padding="2dp">
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                        <ImageView
-                            android:layout_width="14dp"
-                            android:layout_height="14dp"
-                            android:layout_marginEnd="6dp"
-                            android:contentDescription="@string/climate_auto"
-                            android:src="@drawable/ic_climate_fan"
-                            android:tint="@color/texte" />
+                        <TextView
+                            android:id="@+id/btn_fan_down"
+                            android:layout_width="18dp"
+                            android:layout_height="20dp"
+                            android:gravity="center"
+                            android:tag="txt_secondary"
+                            android:text="‹"
+                            android:textColor="@color/texte_discret"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
 
-                        <View
-                            android:id="@+id/fan_bar_1"
-                            android:layout_width="4dp"
-                            android:layout_height="6dp"
-                            android:layout_marginEnd="3dp"
-                            android:background="#22D3EE" />
+                        <LinearLayout
+                            android:id="@+id/btn_fan_bars"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="bottom|center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="2dp">
 
-                        <View
-                            android:id="@+id/fan_bar_2"
-                            android:layout_width="4dp"
-                            android:layout_height="8dp"
-                            android:layout_marginEnd="3dp"
-                            android:background="#22D3EE" />
+                            <ImageView
+                                android:layout_width="13dp"
+                                android:layout_height="13dp"
+                                android:layout_marginEnd="5dp"
+                                android:contentDescription="@string/climate_auto"
+                                android:src="@drawable/ic_climate_fan"
+                                android:tint="@color/texte" />
 
-                        <View
-                            android:id="@+id/fan_bar_3"
-                            android:layout_width="4dp"
-                            android:layout_height="10dp"
-                            android:layout_marginEnd="3dp"
-                            android:background="#33FFFFFF" />
+                            <View
+                                android:id="@+id/fan_bar_1"
+                                android:layout_width="4dp"
+                                android:layout_height="6dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="#22D3EE" />
 
-                        <View
-                            android:id="@+id/fan_bar_4"
-                            android:layout_width="4dp"
-                            android:layout_height="12dp"
-                            android:layout_marginEnd="3dp"
-                            android:background="#33FFFFFF" />
+                            <View
+                                android:id="@+id/fan_bar_2"
+                                android:layout_width="4dp"
+                                android:layout_height="8dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="#22D3EE" />
 
-                        <View
-                            android:id="@+id/fan_bar_5"
-                            android:layout_width="4dp"
-                            android:layout_height="14dp"
-                            android:layout_marginEnd="3dp"
-                            android:background="#33FFFFFF" />
+                            <View
+                                android:id="@+id/fan_bar_3"
+                                android:layout_width="4dp"
+                                android:layout_height="10dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="#33FFFFFF" />
 
-                        <View
-                            android:id="@+id/fan_bar_6"
-                            android:layout_width="4dp"
-                            android:layout_height="16dp"
-                            android:background="#33FFFFFF" />
+                            <View
+                                android:id="@+id/fan_bar_4"
+                                android:layout_width="4dp"
+                                android:layout_height="12dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="#33FFFFFF" />
+
+                            <View
+                                android:id="@+id/fan_bar_5"
+                                android:layout_width="4dp"
+                                android:layout_height="14dp"
+                                android:layout_marginEnd="2dp"
+                                android:background="#33FFFFFF" />
+
+                            <View
+                                android:id="@+id/fan_bar_6"
+                                android:layout_width="4dp"
+                                android:layout_height="16dp"
+                                android:background="#33FFFFFF" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/btn_fan_up"
+                            android:layout_width="18dp"
+                            android:layout_height="20dp"
+                            android:gravity="center"
+                            android:tag="txt_secondary"
+                            android:text="›"
+                            android:textColor="@color/texte_discret"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
 
                     <LinearLayout
