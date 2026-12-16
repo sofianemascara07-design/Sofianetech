@@ -129,6 +129,7 @@ object DtcDictionary {
             wmi3 == "LVV" -> "Chery"
             wmi3 == "LGW" -> "Haval / Great Wall"
             wmi3 == "LC0" || wmi3 == "LGX" -> "BYD"
+            wmi3 == "LMG" -> "GAC Trumpchi"
             wmi3 == "LSJ" -> "MG Motor"
             wmi3 in listOf("KMH", "TMA", "MAL") -> "Hyundai"
             wmi3 in listOf("KNA", "KND", "U5Y") -> "Kia"

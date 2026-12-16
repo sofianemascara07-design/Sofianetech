@@ -315,6 +315,21 @@ object CockpitThemes {
             cardBottomHex = "#8014080A",
             cardStrokeHex = "#40EF4444",
             carDrawableRes = R.drawable.car_psa_emerald
+        ),
+        CockpitCarTheme(
+            id = "gac_gs3",
+            title = "GAC GS3 Emzoom R-Style",
+            subtitle = "Ardoise Métal & Orange R-Style",
+            badge = "GAC · GS3 R",
+            topBgHex = "#0B0E14",
+            centerMistHex = "#182231",
+            bottomBgHex = "#07090E",
+            glowHex = "#4DF97316",
+            accentHex = "#F97316",
+            cardTopHex = "#5E1C2636",
+            cardBottomHex = "#800E141E",
+            cardStrokeHex = "#45F97316",
+            carDrawableRes = R.drawable.car_gac_gs3
         )
     )
 
@@ -344,6 +359,7 @@ object CockpitThemes {
             "#3B82F6" -> "#1D4ED8"
             "#06B6D4" -> "#0E7490"
             "#FB923C" -> "#C2410C"
+            "#F97316" -> "#C2410C"
             "#F43F5E" -> "#BE123C"
             "#84CC16" -> "#4D7C0F"
             "#60A5FA" -> "#1D4ED8"

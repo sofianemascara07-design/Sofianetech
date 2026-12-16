@@ -211,6 +211,16 @@ object CarModelStore {
             fileName = "toyota_gr.png",
             downloadUrl = "${HOSTING_BASE}toyota_gr.png",
             builtinDrawableRes = R.drawable.car_psa_emerald
+        ),
+        CarModelEntry(
+            id = "gac_gs3",
+            name = "GAC GS3 Emzoom R-Style",
+            brand = "GAC",
+            category = "SUV R-Style · Inclus",
+            themeId = "gac_gs3",
+            fileName = "gac_gs3.png",
+            downloadUrl = "${HOSTING_BASE}gac_gs3.png",
+            builtinDrawableRes = R.drawable.car_gac_gs3
         )
     )
 
@@ -241,6 +251,7 @@ object CarModelStore {
                                 id == "bmw_msport" || builtinName == "car_bmw_m" -> R.drawable.car_bmw_m
                                 id == "bmw_laser_x6" || builtinName == "car_bmw_laser" -> R.drawable.car_bmw_laser
                                 id == "audi_rs_q8" || builtinName == "car_audi_rs" -> R.drawable.car_audi_rs
+                                id == "gac_gs3" || builtinName == "car_gac_gs3" -> R.drawable.car_gac_gs3
                                 builtinName == "hero_car_suv" || builtinName == "vec_car_suv" -> R.drawable.hero_car_suv
                                 builtinName == "car_vag_r" || builtinName == "vec_car_hatchback" -> R.drawable.car_vag_r
                                 builtinName == "car_renault_amber" || builtinName == "vec_car_sedan" -> R.drawable.car_renault_amber

@@ -153,6 +153,15 @@
       "themeId": "toyota_gr",
       "file": "toyota_gr.png",
       "builtinDrawable": "car_psa_emerald"
+    },
+    {
+      "id": "gac_gs3",
+      "name": "GAC GS3 Emzoom R-Style",
+      "brand": "GAC",
+      "category": "SUV R-Style",
+      "themeId": "gac_gs3",
+      "file": "gac_gs3.png",
+      "builtinDrawable": "car_gac_gs3"
     }
   ]
 }
