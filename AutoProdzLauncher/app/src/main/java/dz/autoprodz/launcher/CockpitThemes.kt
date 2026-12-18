@@ -330,6 +330,21 @@ object CockpitThemes {
             cardBottomHex = "#800E141E",
             cardStrokeHex = "#45F97316",
             carDrawableRes = R.drawable.car_gac_gs3
+        ),
+        CockpitCarTheme(
+            id = "byd_qin",
+            title = "BYD Qin Plus DM-i / Seal / Han",
+            subtitle = "Titane Argent & Bleu DiLink EV",
+            badge = "BYD · QIN PLUS",
+            topBgHex = "#060D1A",
+            centerMistHex = "#101E33",
+            bottomBgHex = "#040811",
+            glowHex = "#4D38BDF8",
+            accentHex = "#38BDF8",
+            cardTopHex = "#5E122238",
+            cardBottomHex = "#80091220",
+            cardStrokeHex = "#4538BDF8",
+            carDrawableRes = R.drawable.car_byd_qin
         )
     )
 

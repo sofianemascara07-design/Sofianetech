@@ -221,6 +221,16 @@ object CarModelStore {
             fileName = "gac_gs3.png",
             downloadUrl = "${HOSTING_BASE}gac_gs3.png",
             builtinDrawableRes = R.drawable.car_gac_gs3
+        ),
+        CarModelEntry(
+            id = "byd_qin",
+            name = "BYD Qin Plus DM-i / Seal",
+            brand = "BYD",
+            category = "Berline DM-i · Inclus",
+            themeId = "byd_qin",
+            fileName = "byd_qin.png",
+            downloadUrl = "${HOSTING_BASE}byd_qin.png",
+            builtinDrawableRes = R.drawable.car_byd_qin
         )
     )
 
@@ -252,6 +262,7 @@ object CarModelStore {
                                 id == "bmw_laser_x6" || builtinName == "car_bmw_laser" -> R.drawable.car_bmw_laser
                                 id == "audi_rs_q8" || builtinName == "car_audi_rs" -> R.drawable.car_audi_rs
                                 id == "gac_gs3" || builtinName == "car_gac_gs3" -> R.drawable.car_gac_gs3
+                                id == "byd_qin" || builtinName == "car_byd_qin" -> R.drawable.car_byd_qin
                                 builtinName == "hero_car_suv" || builtinName == "vec_car_suv" -> R.drawable.hero_car_suv
                                 builtinName == "car_vag_r" || builtinName == "vec_car_hatchback" -> R.drawable.car_vag_r
                                 builtinName == "car_renault_amber" || builtinName == "vec_car_sedan" -> R.drawable.car_renault_amber

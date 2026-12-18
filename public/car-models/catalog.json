@@ -162,6 +162,15 @@
       "themeId": "gac_gs3",
       "file": "gac_gs3.png",
       "builtinDrawable": "car_gac_gs3"
+    },
+    {
+      "id": "byd_qin",
+      "name": "BYD Qin Plus DM-i / Seal",
+      "brand": "BYD",
+      "category": "Berline DM-i",
+      "themeId": "byd_qin",
+      "file": "byd_qin.png",
+      "builtinDrawable": "car_byd_qin"
     }
   ]
 }

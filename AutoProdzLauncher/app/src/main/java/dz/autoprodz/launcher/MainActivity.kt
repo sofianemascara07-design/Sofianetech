@@ -245,6 +245,28 @@ class MainActivity : Activity(), SensorEventListener {
     // Hardware & ECU state
     private lateinit var obdClient: Obd2ProClient
     private var latestObd = ObdTelemetry()
+    private var latestDirectVehicle = OemVehicleBridge.DirectVehicleTelemetry()
+    private var directApiAvailableChecked = false
+    private var directApiSupported = false
+    private var directPollActive = false
+    private val directTelemetryRunnable = object : Runnable {
+        override fun run() {
+            if (!directPollActive) return
+            if (OemVehicleBridge.isDirectTelemetryEnabled(prefs) && !latestObd.connected && (!directApiAvailableChecked || directApiSupported)) {
+                thread(name = "oem-direct-poll") {
+                    val snap = OemVehicleBridge.readDirectTelemetry(this@MainActivity)
+                    directApiAvailableChecked = true
+                    directApiSupported = snap.bydApiDetected || snap.carApiDetected
+                    uiHandler.post {
+                        if (!isFinishing && directPollActive) {
+                            applyDirectTelemetry(snap)
+                        }
+                    }
+                }
+            }
+            uiHandler.postDelayed(this, 1500L)
+        }
+    }
     private lateinit var tpmsClient: TpmsLiteClient
     private var latestTpms: Map<TirePos, TireReading> = emptyMap()
     private var sensorManager: SensorManager? = null
@@ -664,7 +686,19 @@ class MainActivity : Activity(), SensorEventListener {
                 true
             }
         }
-        widgetDriveMode.setOnClickListener { cycleDriveMode() }
+        widgetDriveMode.setOnClickListener {
+            if (OemVehicleBridge.isEnabled(prefs) && OemVehicleBridge.isModeOpenOnTap(prefs)) {
+                if (!OemVehicleBridge.openModeApp(this, prefs, oemAppEntries(), notifyMissing = false)) {
+                    openOemBridgeConfig()
+                }
+            } else {
+                cycleDriveMode()
+            }
+        }
+        widgetDriveMode.setOnLongClickListener {
+            openOemBridgeConfig()
+            true
+        }
         widgetRamManager.setOnClickListener { optimizeRamAndRefresh() }
         btnWidgetAppMgr.setOnClickListener { openDrawer() }
         btnWidgetAppMgr.setOnLongClickListener {
@@ -708,7 +742,24 @@ class MainActivity : Activity(), SensorEventListener {
             true
         }
 
+        dockClimate.setOnClickListener {
+            if (OemVehicleBridge.isEnabled(prefs)) {
+                if (!OemVehicleBridge.openAcApp(this, prefs, oemAppEntries(), notifyMissing = false)) {
+                    openOemBridgeConfig()
+                }
+            } else {
+                openOemBridgeConfig()
+            }
+        }
+        dockClimate.setOnLongClickListener {
+            openOemBridgeConfig()
+            true
+        }
         dockClimateTemp.setOnClickListener { adjustClimateTemp(+1) }
+        dockClimateTemp.setOnLongClickListener {
+            openOemBridgeConfig()
+            true
+        }
         btnTempDown.setOnClickListener { adjustClimateTemp(-1) }
         btnTempUp.setOnClickListener { adjustClimateTemp(+1) }
 
@@ -771,8 +822,17 @@ class MainActivity : Activity(), SensorEventListener {
     /** Envoie vitesse, régime et pédale au son moteur et à la lumière d'ambiance réactive. */
     private fun feedEngine() {
         val o = latestObd
-        val spd = if (o.connected && o.speedKmh != null) o.speedKmh else gpsSpeedKmh
-        val rpm = if (o.connected) o.rpm else null
+        val d = latestDirectVehicle
+        val spd = when {
+            o.connected && o.speedKmh != null -> o.speedKmh
+            d.speedKmh != null -> d.speedKmh
+            else -> gpsSpeedKmh
+        }
+        val rpm = when {
+            o.connected && o.rpm != null -> o.rpm
+            d.rpm != null -> d.rpm
+            else -> null
+        }
         AmbientLightingController.updateTelemetry(rpm, spd)
         if (!isPro) return
         engineSound.update(
@@ -780,6 +840,72 @@ class MainActivity : Activity(), SensorEventListener {
             rpm,
             if (o.connected) o.throttlePct else null
         )
+    }
+
+    private fun startDirectTelemetryPolling() {
+        if (!OemVehicleBridge.isDirectTelemetryEnabled(prefs)) {
+            stopDirectTelemetryPolling()
+            return
+        }
+        if (directPollActive) return
+        directPollActive = true
+        directApiAvailableChecked = false
+        uiHandler.removeCallbacks(directTelemetryRunnable)
+        uiHandler.post(directTelemetryRunnable)
+    }
+
+    private fun stopDirectTelemetryPolling() {
+        directPollActive = false
+        uiHandler.removeCallbacks(directTelemetryRunnable)
+    }
+
+    private fun applyDirectTelemetry(d: OemVehicleBridge.DirectVehicleTelemetry) {
+        val prevGear = latestDirectVehicle.gear
+        latestDirectVehicle = d
+        if (latestObd.connected || !d.hasAnyLiveValue()) return
+
+        feedEngine()
+        refreshSpeedAndRpm()
+
+        val barPct = d.evBatteryPct ?: d.fuelLevelPct
+        if (barPct != null || d.rangeKm != null) {
+            (fuelFill.parent as? View)?.visibility = View.VISIBLE
+            val label = when {
+                d.evBatteryPct != null && d.fuelLevelPct != null -> "EV ${d.evBatteryPct}% · Carb ${d.fuelLevelPct}%"
+                d.evBatteryPct != null && d.rangeKm != null -> "EV ${d.evBatteryPct}% · ${d.rangeKm} km"
+                d.evBatteryPct != null -> "Batterie EV : ${d.evBatteryPct}%"
+                d.fuelLevelPct != null && d.rangeKm != null -> "Carb ${d.fuelLevelPct}% · ${d.rangeKm} km"
+                d.fuelLevelPct != null -> "Carburant : ${d.fuelLevelPct} %"
+                else -> "Autonomie : ${d.rangeKm} km"
+            }
+            tvRangeValue.text = label
+            updateFuelBar(barPct ?: 0)
+        }
+
+        if (d.gear != null && d.gear != prevGear) {
+            selectGear(d.gear)
+        }
+
+        if (d.totalOdometerKm != null && d.totalOdometerKm > 0) {
+            tvTotalKm.text = "${d.totalOdometerKm} km"
+        }
+
+        if (d.tpmsLabel != null && cardTpms.visibility == View.VISIBLE) {
+            tvTpmsSummary.text = d.tpmsLabel
+        }
+
+        if (d.batteryVoltageV != null) {
+            tvBatteryValue.text = String.format(Locale.US, "%.1f V (Direct)", d.batteryVoltageV)
+            tvBatteryValue.setTextColor(
+                when {
+                    d.batteryVoltageV < 11.9f || d.batteryVoltageV > 15.1f -> Color.parseColor("#EF4444")
+                    d.batteryVoltageV >= 13.2f -> Color.parseColor("#10B981")
+                    else -> Color.parseColor(currentAccentHex())
+                }
+            )
+        }
+
+        refreshDashboardIndicators()
     }
 
     private fun requestEngineBgNotificationPermIfNeeded() {
@@ -914,6 +1040,7 @@ class MainActivity : Activity(), SensorEventListener {
         loadApps()
         startGpsIfPermitted()
         registerSystemSensors()
+        startDirectTelemetryPolling()
         if (isPro) {
             tryAutoConnectSavedObd()
             if (hasBtPermissions() && hasBleScanLocationPermission() && isBluetoothEnabled()) {
@@ -926,6 +1053,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
+        stopDirectTelemetryPolling()
         AmbientLightingController.stop()
         SteeringWheel.detach(this)
         if (!prefs.getBoolean("engine_bg", false) && !engineSound.isDemoActive()) {
@@ -940,6 +1068,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() {
         super.onDestroy()
+        stopDirectTelemetryPolling()
         lspiOverlay?.destroy()
         lspiOverlay = null
         AmbientLightingController.stop()
@@ -1066,6 +1195,7 @@ class MainActivity : Activity(), SensorEventListener {
                             "🧭 Assistant de configuration initiale",
                             "Adapter la taille d'écran (${activeProfile.label})",
                             "Importer une photo de ma voiture (Galerie)",
+                            "❄️ Pont Véhicule · Clim & Modes OEM / BYD",
                             "Touches du volant",
                             "ℹ ${getString(R.string.credits_title)}"
                         )
@@ -1082,8 +1212,9 @@ class MainActivity : Activity(), SensorEventListener {
                             8 -> OnboardingWizard.show(this, prefs, onOpenObd = { if (isPro) handleObdClick() }) { recreate() }
                             9 -> showTabletProfilePickerDialog()
                             10 -> openCarPhotoPicker()
-                            11 -> SteeringWheelDialog.show(this, engineSound)
-                            12 -> CockpitComplianceDialogs.showCreditsDialog(this)
+                            11 -> openOemBridgeConfig()
+                            12 -> SteeringWheelDialog.show(this, engineSound)
+                            13 -> CockpitComplianceDialogs.showCreditsDialog(this)
                         }
                     }
                     .setNegativeButton(getString(R.string.btn_close), null)
@@ -1109,6 +1240,7 @@ class MainActivity : Activity(), SensorEventListener {
                         "🔄 Vérifier les mises à jour OTA (v${BuildConfig.VERSION_NAME})",
                         "🧭 Assistant de configuration initiale",
                         "Débloquer Version PRO (Thèmes 3D · OBD2 Pro · Pneus TPMS)",
+                        "❄️ Pont Véhicule · Clim & Modes OEM / BYD",
                         "Touches du volant",
                         "ℹ ${getString(R.string.credits_title)}"
                     )
@@ -1139,8 +1271,9 @@ class MainActivity : Activity(), SensorEventListener {
                             )
                             .setPositiveButton("OK", null)
                             .show()
-                        13 -> SteeringWheelDialog.show(this, engineSound)
-                        14 -> CockpitComplianceDialogs.showCreditsDialog(this)
+                        13 -> openOemBridgeConfig()
+                        14 -> SteeringWheelDialog.show(this, engineSound)
+                        15 -> CockpitComplianceDialogs.showCreditsDialog(this)
                     }
                 }
                 .setNegativeButton(getString(R.string.btn_close), null)
@@ -1176,6 +1309,7 @@ class MainActivity : Activity(), SensorEventListener {
                     "🔑 Licence (${licStatus.modeLabel})",
                     "🔄 Mise à jour OTA (v${BuildConfig.VERSION_NAME})",
                     "🧭 Assistant 1er démarrage",
+                    "❄️ Pont Véhicule · Clim & Modes OEM / BYD",
                     "Touches du volant",
                     "ℹ ${getString(R.string.credits_title)}"
                 )
@@ -1220,8 +1354,9 @@ class MainActivity : Activity(), SensorEventListener {
                     18 -> LicenseManager.showActivationDialog(this) { recreate() }
                     19 -> OtaUpdater.checkManually(this)
                     20 -> OnboardingWizard.show(this, prefs, onOpenObd = { handleObdClick() }) { recreate() }
-                    21 -> SteeringWheelDialog.show(this, engineSound)
-                    22 -> CockpitComplianceDialogs.showCreditsDialog(this)
+                    21 -> openOemBridgeConfig()
+                    22 -> SteeringWheelDialog.show(this, engineSound)
+                    23 -> CockpitComplianceDialogs.showCreditsDialog(this)
                 }
             }
             .setNegativeButton(getString(R.string.btn_close), null)
@@ -2460,6 +2595,25 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
 
+        if (!t.connected && latestDirectVehicle.hasAnyLiveValue()) {
+            val d = latestDirectVehicle
+            val srcShort = d.energyMode?.let { "${d.source} · $it" } ?: d.source
+            if (d.coolantTempC != null) {
+                tvCoolantLbl.text = getString(R.string.health_coolant)
+                tvCoolantVal.text = "${d.coolantTempC} °C"
+                dotCoolant.setBackgroundResource(
+                    when {
+                        d.coolantTempC >= 105 -> R.drawable.status_dot_err
+                        d.coolantTempC < 55 -> R.drawable.status_dot_warn
+                        else -> R.drawable.status_dot_ok
+                    }
+                )
+            }
+            tvMaintValue.text = srcShort
+            tvMaintValue.setTextColor(Color.parseColor("#10B981"))
+            return
+        }
+
         tvMaintValue.text = "Sans BLE · Capteurs"
         tvMaintValue.setTextColor(Color.parseColor("#38BDF8"))
     }
@@ -2477,25 +2631,35 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun refreshSpeedAndRpm() {
-        val spd = if (isPro && latestObd.connected && latestObd.speedKmh != null) {
-            latestObd.speedKmh
-        } else {
-            gpsSpeedKmh
+        val d = latestDirectVehicle
+        val spd = when {
+            isPro && latestObd.connected && latestObd.speedKmh != null -> latestObd.speedKmh
+            d.speedKmh != null -> d.speedKmh
+            else -> gpsSpeedKmh
         }
         tvSpeedValue.text = spd?.toString() ?: "—"
         homeSpeedDial.speedKmh = spd
-        homeSpeedDial.rpmValue = if (isPro && latestObd.connected) latestObd.rpm else null
+        homeSpeedDial.rpmValue = when {
+            isPro && latestObd.connected -> latestObd.rpm
+            d.rpm != null -> d.rpm
+            else -> null
+        }
 
         if (!isPro) {
-            val srcText = if (gpsSpeedKmh != null) "Vitesse GPS · Actif" else "Toucher pour GPS"
+            val srcText = when {
+                d.speedKmh != null -> d.source
+                gpsSpeedKmh != null -> "Vitesse GPS · Actif"
+                else -> "Toucher pour GPS"
+            }
             tvRpmValue.text = srcText
             return
         }
 
-        val rpm = latestObd.rpm
+        val rpm = if (latestObd.connected && latestObd.rpm != null) latestObd.rpm else d.rpm
         val rpmText = if (rpm != null) "$rpm tr/min" else "RPM : —"
         val srcText = when {
             latestObd.connected -> "ECU ${latestObd.transport.label}"
+            d.hasAnyLiveValue() -> d.source
             gpsSpeedKmh != null -> "GPS Actif"
             else -> "Toucher pour GPS"
         }
@@ -2916,11 +3080,30 @@ class MainActivity : Activity(), SensorEventListener {
         tvWidgetGearBadge.setTextColor(activeTxt)
     }
 
+    private fun oemAppEntries(): List<OemVehicleBridge.OemAppEntry> =
+        allApps.map { OemVehicleBridge.OemAppEntry(it.label, it.pkg, it.intent) }
+
+    private fun openOemBridgeConfig() {
+        OemVehicleBridge.showConfigDialog(this, prefs, oemAppEntries()) {
+            if (OemVehicleBridge.isDirectTelemetryEnabled(prefs)) {
+                startDirectTelemetryPolling()
+            } else {
+                stopDirectTelemetryPolling()
+                latestDirectVehicle = OemVehicleBridge.DirectVehicleTelemetry()
+                refreshSpeedAndRpm()
+                refreshDashboardIndicators()
+            }
+        }
+    }
+
     private fun adjustClimateTemp(delta: Int) {
         val current = prefs.getInt("climate_temp", 22)
         val next = (current + delta).coerceIn(16, 30)
         prefs.edit().putInt("climate_temp", next).apply()
         dockClimateTemp.text = "${next}°"
+        if (OemVehicleBridge.isEnabled(prefs) && !OemVehicleBridge.trySetTemperature(this, next)) {
+            OemVehicleBridge.openAcApp(this, prefs, oemAppEntries(), notifyMissing = false)
+        }
     }
 
     private fun adjustClimateFan(delta: Int) {
@@ -2928,6 +3111,9 @@ class MainActivity : Activity(), SensorEventListener {
         val next = (current + delta).coerceIn(1, 6)
         prefs.edit().putInt("climate_fan", next).apply()
         renderFanBars(next)
+        if (OemVehicleBridge.isEnabled(prefs) && !OemVehicleBridge.trySetFanLevel(this, next)) {
+            OemVehicleBridge.openAcApp(this, prefs, oemAppEntries(), notifyMissing = false)
+        }
     }
 
     private fun cycleDriveMode() {
@@ -2980,6 +3166,16 @@ class MainActivity : Activity(), SensorEventListener {
         val next = !prefs.getBoolean(key, defaultOn)
         prefs.edit().putBoolean(key, next).apply()
         renderClimatePill(tv, next)
+        if (OemVehicleBridge.isEnabled(prefs)) {
+            val handled = when (key) {
+                "climate_ac" -> OemVehicleBridge.trySetAcPower(this, next)
+                "climate_recy" -> OemVehicleBridge.trySetRecirculation(this, next)
+                else -> false
+            }
+            if (!handled) {
+                OemVehicleBridge.openAcApp(this, prefs, oemAppEntries(), notifyMissing = false)
+            }
+        }
     }
 
     private fun renderClimatePill(tv: TextView, active: Boolean) {
