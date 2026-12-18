@@ -4,7 +4,9 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.widget.Toast
+import java.lang.reflect.InvocationTargetException
 import java.util.Locale
 
 /**
@@ -106,11 +108,37 @@ object OemVehicleBridge {
         false
     }
 
-    private fun getBydDevice(context: Context, className: String): Any? = try {
+    private val BYD_DIAG_PERMISSIONS = listOf(
+        "BYDAUTO_SPEED_GET",
+        "BYDAUTO_STATISTIC_GET",
+        "BYDAUTO_GEARBOX_GET",
+        "BYDAUTO_ENGINE_GET",
+        "BYDAUTO_AC_GET",
+        "BYDAUTO_AC_SET",
+        "BYDAUTO_BODYWORK_GET",
+        "BYDAUTO_ENERGY_GET",
+        "BYDAUTO_TYRE_GET"
+    )
+
+    private fun unwrapError(t: Throwable): String {
+        val root: Throwable = (t as? InvocationTargetException)?.targetException ?: t.cause ?: t
+        val simple = root.javaClass.simpleName
+        val msg = root.message?.trim()
+        return if (!msg.isNullOrEmpty()) "$simple: $msg" else simple
+    }
+
+    private fun getBydDevice(
+        context: Context,
+        className: String,
+        onError: ((String) -> Unit)? = null
+    ): Any? = try {
         val cls = Class.forName(className)
         val getInst = cls.getMethod("getInstance", Context::class.java)
-        getInst.invoke(null, context.applicationContext)
-    } catch (_: Throwable) {
+        val inst = getInst.invoke(null, context.applicationContext)
+        if (inst == null) onError?.invoke("${cls.simpleName}.getInstance() = null")
+        inst
+    } catch (t: Throwable) {
+        onError?.invoke(unwrapError(t))
         null
     }
 
@@ -135,19 +163,33 @@ object OemVehicleBridge {
         return false
     }
 
-    private fun readBydNumber(instance: Any?, methodNames: List<String>, vararg args: Any): Number? {
+    private fun readBydNumber(
+        instance: Any?,
+        methodNames: List<String>,
+        vararg args: Any,
+        onError: ((String) -> Unit)? = null
+    ): Number? {
         if (instance == null) return null
         val cls = instance.javaClass
+        var lastErr: String? = null
+        var foundMethod = false
         for (name in methodNames) {
             try {
                 for (m in cls.methods) {
                     if (m.name != name || m.parameterTypes.size != args.size) continue
+                    foundMethod = true
                     val res = m.invoke(instance, *args)
                     if (res is Number) return res
+                    lastErr = "${name}() -> ${res ?: "null"}"
                 }
-            } catch (_: Throwable) {
-                // Permission refusée ou méthode absente
+            } catch (t: Throwable) {
+                lastErr = "${name}(): ${unwrapError(t)}"
             }
+        }
+        if (lastErr != null) {
+            onError?.invoke(lastErr)
+        } else if (!foundMethod) {
+            onError?.invoke("${cls.simpleName}: méthode ${methodNames.first()} absente")
         }
         return null
     }
@@ -201,17 +243,26 @@ object OemVehicleBridge {
         var tpmsLabel: String? = null
         var errMsg: String? = null
 
-        try {
-            val spdDev = getBydDevice(context, "android.hardware.bydauto.speed.BYDAutoSpeedDevice")
-            val rawSpd = readBydNumber(spdDev, listOf("getCurrentSpeed"))?.toDouble()
-            if (rawSpd != null && rawSpd in 0.0..320.0) speedKmh = rawSpd.toInt()
-        } catch (t: Throwable) {
-            errMsg = t.message
+        val errors = mutableListOf<String>()
+        val recordErr: (String) -> Unit = { msg ->
+            if (errors.size < 4 && !errors.contains(msg)) errors.add(msg)
         }
 
         try {
-            val gearDev = getBydDevice(context, "android.hardware.bydauto.gearbox.BYDAutoGearboxDevice")
-            val rawGear = readBydNumber(gearDev, listOf("getGearboxAutoModeType", "getGearboxCode"))?.toInt()
+            val spdDev = getBydDevice(context, "android.hardware.bydauto.speed.BYDAutoSpeedDevice", recordErr)
+            val rawSpd = readBydNumber(spdDev, listOf("getCurrentSpeed"), onError = recordErr)?.toDouble()
+            if (rawSpd != null && rawSpd in 0.0..320.0) {
+                speedKmh = rawSpd.toInt()
+            } else if (rawSpd != null) {
+                recordErr("speed=$rawSpd")
+            }
+        } catch (t: Throwable) {
+            recordErr(unwrapError(t))
+        }
+
+        try {
+            val gearDev = getBydDevice(context, "android.hardware.bydauto.gearbox.BYDAutoGearboxDevice", recordErr)
+            val rawGear = readBydNumber(gearDev, listOf("getGearboxAutoModeType", "getGearboxCode"), onError = recordErr)?.toInt()
             gear = when (rawGear) {
                 1 -> "P"
                 2 -> "R"
@@ -219,46 +270,53 @@ object OemVehicleBridge {
                 4 -> "D"
                 else -> null
             }
-        } catch (_: Throwable) {}
+        } catch (t: Throwable) {
+            recordErr(unwrapError(t))
+        }
 
         try {
-            val statDev = getBydDevice(context, "android.hardware.bydauto.statistic.BYDAutoStatisticDevice")
-            val rawFuel = readBydNumber(statDev, listOf("getFuelPercentage"))?.toInt()
+            val statDev = getBydDevice(context, "android.hardware.bydauto.statistic.BYDAutoStatisticDevice", recordErr)
+            val rawFuel = readBydNumber(statDev, listOf("getFuelPercentage"), onError = recordErr)?.toInt()
             if (rawFuel != null && rawFuel in 0..100) fuelPct = rawFuel
 
-            val rawElec = readBydNumber(statDev, listOf("getElecPercentage"))?.toDouble()
+            val rawElec = readBydNumber(statDev, listOf("getElecPercentage"), onError = recordErr)?.toDouble()
             if (rawElec != null && rawElec in 0.0..100.0) evPct = rawElec.toInt()
 
-            val rawOdo = readBydNumber(statDev, listOf("getTotalMileage"))?.toInt()
+            val rawOdo = readBydNumber(statDev, listOf("getTotalMileage"), onError = recordErr)?.toInt()
             if (rawOdo != null && rawOdo in 0..999_999) totalKm = rawOdo
 
             val rawRange = readBydNumber(
                 statDev,
-                listOf("getDrivingRangeValue", "getElecDrivingRangeValue", "getFuelDrivingRangeValue")
+                listOf("getDrivingRangeValue", "getElecDrivingRangeValue", "getFuelDrivingRangeValue"),
+                onError = recordErr
             )?.toInt()
             if (rawRange != null && rawRange in 1..2000) rangeKm = rawRange
         } catch (t: Throwable) {
-            if (errMsg == null) errMsg = t.message
+            recordErr(unwrapError(t))
         }
 
         try {
-            val engDev = getBydDevice(context, "android.hardware.bydauto.engine.BYDAutoEngineDevice")
-            val rawRpm = readBydNumber(engDev, listOf("getEngineSpeed"))?.toInt()
+            val engDev = getBydDevice(context, "android.hardware.bydauto.engine.BYDAutoEngineDevice", recordErr)
+            val rawRpm = readBydNumber(engDev, listOf("getEngineSpeed"), onError = recordErr)?.toInt()
             if (rawRpm != null && rawRpm in 0..12000) rpm = rawRpm
 
-            val rawClt = readBydNumber(engDev, listOf("getEngineCoolantTemp", "getEngineCoolantTemperature"))?.toInt()
+            val rawClt = readBydNumber(engDev, listOf("getEngineCoolantTemp", "getEngineCoolantTemperature"), onError = recordErr)?.toInt()
             if (rawClt != null && rawClt in -40..160) coolantC = rawClt
-        } catch (_: Throwable) {}
+        } catch (t: Throwable) {
+            recordErr(unwrapError(t))
+        }
 
         try {
-            val bodyDev = getBydDevice(context, "android.hardware.bydauto.bodywork.BYDAutoBodyworkDevice")
-            val rawVolt = readBydNumber(bodyDev, listOf("getBatteryVoltage", "getPowerBatteryVoltage"))?.toFloat()
+            val bodyDev = getBydDevice(context, "android.hardware.bydauto.bodywork.BYDAutoBodyworkDevice", recordErr)
+            val rawVolt = readBydNumber(bodyDev, listOf("getBatteryVoltage", "getPowerBatteryVoltage"), onError = recordErr)?.toFloat()
             if (rawVolt != null && rawVolt in 6f..18f) {
                 volt12 = rawVolt
             } else if (rawVolt != null && rawVolt in 60f..180f) {
                 volt12 = rawVolt / 10f
             }
-        } catch (_: Throwable) {}
+        } catch (t: Throwable) {
+            recordErr(unwrapError(t))
+        }
 
         try {
             val energyDev = getBydDevice(context, "android.hardware.bydauto.energy.BYDAutoEnergyDevice")
@@ -290,6 +348,8 @@ object OemVehicleBridge {
                 } + " bar"
             }
         } catch (_: Throwable) {}
+
+        errMsg = errors.takeIf { it.isNotEmpty() }?.joinToString(" | ")
 
         return DirectVehicleTelemetry(
             source = "BYD DiLink Direct",
@@ -579,7 +639,24 @@ object OemVehicleBridge {
         val snap = readDirectTelemetry(context)
         val sb = StringBuilder()
         sb.append("API BYD DiLink : ").append(if (snap.bydApiDetected) "DÉTECTÉE" else "Absente").append("\n")
-        sb.append("API Android Car : ").append(if (snap.carApiDetected) "DÉTECTÉE" else "Absente").append("\n\n")
+        sb.append("API Android Car : ").append(if (snap.carApiDetected) "DÉTECTÉE" else "Absente").append("\n")
+
+        if (snap.bydApiDetected) {
+            val pm = context.packageManager
+            val pkg = context.packageName
+            val granted = mutableListOf<String>()
+            val denied = mutableListOf<String>()
+            for (shortName in BYD_DIAG_PERMISSIONS) {
+                val ok = pm.checkPermission("android.permission.$shortName", pkg) == PackageManager.PERMISSION_GRANTED
+                if (ok) granted.add(shortName.removePrefix("BYDAUTO_")) else denied.add(shortName.removePrefix("BYDAUTO_"))
+            }
+            sb.append("Permissions BYD : ${granted.size}/${BYD_DIAG_PERMISSIONS.size} accordées\n")
+            if (denied.isNotEmpty()) {
+                sb.append("Refusées : ").append(denied.joinToString(", ")).append("\n")
+            }
+        }
+
+        sb.append("\n")
         if (snap.hasAnyLiveValue()) {
             sb.append("Source active : ").append(snap.source).append("\n")
             snap.speedKmh?.let { sb.append("• Vitesse : ").append(it).append(" km/h\n") }
