@@ -76,27 +76,51 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/card_clock"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:background="@drawable/glass_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="10dp"
+                android:paddingTop="4dp"
+                android:paddingRight="11dp"
+                android:paddingBottom="4dp">
 
-                <TextView
-                    android:id="@+id/clock"
+                <View
+                    android:id="@+id/clock_accent_bar"
+                    android:layout_width="3dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@color/accent" />
+
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:includeFontPadding="false"
-                    android:tag="txt_primary"
-                    android:textColor="@color/texte"
-                    android:textSize="28sp"
-                    android:textStyle="bold" />
+                    android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/date"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:tag="txt_secondary"
-                    android:textColor="@color/texte_discret"
-                    android:textSize="10sp" />
+                    <TextView
+                        android:id="@+id/clock"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:letterSpacing="0.03"
+                        android:tag="txt_primary"
+                        android:textColor="@color/texte"
+                        android:textSize="26sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/date"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:letterSpacing="0.02"
+                        android:tag="txt_secondary"
+                        android:textColor="@color/texte_discret"
+                        android:textSize="9sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
 
             <HorizontalScrollView
@@ -370,57 +394,75 @@
                 </LinearLayout>
             </HorizontalScrollView>
 
-            <!-- Trajet -->
+            <!-- Capsule Trajet / Total (masquée automatiquement si vide sans OBD2/GPS) -->
             <LinearLayout
+                android:id="@+id/box_trip_total"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="end"
-                android:orientation="vertical">
+                android:background="@drawable/glass_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="10dp"
+                android:paddingTop="4dp"
+                android:paddingRight="10dp"
+                android:paddingBottom="4dp">
 
-                <TextView
+                <!-- Trajet -->
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:tag="txt_secondary"
-                    android:text="@string/trip_label"
-                    android:textColor="@color/texte_discret"
-                    android:textSize="10sp" />
+                    android:gravity="end"
+                    android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/tv_trip_km"
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:tag="txt_secondary"
+                        android:text="@string/trip_label"
+                        android:textColor="@color/texte_discret"
+                        android:textSize="9sp" />
+
+                    <TextView
+                        android:id="@+id/tv_trip_km"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:tag="txt_primary"
+                        android:text="— km"
+                        android:textColor="@color/texte"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Total -->
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:tag="txt_primary"
-                    android:text="— km"
-                    android:textColor="@color/texte"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+                    android:layout_marginStart="10dp"
+                    android:gravity="end"
+                    android:orientation="vertical">
 
-            <!-- Total -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:gravity="end"
-                android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:tag="txt_secondary"
+                        android:text="@string/total_label"
+                        android:textColor="@color/texte_discret"
+                        android:textSize="9sp" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:tag="txt_secondary"
-                    android:text="@string/total_label"
-                    android:textColor="@color/texte_discret"
-                    android:textSize="10sp" />
-
-                <TextView
-                    android:id="@+id/tv_total_km"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:tag="txt_primary"
-                    android:text="— km"
-                    android:textColor="@color/texte"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/tv_total_km"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:tag="txt_primary"
+                        android:text="— km"
+                        android:textColor="@color/texte"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
 
             <ImageButton
@@ -508,12 +550,14 @@
                     android:padding="9dp">
 
                     <TextView
+                        android:id="@+id/tv_range_title"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:tag="txt_secondary"
                         android:text="@string/range_title"
                         android:textColor="@color/texte_discret"
-                        android:textSize="11sp" />
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_range_value"
@@ -522,7 +566,7 @@
                         android:layout_weight="1"
                         android:gravity="center_vertical"
                         android:tag="txt_primary"
-                        android:text="Carburant : — %"
+                        android:text="GPS Actif · Prêt"
                         android:textColor="@color/texte"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -544,15 +588,16 @@
                         android:layout_height="8dp">
 
                         <View
+                            android:id="@+id/fuel_track"
                             android:layout_width="match_parent"
-                            android:layout_height="3dp"
+                            android:layout_height="5dp"
                             android:layout_gravity="center_vertical"
                             android:background="#33FFFFFF" />
 
                         <View
                             android:id="@+id/fuel_fill"
                             android:layout_width="0dp"
-                            android:layout_height="3dp"
+                            android:layout_height="5dp"
                             android:layout_gravity="center_vertical"
                             android:background="#22D3EE" />
                     </FrameLayout>

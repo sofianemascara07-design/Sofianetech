@@ -408,9 +408,10 @@ object CockpitThemes {
             GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    Color.parseColor("#CFDCEB"),
-                    Color.parseColor("#E8EFF8"),
-                    Color.parseColor("#BACAE0")
+                    Color.parseColor("#DCE6F2"),
+                    Color.parseColor("#F1F5FA"),
+                    Color.parseColor("#E3ECF6"),
+                    Color.parseColor("#C2D1E4")
                 )
             )
         } else {
@@ -424,30 +425,43 @@ object CockpitThemes {
             )
         }
 
+        // Halo central studio derrière la voiture
         val spotlight = GradientDrawable().apply {
             gradientType = GradientDrawable.RADIAL_GRADIENT
-            setGradientCenter(0.50f, if (is3D) 0.54f else 0.50f)
-            gradientRadius = if (is3D) 640f else 520f
+            setGradientCenter(0.50f, if (is3D) 0.50f else 0.46f)
+            gradientRadius = if (is3D) 680f else 560f
             colors = intArrayOf(
-                Color.parseColor(if (isDay) "#30$noHash" else "#55$noHash"),
+                Color.parseColor(if (isDay) "#3A$noHash" else "#64$noHash"),
+                Color.parseColor(if (isDay) "#14$noHash" else "#20$noHash"),
+                Color.TRANSPARENT
+            )
+        }
+
+        // Éclat lumineux discret dans le coin supérieur gauche (effet showroom)
+        val topSheen = GradientDrawable().apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            setGradientCenter(0.14f, 0.08f)
+            gradientRadius = 520f
+            colors = intArrayOf(
+                Color.parseColor(if (isDay) "#99FFFFFF" else "#22$noHash"),
                 Color.TRANSPARENT
             )
         }
 
         if (!is3D) {
-            return LayerDrawable(arrayOf(base, spotlight))
+            return LayerDrawable(arrayOf(base, spotlight, topSheen))
         }
 
-        // 3D Cockpit horizon lighting sheen
+        // Reflet d'horizon 3D traversant la scène
         val horizonBeam = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(
                 Color.TRANSPARENT,
-                Color.parseColor(if (isDay) "#38$noHash" else "#40$noHash"),
+                Color.parseColor(if (isDay) "#42$noHash" else "#48$noHash"),
                 Color.TRANSPARENT
             )
         )
-        return LayerDrawable(arrayOf(base, spotlight, horizonBeam))
+        return LayerDrawable(arrayOf(base, spotlight, topSheen, horizonBeam))
     }
 
     fun buildFloorGlowDrawable(
@@ -460,19 +474,20 @@ object CockpitThemes {
         val radial = GradientDrawable().apply {
             gradientType = GradientDrawable.RADIAL_GRADIENT
             setGradientCenter(0.50f, 0.55f)
-            gradientRadius = if (is3D) 290f else 240f
+            gradientRadius = if (is3D) 310f else 255f
             colors = intArrayOf(
-                Color.parseColor(if (isDay) "#3D$noHash" else "#66$noHash"),
+                Color.parseColor(if (isDay) "#46$noHash" else "#72$noHash"),
+                Color.parseColor(if (isDay) "#16$noHash" else "#24$noHash"),
                 Color.TRANSPARENT
             )
         }
         if (!is3D) return radial
 
-        // 3D Showroom turntable glowing ellipse ring beneath the car
+        // Plateau tournant 3D lumineux sous la voiture
         val ring = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor(if (isDay) "#180F172A" else "#55030712"))
-            setStroke((2f * density).toInt().coerceAtLeast(2), Color.parseColor("#88$noHash"))
+            setColor(Color.parseColor(if (isDay) "#1C0F172A" else "#60030712"))
+            setStroke((2f * density).toInt().coerceAtLeast(2), Color.parseColor("#99$noHash"))
         }
         return LayerDrawable(arrayOf(ring, radial))
     }
@@ -493,23 +508,25 @@ object CockpitThemes {
             cornerRadius = radiusDp * density
             if (active) {
                 colors = intArrayOf(
-                    Color.parseColor(if (isDay) "#44$noHash" else "#52$noHash"),
-                    Color.parseColor(if (isDay) "#22$noHash" else "#24$noHash")
+                    Color.parseColor(if (isDay) "#52$noHash" else "#62$noHash"),
+                    Color.parseColor(if (isDay) "#30$noHash" else "#38$noHash"),
+                    Color.parseColor(if (isDay) "#1C$noHash" else "#20$noHash")
                 )
-                setStroke((1.7f * density).toInt().coerceAtLeast(2), Color.parseColor(accentHex))
+                setStroke((1.6f * density).toInt().coerceAtLeast(2), Color.parseColor(accentHex))
             } else if (isDay) {
                 colors = intArrayOf(
-                    Color.parseColor("#EBF7FAFF"),
-                    Color.parseColor("#D4E4EEF8")
+                    Color.parseColor("#F7FFFFFF"),
+                    Color.parseColor("#E6F0F7FF"),
+                    Color.parseColor("#D4E3F1FC")
                 )
-                val strokeColor = if (is3D) "#70$noHash" else "#401E293B"
+                val strokeColor = if (is3D) "#75$noHash" else "#48$noHash"
                 setStroke(((if (is3D) 1.3f else 1.0f) * density).toInt().coerceAtLeast(1), Color.parseColor(strokeColor))
             } else {
                 colors = intArrayOf(
                     Color.parseColor(theme.cardTopHex),
                     Color.parseColor(theme.cardBottomHex)
                 )
-                val strokeColor = if (is3D) "#52$noHash" else theme.cardStrokeHex
+                val strokeColor = if (is3D) "#5E$noHash" else theme.cardStrokeHex
                 setStroke(((if (is3D) 1.3f else 1.0f) * density).toInt().coerceAtLeast(1), Color.parseColor(strokeColor))
             }
         }

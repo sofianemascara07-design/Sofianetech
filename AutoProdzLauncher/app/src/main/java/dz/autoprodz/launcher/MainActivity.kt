@@ -97,6 +97,8 @@ class MainActivity : Activity(), SensorEventListener {
     // Cockpit Header
     private lateinit var btnApBrand: LinearLayout
     private lateinit var tvApBrandSub: TextView
+    private lateinit var cardClock: LinearLayout
+    private lateinit var clockAccentBar: View
     private lateinit var clock: TextView
     private lateinit var dateView: TextView
     private lateinit var tvWifiStatus: TextView
@@ -119,6 +121,7 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var btnHeroVoiceAi: LinearLayout
     private lateinit var ivHeroVoice: ImageView
     private lateinit var tvHeroVoiceBadge: TextView
+    private lateinit var boxTripTotal: LinearLayout
     private lateinit var tvTripKm: TextView
     private lateinit var tvTotalKm: TextView
     private var lspiOverlay: LspiFloatingOverlay? = null
@@ -129,8 +132,10 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var tvSpeedValue: TextView
     private lateinit var tvRpmValue: TextView
     private lateinit var cardRange: LinearLayout
+    private lateinit var tvRangeTitle: TextView
     private lateinit var tvRangeValue: TextView
     private lateinit var tvSysSensorsLine: TextView
+    private lateinit var fuelTrack: View
     private lateinit var fuelFill: View
 
     // Center Hero
@@ -424,6 +429,8 @@ class MainActivity : Activity(), SensorEventListener {
 
         btnApBrand = findViewById(R.id.btn_ap_brand)
         tvApBrandSub = findViewById(R.id.tv_ap_brand_sub)
+        cardClock = findViewById(R.id.card_clock)
+        clockAccentBar = findViewById(R.id.clock_accent_bar)
         clock = findViewById(R.id.clock)
         dateView = findViewById(R.id.date)
         tvWifiStatus = findViewById(R.id.tv_wifi_status)
@@ -446,6 +453,7 @@ class MainActivity : Activity(), SensorEventListener {
         btnHeroVoiceAi = findViewById(R.id.btn_hero_voice_ai)
         ivHeroVoice = findViewById(R.id.iv_hero_voice)
         tvHeroVoiceBadge = findViewById(R.id.tv_hero_voice_badge)
+        boxTripTotal = findViewById(R.id.box_trip_total)
         tvTripKm = findViewById(R.id.tv_trip_km)
         tvTotalKm = findViewById(R.id.tv_total_km)
 
@@ -454,8 +462,10 @@ class MainActivity : Activity(), SensorEventListener {
         tvSpeedValue = findViewById(R.id.tv_speed_value)
         tvRpmValue = findViewById(R.id.tv_rpm_value)
         cardRange = findViewById(R.id.card_range)
+        tvRangeTitle = findViewById(R.id.tv_range_title)
         tvRangeValue = findViewById(R.id.tv_range_value)
         tvSysSensorsLine = findViewById(R.id.tv_sys_sensors_line)
+        fuelTrack = findViewById(R.id.fuel_track)
         fuelFill = findViewById(R.id.fuel_fill)
 
         tvEcuBrandVin = findViewById(R.id.tv_ecu_brand_vin)
@@ -869,6 +879,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         val barPct = d.evBatteryPct ?: d.fuelLevelPct
         if (barPct != null || d.rangeKm != null) {
+            tvRangeTitle.text = if (d.evBatteryPct != null) "Batterie EV / Autonomie" else getString(R.string.range_title)
             (fuelFill.parent as? View)?.visibility = View.VISIBLE
             val label = when {
                 d.evBatteryPct != null && d.fuelLevelPct != null -> "EV ${d.evBatteryPct}% · Carb ${d.fuelLevelPct}%"
@@ -888,6 +899,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         if (d.totalOdometerKm != null && d.totalOdometerKm > 0) {
             tvTotalKm.text = "${d.totalOdometerKm} km"
+            boxTripTotal.visibility = View.VISIBLE
         }
 
         if (d.tpmsLabel != null && cardTpms.visibility == View.VISIBLE) {
@@ -1795,6 +1807,12 @@ class MainActivity : Activity(), SensorEventListener {
 
         btnApBrand.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 18f, density, resolvedIsDay, effective3D)
         tvApBrandSub.setTextColor(accent)
+        cardClock.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 16f, density, resolvedIsDay, effective3D)
+        clockAccentBar.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 3f * density
+            setColor(accent)
+        }
+        boxTripTotal.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 16f, density, resolvedIsDay, effective3D)
         listOf(btnQaMaps, btnQaCamera, btnQaEq, btnQaAmbient, btnQaObd, btnQaThemes).forEach { pill ->
             pill.background = CockpitThemes.buildCardDrawable(effectiveTheme, accentHex, 18f, density, resolvedIsDay, effective3D)
         }
@@ -1814,7 +1832,14 @@ class MainActivity : Activity(), SensorEventListener {
         ivTileObd.setColorFilter(accent)
         tvRpmValue.setTextColor(accent)
         tvDrawerTitle.setTextColor(accent)
-        fuelFill.setBackgroundColor(accent)
+        fuelTrack.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 4f * density
+            setColor(if (resolvedIsDay) Color.argb(38, 15, 23, 42) else Color.argb(55, 255, 255, 255))
+        }
+        fuelFill.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 4f * density
+            setColor(accent)
+        }
         renderFanBars(prefs.getInt("climate_fan", 2))
         renderDriveMode()
 
@@ -1827,11 +1852,14 @@ class MainActivity : Activity(), SensorEventListener {
             val offClr = Color.parseColor(if (resolvedIsDay) "#475569" else "#94A3B8")
             ivObd.setColorFilter(offClr)
             tvObdStatus.setTextColor(offClr)
+            if (isPro && !latestObd.connecting) tvObdStatus.text = "OBD2"
         }
 
         updateConnectivityStatus()
         updateBatteryInfo()
+        updateTripCounters()
         refreshDashboardIndicators()
+        applyAutoCleanMode()
         if (isPro) {
             applyTpmsReadings(latestTpms)
         }
@@ -1891,7 +1919,7 @@ class MainActivity : Activity(), SensorEventListener {
             TabletSizeProfile.COMPACT -> {
                 val pad = (8 * density).roundToInt()
                 cockpitHome.setPadding(pad, (5 * density).roundToInt(), pad, (6 * density).roundToInt())
-                clock.textSize = 24f
+                clock.textSize = 21f
                 tvSpeedValue.textSize = 26f
                 tvRangeValue.textSize = 13f
                 dockClimateTemp.textSize = 17f
@@ -1912,7 +1940,7 @@ class MainActivity : Activity(), SensorEventListener {
             TabletSizeProfile.LARGE -> {
                 val pad = (18 * density).roundToInt()
                 cockpitHome.setPadding(pad, (12 * density).roundToInt(), pad, (12 * density).roundToInt())
-                clock.textSize = 36f
+                clock.textSize = 29f
                 tvSpeedValue.textSize = 40f
                 tvRangeValue.textSize = 17f
                 dockClimateTemp.textSize = 23f
@@ -1933,7 +1961,7 @@ class MainActivity : Activity(), SensorEventListener {
             else -> {
                 val pad = (14 * density).roundToInt()
                 cockpitHome.setPadding(pad, (8 * density).roundToInt(), pad, (10 * density).roundToInt())
-                clock.textSize = 30f
+                clock.textSize = 25f
                 tvSpeedValue.textSize = 32f
                 tvRangeValue.textSize = 15f
                 dockClimateTemp.textSize = 20f
@@ -2051,6 +2079,7 @@ class MainActivity : Activity(), SensorEventListener {
         headingDeg?.let { parts.add("Cap : ${it}°") }
         pressureHpa?.let { parts.add("${it} hPa") }
         tvSysSensorsLine.text = parts.joinToString("  ·  ")
+        if (!hasLiveVehicleData()) applyAutoCleanMode()
     }
 
     // --- OBD2 PRO (BLUETOOTH CLASSIC / BLE GATT / WI-FI TCP) ---
@@ -2387,20 +2416,25 @@ class MainActivity : Activity(), SensorEventListener {
             btnObd.background = CockpitThemes.buildCardDrawable(activeTheme, accentHex, 20f, density, resolvedIsDay, is3DMode, active = false)
             ivObd.setColorFilter(mutedColor)
             tvObdStatus.setTextColor(mutedColor)
-            tvObdStatus.text = t.statusText.ifBlank { getString(R.string.obd_disconnected) }
+            tvObdStatus.text = "OBD2"
         }
 
         refreshBrandVinLabel()
         refreshSpeedAndRpm()
 
-        // Carburant (012F)
+        // Carburant (012F) ou mode épuré automatique Sans OBD2
         val fuelPct = t.fuelLevelPct
-        if (fuelPct != null) {
+        if (t.connected && fuelPct != null) {
+            tvRangeTitle.text = getString(R.string.range_title)
             tvRangeValue.text = "Carburant : $fuelPct %"
+            (fuelFill.parent as? View)?.visibility = View.VISIBLE
             updateFuelBar(fuelPct)
+        } else if (t.connected) {
+            tvRangeTitle.text = getString(R.string.range_title)
+            tvRangeValue.text = "Carburant : N/D"
+            (fuelFill.parent as? View)?.visibility = View.GONE
         } else {
-            tvRangeValue.text = "Carburant : — %"
-            updateFuelBar(0)
+            applyAutoCleanMode()
         }
 
         refreshDashboardIndicators()
@@ -2614,8 +2648,37 @@ class MainActivity : Activity(), SensorEventListener {
             return
         }
 
-        tvMaintValue.text = "Sans BLE · Capteurs"
-        tvMaintValue.setTextColor(Color.parseColor("#38BDF8"))
+        tvMaintValue.text = if (gpsSpeedKmh != null) "Mode GPS · Actif" else "Mode GPS · Prêt"
+        tvMaintValue.setTextColor(Color.parseColor(if (gpsSpeedKmh != null) "#10B981" else "#38BDF8"))
+    }
+
+    private fun hasLiveVehicleData(): Boolean =
+        (isPro && latestObd.connected) || latestDirectVehicle.hasAnyLiveValue()
+
+    /**
+     * Mode adaptatif unique (remplace 2 APK séparés) :
+     * - Sans OBD2 ni API BYD active : masque les tirets vides (-- %, RPM : —, barre vide)
+     *   et met en valeur GPS / Cap / Force-G / horloge.
+     * - Avec OBD2 ou API BYD active : réaffiche automatiquement carburant, RPM, DTC et jauges ECU.
+     */
+    private fun applyAutoCleanMode() {
+        val liveVehicle = hasLiveVehicleData()
+        if (liveVehicle) {
+            if (isPro) tvQaObdLabel.text = "OBD / DTC"
+            return
+        }
+
+        tvQaObdLabel.text = "Capteurs"
+        tvRangeTitle.text = "Dynamique & GPS"
+        val gps = gpsSpeedKmh
+        val hdg = headingDeg
+        tvRangeValue.text = when {
+            gps != null && hdg != null -> "$gps km/h · Cap ${hdg}°"
+            gps != null -> "GPS Actif · $gps km/h"
+            hdg != null -> "Cap ${hdg}° · Prêt"
+            else -> "GPS Actif · Prêt"
+        }
+        (fuelFill.parent as? View)?.visibility = View.GONE
     }
 
     private fun updateFuelBar(pct: Int) {
@@ -2644,6 +2707,12 @@ class MainActivity : Activity(), SensorEventListener {
             d.rpm != null -> d.rpm
             else -> null
         }
+        homeSpeedDial.sourceLabel = when {
+            isPro && latestObd.connected -> "ECU"
+            d.speedKmh != null -> "BYD"
+            gpsSpeedKmh != null -> "GPS"
+            else -> "PRÊT"
+        }
 
         if (!isPro) {
             val srcText = when {
@@ -2656,14 +2725,14 @@ class MainActivity : Activity(), SensorEventListener {
         }
 
         val rpm = if (latestObd.connected && latestObd.rpm != null) latestObd.rpm else d.rpm
-        val rpmText = if (rpm != null) "$rpm tr/min" else "RPM : —"
         val srcText = when {
             latestObd.connected -> "ECU ${latestObd.transport.label}"
             d.hasAnyLiveValue() -> d.source
-            gpsSpeedKmh != null -> "GPS Actif"
+            gpsSpeedKmh != null -> "Vitesse GPS · Actif"
             else -> "Toucher pour GPS"
         }
-        tvRpmValue.text = "$rpmText  ·  $srcText"
+        tvRpmValue.text = if (rpm != null) "$rpm tr/min  ·  $srcText" else srcText
+        applyAutoCleanMode()
     }
 
     private fun triggerDtcScan() {
@@ -2916,7 +2985,8 @@ class MainActivity : Activity(), SensorEventListener {
     private fun updateClock() {
         val now = Date()
         clock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
-        dateView.text = SimpleDateFormat("EEEE d MMMM", Locale.FRENCH).format(now)
+        val rawDate = SimpleDateFormat("EEE d MMM", Locale.FRENCH).format(now)
+        dateView.text = rawDate.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.FRENCH) else it.toString() }
     }
 
     private fun updateConnectivityStatus() {
@@ -2989,8 +3059,15 @@ class MainActivity : Activity(), SensorEventListener {
     private fun updateTripCounters() {
         val tripKm = tripMeters / 1000f
         val totalKm = prefs.getFloat("total_km", 0f)
-        tvTripKm.text = if (tripKm >= 0.1f) String.format(Locale.US, "%.1f km", tripKm) else "— km"
-        tvTotalKm.text = if (totalKm >= 0.1f) String.format(Locale.US, "%.0f km", totalKm) else "— km"
+        val hasTrip = tripKm >= 0.1f
+        val hasTotal = totalKm >= 0.1f || (latestDirectVehicle.totalOdometerKm ?: 0) > 0
+        tvTripKm.text = if (hasTrip) String.format(Locale.US, "%.1f km", tripKm) else "0.0 km"
+        tvTotalKm.text = when {
+            (latestDirectVehicle.totalOdometerKm ?: 0) > 0 -> "${latestDirectVehicle.totalOdometerKm} km"
+            totalKm >= 0.1f -> String.format(Locale.US, "%.0f km", totalKm)
+            else -> "— km"
+        }
+        boxTripTotal.visibility = if (hasTrip || hasTotal || hasLiveVehicleData()) View.VISIBLE else View.GONE
     }
 
     private fun requestGpsIfNeeded() {
