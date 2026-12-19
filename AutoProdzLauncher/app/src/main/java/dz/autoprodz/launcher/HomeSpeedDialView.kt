@@ -234,7 +234,7 @@ class HomeSpeedDialView @JvmOverloads constructor(
 
         val cx = w * 0.5f
         val cy = h * 0.525f
-        val radius = (min(w, h) * 0.435f).coerceAtLeast(24f)
+        val radius = (min(w, h) * 0.45f).coerceAtLeast(24f)
         val stroke = (radius * 0.125f).coerceIn(5f, 16f)
         val r = Color.red(accentColor)
         val g = Color.green(accentColor)
@@ -244,7 +244,7 @@ class HomeSpeedDialView @JvmOverloads constructor(
 
         // 1. Disque de cadran radial (effet profondeur cockpit)
         facePaint.shader = cachedFaceShader
-        canvas.drawCircle(cx, cy, radius * 1.07f, facePaint)
+        canvas.drawCircle(cx, cy, radius * 1.05f, facePaint)
 
         // 2. Couronne extérieure fine (bezel métallique)
         bezelPaint.strokeWidth = (stroke * 0.16f).coerceIn(1.2f, 2.4f)
@@ -253,7 +253,7 @@ class HomeSpeedDialView @JvmOverloads constructor(
         } else {
             Color.argb(85, r, g, b)
         }
-        canvas.drawCircle(cx, cy, radius * 1.07f, bezelPaint)
+        canvas.drawCircle(cx, cy, radius * 1.05f, bezelPaint)
 
         arcRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
 

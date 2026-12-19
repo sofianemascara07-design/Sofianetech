@@ -1859,6 +1859,7 @@ class MainActivity : Activity(), SensorEventListener {
         updateBatteryInfo()
         updateTripCounters()
         refreshDashboardIndicators()
+        refreshSpeedAndRpm()
         applyAutoCleanMode()
         if (isPro) {
             applyTpmsReadings(latestTpms)
