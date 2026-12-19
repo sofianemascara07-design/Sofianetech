@@ -110,14 +110,24 @@ object OemVehicleBridge {
 
     private val BYD_DIAG_PERMISSIONS = listOf(
         "BYDAUTO_SPEED_GET",
+        "BYDAUTO_SPEED_COMMON",
         "BYDAUTO_STATISTIC_GET",
+        "BYDAUTO_STATISTIC_COMMON",
         "BYDAUTO_GEARBOX_GET",
+        "BYDAUTO_GEARBOX_COMMON",
         "BYDAUTO_ENGINE_GET",
+        "BYDAUTO_ENGINE_COMMON",
         "BYDAUTO_AC_GET",
         "BYDAUTO_AC_SET",
+        "BYDAUTO_AC_COMMON",
         "BYDAUTO_BODYWORK_GET",
+        "BYDAUTO_BODYWORK_COMMON",
         "BYDAUTO_ENERGY_GET",
-        "BYDAUTO_TYRE_GET"
+        "BYDAUTO_ENERGY_COMMON",
+        "BYDAUTO_TYRE_GET",
+        "BYDAUTO_TYRE_COMMON",
+        "BYDAUTO_CHARGING_GET",
+        "BYDAUTO_CHARGING_COMMON"
     )
 
     private fun unwrapError(t: Throwable): String {
@@ -276,18 +286,36 @@ object OemVehicleBridge {
 
         try {
             val statDev = getBydDevice(context, "android.hardware.bydauto.statistic.BYDAutoStatisticDevice", recordErr)
-            val rawFuel = readBydNumber(statDev, listOf("getFuelPercentage"), onError = recordErr)?.toInt()
+            val rawFuel = readBydNumber(
+                statDev,
+                listOf("getFuelPercentage", "getFuelPercentageValue"),
+                onError = recordErr
+            )?.toInt()
             if (rawFuel != null && rawFuel in 0..100) fuelPct = rawFuel
 
-            val rawElec = readBydNumber(statDev, listOf("getElecPercentage"), onError = recordErr)?.toDouble()
+            val rawElec = readBydNumber(
+                statDev,
+                listOf("getElecPercentage", "getElecPercentageValue"),
+                onError = recordErr
+            )?.toDouble()
             if (rawElec != null && rawElec in 0.0..100.0) evPct = rawElec.toInt()
 
-            val rawOdo = readBydNumber(statDev, listOf("getTotalMileage"), onError = recordErr)?.toInt()
+            val rawOdo = readBydNumber(
+                statDev,
+                listOf("getTotalMileage", "getTotalMileageValue"),
+                onError = recordErr
+            )?.toInt()
             if (rawOdo != null && rawOdo in 0..999_999) totalKm = rawOdo
 
             val rawRange = readBydNumber(
                 statDev,
-                listOf("getDrivingRangeValue", "getElecDrivingRangeValue", "getFuelDrivingRangeValue"),
+                listOf(
+                    "getDrivingRangeValue",
+                    "getElecDrivingRangeValue",
+                    "getElecDrivingRange",
+                    "getFuelDrivingRangeValue",
+                    "getFuelDrivingRange"
+                ),
                 onError = recordErr
             )?.toInt()
             if (rawRange != null && rawRange in 1..2000) rangeKm = rawRange
@@ -308,7 +336,11 @@ object OemVehicleBridge {
 
         try {
             val bodyDev = getBydDevice(context, "android.hardware.bydauto.bodywork.BYDAutoBodyworkDevice", recordErr)
-            val rawVolt = readBydNumber(bodyDev, listOf("getBatteryVoltage", "getPowerBatteryVoltage"), onError = recordErr)?.toFloat()
+            val rawVolt = readBydNumber(
+                bodyDev,
+                listOf("getBatteryVoltage", "getPowerBatteryVoltage", "getBatteryVoltageValue"),
+                onError = recordErr
+            )?.toFloat()
             if (rawVolt != null && rawVolt in 6f..18f) {
                 volt12 = rawVolt
             } else if (rawVolt != null && rawVolt in 60f..180f) {
@@ -451,10 +483,21 @@ object OemVehicleBridge {
     fun trySetTemperature(context: Context, tempC: Int): Boolean {
         val inst = getBydDevice(context, "android.hardware.bydauto.ac.BYDAutoAcDevice") ?: return false
         val areaMain = 1
+        if (invokeBydIntMethod(inst, listOf("setTemprature", "setTemperature"), arrayOf(areaMain, tempC, 1, 1))) {
+            return true
+        }
         if (invokeBydIntMethod(inst, listOf("setTemprature", "setTemperature"), arrayOf(areaMain, tempC))) {
             return true
         }
         return invokeBydIntMethod(inst, listOf("setTemprature", "setTemperature"), arrayOf(tempC))
+    }
+
+    /** Lecture optionnelle de la consigne température clim BYD (°C). */
+    fun tryReadAcTemperature(context: Context): Int? {
+        val inst = getBydDevice(context, "android.hardware.bydauto.ac.BYDAutoAcDevice") ?: return null
+        val t = readBydNumber(inst, listOf("getTemprature", "getTemperature"), 1)?.toInt()
+            ?: readBydNumber(inst, listOf("getTemprature", "getTemperature"))?.toInt()
+        return if (t != null && t in 14..34) t else null
     }
 
     /** Tente d'appliquer la vitesse de ventilation (1..7) via l'API BYD DiLink si disponible et autorisée. */
@@ -637,13 +680,14 @@ object OemVehicleBridge {
 
     fun showDirectTelemetryDiagnosticDialog(context: Context) {
         val snap = readDirectTelemetry(context)
+        val pkg = context.packageName
         val sb = StringBuilder()
+        sb.append("Paquet : ").append(pkg).append("\n")
         sb.append("API BYD DiLink : ").append(if (snap.bydApiDetected) "DÉTECTÉE" else "Absente").append("\n")
         sb.append("API Android Car : ").append(if (snap.carApiDetected) "DÉTECTÉE" else "Absente").append("\n")
 
         if (snap.bydApiDetected) {
             val pm = context.packageManager
-            val pkg = context.packageName
             val granted = mutableListOf<String>()
             val denied = mutableListOf<String>()
             for (shortName in BYD_DIAG_PERMISSIONS) {
@@ -652,8 +696,12 @@ object OemVehicleBridge {
             }
             sb.append("Permissions BYD : ${granted.size}/${BYD_DIAG_PERMISSIONS.size} accordées\n")
             if (denied.isNotEmpty()) {
-                sb.append("Refusées : ").append(denied.joinToString(", ")).append("\n")
+                sb.append("Refusées : ").append(denied.take(8).joinToString(", "))
+                if (denied.size > 8) sb.append(" (+${denied.size - 8})")
+                sb.append("\n")
             }
+            val acTemp = tryReadAcTemperature(context)
+            sb.append("Lecture Clim BYD : ").append(if (acTemp != null) "${acTemp}°C" else "Restreinte").append("\n")
         }
 
         sb.append("\n")
@@ -672,6 +720,9 @@ object OemVehicleBridge {
         } else {
             sb.append("Aucune donnée directe lisible sans permission système.\n")
             snap.lastError?.let { sb.append("Détail : ").append(it).append("\n") }
+            if (snap.bydApiDetected) {
+                sb.append("\nVérif ADB :\nadb shell dumpsys package ").append(pkg).append(" | grep BYDAUTO\n")
+            }
             sb.append("\nLe cockpit bascule automatiquement sur le GPS et les capteurs internes du poste (et l'OBD2 reste disponible pour les codes défauts DTC).")
         }
         AlertDialog.Builder(context)
