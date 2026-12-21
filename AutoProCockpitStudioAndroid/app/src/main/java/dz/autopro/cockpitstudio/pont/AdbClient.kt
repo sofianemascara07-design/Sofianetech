@@ -35,6 +35,7 @@ import java.security.Signature
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -169,6 +170,7 @@ interface AdbClient {
     fun countInstalledPackages(): Int? = null
     fun listThirdPartyPackages(): List<String> = emptyList()
     fun uninstallThirdPartyPackage(packageName: String): Boolean = false
+    fun executeReadOnlyShell(command: String, timeoutMs: Long = 10_000L): String? = null
 }
 
 object AdbRsaKeyStore {
@@ -929,6 +931,18 @@ class WifiAdbClient(
         if (packageName !in thirdParty) return false
         val output = executeShell("pm uninstall $packageName", timeoutMs = 15_000L) ?: return false
         return output.contains("Success", ignoreCase = true)
+    }
+
+    @Synchronized
+    override fun executeReadOnlyShell(command: String, timeoutMs: Long): String? {
+        val lower = command.lowercase(Locale.US)
+        val forbidden = listOf(
+            "rm ", "dd ", "reboot", "pm install", "pm uninstall", "pm clear",
+            "settings put", "settings delete", "setprop", "mount -o rw",
+            "chmod ", "chown ", "mkfs", "flash", "format"
+        )
+        if (forbidden.any { lower.contains(it) }) return null
+        return executeShell(command, timeoutMs = timeoutMs.coerceIn(2_000L, 25_000L))
     }
 
     @Synchronized
