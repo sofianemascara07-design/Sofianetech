@@ -137,6 +137,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.activity:activity-compose:1.8.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation("dev.mobile:dadb:1.2.7")
     implementation("com.android.tools.build:apksig:8.5.2")
     implementation("org.smali:dexlib2:2.5.2")
     testImplementation("junit:junit:4.13.2")

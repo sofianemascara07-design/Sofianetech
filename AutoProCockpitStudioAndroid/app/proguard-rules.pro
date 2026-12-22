@@ -13,3 +13,9 @@
 -dontwarn javax.annotation.**
 -dontwarn org.checkerframework.**
 -dontwarn com.google.errorprone.annotations.**
+-keep class dadb.** { *; }
+-dontwarn dadb.**
+-keep class okio.** { *; }
+-dontwarn okio.**
+-dontwarn java.nio.file.**
+
