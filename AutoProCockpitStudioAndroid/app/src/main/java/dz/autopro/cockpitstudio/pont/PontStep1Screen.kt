@@ -27,12 +27,19 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,9 +51,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import dz.autopro.cockpitstudio.CockpitStudioActivity
 import dz.autopro.cockpitstudio.R
+import kotlinx.coroutines.launch
 
 internal fun readDeviceBatteryPercent(context: Context): Int {
     val sticky = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -73,9 +83,18 @@ fun PontStep1Screen(
     onOpenCableHelp: () -> Unit,
     onCloseCableHelp: () -> Unit,
     onReadyClick: () -> Unit,
+    adbClient: AdbClient? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val healthScanner = remember(adbClient) { adbClient?.let { AdbHeadUnitHealthScanner(it) } }
+    val scanState = if (healthScanner != null) {
+        healthScanner.scanState.collectAsState().value
+    } else {
+        HealthScanState.Idle
+    }
+    var showAuditHint by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, context) {
         onBatteryMeasured(readDeviceBatteryPercent(context))
@@ -149,6 +168,102 @@ fun PontStep1Screen(
                 text = stringResource(id = R.string.pont_step1_no_cable),
                 color = Color(0xFF22D3EE),
             )
+        }
+
+        // Accès direct de test : Geely Cockpit Master (dadb Wi-Fi :5555) & Audit Santé lecture seule
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B2A)),
+            border = BorderStroke(1.dp, Color(0xFF06B6D4)),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "TEST RAPIDE · GEELY MASTER & AUDIT SANTÉ",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF22D3EE),
+                )
+                Text(
+                    text = "Ouvre les outils avancés (traduction Flyme Auto / IPK, installation launcher -r -g, options Sunray / VHAL) ou lance un audit santé lecture seule.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFCBD5E1),
+                )
+                Button(
+                    onClick = {
+                        context.startActivity(Intent(context, CockpitStudioActivity::class.java))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF06B6D4),
+                        contentColor = Color(0xFF020617),
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = "Ouvrir Geely Cockpit Master (Wi-Fi :5555)",
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (healthScanner == null || state.connectedDeviceLabel.isNullOrBlank()) {
+                            showAuditHint = true
+                        } else {
+                            showAuditHint = false
+                            scope.launch { healthScanner.scan() }
+                        }
+                    },
+                    enabled = scanState !is HealthScanState.Scanning,
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, Color(0xFF10B981)),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    if (scanState is HealthScanState.Scanning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .height(16.dp)
+                                .width(16.dp),
+                            color = Color(0xFF10B981),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Audit lecture seule en cours...", color = Color(0xFF10B981))
+                    } else {
+                        Text("Audit Santé Autoradio (Lecture seule)", color = Color(0xFF10B981))
+                    }
+                }
+                if (showAuditHint && (healthScanner == null || state.connectedDeviceLabel.isNullOrBlank())) {
+                    Text(
+                        text = "Connecte d’abord l’autoradio à l’étape 3 pour lancer l’audit santé sur la session Pont, ou utilise « Ouvrir Geely Cockpit Master » en Wi-Fi :5555.",
+                        fontSize = 11.sp,
+                        color = Color(0xFFFBBF24),
+                    )
+                }
+                when (scanState) {
+                    is HealthScanState.Success -> {
+                        val r = scanState.report
+                        Text(
+                            text = "${r.formattedSummaryLine()}\nRAM : ${r.formattedRam()} · Android ${r.androidVersion ?: "—"} · Clés détectées : ${r.detectedProprietaryKeys.size}",
+                            fontSize = 11.sp,
+                            color = Color(0xFF6EE7B7),
+                        )
+                    }
+                    is HealthScanState.Error -> {
+                        Text(
+                            text = scanState.message,
+                            fontSize = 11.sp,
+                            color = Color(0xFFFCA5A5),
+                        )
+                    }
+                    else -> Unit
+                }
+            }
         }
 
         // 2e position avec les OTG : carte publicitaire AutoProdz Launcher + image promo

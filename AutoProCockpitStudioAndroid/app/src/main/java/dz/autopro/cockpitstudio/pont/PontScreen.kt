@@ -268,6 +268,7 @@ fun PontScreen(
                                 onOpenCableHelp = resolvedViewModel::openCableHelp,
                                 onCloseCableHelp = resolvedViewModel::closeCableHelp,
                                 onReadyClick = { resolvedViewModel.proceedFromStep1() },
+                                adbClient = sharedAdbClient,
                             )
                             2 -> PontStep2Screen(
                                 state = state,
