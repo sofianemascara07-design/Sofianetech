@@ -18,4 +18,6 @@
 -keep class okio.** { *; }
 -dontwarn okio.**
 -dontwarn java.nio.file.**
+-dontwarn java.util.spi.ToolProvider
+-dontwarn org.junit.platform.**
 
