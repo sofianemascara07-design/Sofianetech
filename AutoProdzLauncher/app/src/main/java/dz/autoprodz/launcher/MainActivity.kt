@@ -63,6 +63,12 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.Normalizer
 import java.text.SimpleDateFormat
@@ -249,6 +255,10 @@ class MainActivity : Activity(), SensorEventListener {
 
     // Hardware & ECU state
     private lateinit var obdClient: Obd2ProClient
+    private lateinit var flymeBridge: FlymeVehicleBridge
+    private lateinit var autoTelemetry: AutonomousVehicleTelemetry
+    private val mainUiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var autoTelemetryJob: Job? = null
     private var latestObd = ObdTelemetry()
     private var latestDirectVehicle = OemVehicleBridge.DirectVehicleTelemetry()
     private var directApiAvailableChecked = false
@@ -360,6 +370,13 @@ class MainActivity : Activity(), SensorEventListener {
         obdClient = Obd2ProClient(applicationContext) { telemetry ->
             runOnUiThread {
                 applyObdTelemetry(telemetry)
+            }
+        }
+        flymeBridge = FlymeVehicleBridge(this)
+        autoTelemetry = AutonomousVehicleTelemetry(this)
+        autoTelemetryJob = mainUiScope.launch {
+            autoTelemetry.state.collect { st ->
+                applyAutonomousTelemetry(st)
             }
         }
         tpmsClient = TpmsLiteClient(applicationContext, prefs) { map ->
@@ -725,6 +742,10 @@ class MainActivity : Activity(), SensorEventListener {
         btnUtilRadio.setOnClickListener { showAlgerianRadioDialog(autoPlayIfIdle = false) }
         btnUtilLspi.setOnClickListener { openLspiOverlay() }
         btnUtilSettings.setOnClickListener { showThemeAndTabletDialog() }
+        btnUtilSettings.setOnLongClickListener {
+            openFlymeVehicleHubDialog()
+            true
+        }
 
         btnCapteurs.setOnClickListener {
             if (!isPro) {
@@ -753,16 +774,14 @@ class MainActivity : Activity(), SensorEventListener {
         }
 
         dockClimate.setOnClickListener {
-            if (OemVehicleBridge.isEnabled(prefs)) {
-                if (!OemVehicleBridge.openAcApp(this, prefs, oemAppEntries(), notifyMissing = false)) {
-                    openOemBridgeConfig()
-                }
-            } else {
-                openOemBridgeConfig()
+            val openedOem = OemVehicleBridge.isEnabled(prefs) &&
+                OemVehicleBridge.openAcApp(this, prefs, oemAppEntries(), notifyMissing = false)
+            if (!openedOem && !flymeBridge.openHvacClimate()) {
+                openFlymeVehicleHubDialog()
             }
         }
         dockClimate.setOnLongClickListener {
-            openOemBridgeConfig()
+            openFlymeVehicleHubDialog()
             true
         }
         dockClimateTemp.setOnClickListener { adjustClimateTemp(+1) }
@@ -1052,6 +1071,7 @@ class MainActivity : Activity(), SensorEventListener {
         loadApps()
         startGpsIfPermitted()
         registerSystemSensors()
+        autoTelemetry.start()
         startDirectTelemetryPolling()
         if (isPro) {
             tryAutoConnectSavedObd()
@@ -1065,6 +1085,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
+        autoTelemetry.stop()
         stopDirectTelemetryPolling()
         AmbientLightingController.stop()
         SteeringWheel.detach(this)
@@ -1080,6 +1101,11 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() {
         super.onDestroy()
+        autoTelemetryJob?.cancel()
+        autoTelemetryJob = null
+        autoTelemetry.release()
+        flymeBridge.close()
+        mainUiScope.cancel()
         stopDirectTelemetryPolling()
         lspiOverlay?.destroy()
         lspiOverlay = null
@@ -2396,6 +2422,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun applyObdTelemetry(t: ObdTelemetry) {
         latestObd = t
+        autoTelemetry.updateExternalSources(isObdConnected = t.connected, isSimulatorEnabled = false)
         ObdTelemetryBus.post(t)
         feedEngine()
         val density = resources.displayMetrics.density
@@ -3179,7 +3206,8 @@ class MainActivity : Activity(), SensorEventListener {
         val next = (current + delta).coerceIn(16, 30)
         prefs.edit().putInt("climate_temp", next).apply()
         dockClimateTemp.text = "${next}°"
-        if (OemVehicleBridge.isEnabled(prefs) && !OemVehicleBridge.trySetTemperature(this, next)) {
+        val vhalOk = flymeBridge.hasVhalAccess && flymeBridge.setHvacTemperature(next.toFloat())
+        if (!vhalOk && OemVehicleBridge.isEnabled(prefs) && !OemVehicleBridge.trySetTemperature(this, next)) {
             OemVehicleBridge.openAcApp(this, prefs, oemAppEntries(), notifyMissing = false)
         }
     }
@@ -3189,7 +3217,8 @@ class MainActivity : Activity(), SensorEventListener {
         val next = (current + delta).coerceIn(1, 6)
         prefs.edit().putInt("climate_fan", next).apply()
         renderFanBars(next)
-        if (OemVehicleBridge.isEnabled(prefs) && !OemVehicleBridge.trySetFanLevel(this, next)) {
+        val vhalOk = flymeBridge.hasVhalAccess && flymeBridge.setHvacFanSpeed(next)
+        if (!vhalOk && OemVehicleBridge.isEnabled(prefs) && !OemVehicleBridge.trySetFanLevel(this, next)) {
             OemVehicleBridge.openAcApp(this, prefs, oemAppEntries(), notifyMissing = false)
         }
     }
@@ -3244,7 +3273,17 @@ class MainActivity : Activity(), SensorEventListener {
         val next = !prefs.getBoolean(key, defaultOn)
         prefs.edit().putBoolean(key, next).apply()
         renderClimatePill(tv, next)
-        if (OemVehicleBridge.isEnabled(prefs)) {
+        val vhalHandled = if (flymeBridge.hasVhalAccess) {
+            when (key) {
+                "climate_ac" -> flymeBridge.setHvacAcOn(next)
+                "climate_auto" -> flymeBridge.setHvacAutoOn(next)
+                "climate_recy" -> flymeBridge.setHvacRecircOn(next)
+                else -> false
+            }
+        } else {
+            false
+        }
+        if (!vhalHandled && OemVehicleBridge.isEnabled(prefs)) {
             val handled = when (key) {
                 "climate_ac" -> OemVehicleBridge.trySetAcPower(this, next)
                 "climate_recy" -> OemVehicleBridge.trySetRecirculation(this, next)
@@ -3254,6 +3293,72 @@ class MainActivity : Activity(), SensorEventListener {
                 OemVehicleBridge.openAcApp(this, prefs, oemAppEntries(), notifyMissing = false)
             }
         }
+    }
+
+    private fun applyAutonomousTelemetry(st: AutonomousTelemetryState) {
+        if (st.source != TelemetrySource.AUTONOMOUS_GPS_SYS || hasLiveVehicleData()) return
+        tvSysSensorsLine.text = st.formattedSensorsLine()
+        if (st.ramFreeMb > 0L) {
+            tvRamValue.text = st.formattedRam()
+        }
+        if (st.voltageVolts != null && latestDirectVehicle.batteryVoltageV == null) {
+            tvBatteryValue.text = st.formattedVoltage()
+        }
+        if (gpsSpeedKmh == null && st.speedKmh != null) {
+            tvSpeedValue.text = st.speedKmh.toString()
+            homeSpeedDial.speedKmh = st.speedKmh
+            homeSpeedDial.sourceLabel = "GPS"
+        }
+        if (tripMeters <= 0f && st.tripDistanceKm > 0f) {
+            tvTripKm.text = String.format(Locale.US, "%.2f km", st.tripDistanceKm)
+        }
+    }
+
+    private fun openFlymeVehicleHubDialog() {
+        val vhalStatus = if (flymeBridge.hasVhalAccess) "VHAL actif" else "Mode Intent"
+        val items = arrayOf(
+            "Climatisation (Flyme / ECARX)",
+            "Réglages Sièges",
+            "Caméra 360° (AVM)",
+            "Apple CarPlay / Android Auto",
+            "CarLink / Huawei HiCar",
+            "FlymeLink",
+            "Mode Camping",
+            "Mode Repos / Sieste",
+            "Énergie / Consommation",
+            "Paramètres Véhicule",
+            "Écran Scindé (Maps)",
+            "Gestionnaire de Tâches",
+            "Configurer Pont OEM (BYD / Autre)"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Hub Véhicule · ${flymeBridge.platform.name} ($vhalStatus)")
+            .setItems(items) { _, which ->
+                val ok = when (which) {
+                    0 -> flymeBridge.openHvacClimate()
+                    1 -> flymeBridge.openSeatSettings()
+                    2 -> flymeBridge.openCamera360()
+                    3 -> flymeBridge.openSmartphoneLink(LinkType.CARPLAY)
+                    4 -> flymeBridge.openSmartphoneLink(LinkType.HICAR)
+                    5 -> flymeBridge.openSmartphoneLink(LinkType.FLYMELINK)
+                    6 -> flymeBridge.openSceneMode(SceneMode.CAMPING)
+                    7 -> flymeBridge.openSceneMode(SceneMode.NAP)
+                    8 -> flymeBridge.openEnergyMonitor()
+                    9 -> flymeBridge.openVehicleSettings()
+                    10 -> flymeBridge.launchSplitScreen("com.google.android.apps.maps")
+                    11 -> flymeBridge.openTaskManager()
+                    12 -> {
+                        openOemBridgeConfig()
+                        true
+                    }
+                    else -> false
+                }
+                if (!ok) {
+                    Toast.makeText(this, "Fonction non disponible sur ce poste", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
     }
 
     private fun renderClimatePill(tv: TextView, active: Boolean) {

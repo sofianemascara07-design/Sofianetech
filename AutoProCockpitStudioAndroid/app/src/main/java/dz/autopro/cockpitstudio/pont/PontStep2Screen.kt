@@ -1,5 +1,9 @@
 package dz.autopro.cockpitstudio.pont
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,22 +24,42 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dz.autopro.cockpitstudio.R
+import dz.autopro.cockpitstudio.geely.BoostConfig
+import dz.autopro.cockpitstudio.geely.BoostStepResult
+import dz.autopro.cockpitstudio.geely.BoostStepStatus
+import dz.autopro.cockpitstudio.geely.CockpitStudioBoostManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 fun PontStep2Screen(
@@ -47,6 +71,49 @@ fun PontStep2Screen(
     onDoneClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val boostManager = remember(context) { CockpitStudioBoostManager(context) }
+
+    var boostIp by remember { mutableStateOf(state.wifiIp.ifBlank { "192.168.43.100" }) }
+    var boostLocale by remember { mutableStateOf("fr-FR") }
+    var boostApkFile by remember { mutableStateOf<File?>(null) }
+    var boostApkName by remember { mutableStateOf<String?>(null) }
+    var boostRunning by remember { mutableStateOf(false) }
+    var boostProgress by remember { mutableFloatStateOf(0f) }
+    val boostResults = remember { mutableStateListOf<BoostStepResult>() }
+
+    val boostApkPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val copied = withContext(Dispatchers.IO) {
+                runCatching {
+                    var name = "launcher.apk"
+                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (idx >= 0) {
+                                val raw = c.getString(idx)
+                                if (!raw.isNullOrBlank()) name = raw
+                            }
+                        }
+                    }
+                    val target = File(context.cacheDir, "boost_launcher.apk")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    } ?: throw IllegalStateException("APK illisible")
+                    require(target.length() > 0L) { "APK vide" }
+                    target to name
+                }
+            }
+            copied.onSuccess { (file, name) ->
+                boostApkFile = file
+                boostApkName = name
+            }
+        }
+    }
+
     LaunchedEffect(state.vehicles.isEmpty()) {
         if (state.vehicles.isEmpty()) {
             onVehiclesLoaded(PontVehicleRepository.loadFromResources(context))
@@ -72,6 +139,157 @@ fun PontStep2Screen(
             fontWeight = FontWeight.Bold,
             color = Color.White,
         )
+
+        // Carte bien apparente : Boost Complet Geely / Flyme Auto (5 étapes)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0A2033)),
+            border = BorderStroke(2.dp, Color(0xFF10B981)),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "BOOST COMPLET · FLYME AUTO / GKUI (5 ÉTAPES)",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF34D399),
+                )
+                Text(
+                    text = "Sauvegarde auto, déblocage CarPlay/AA + dock 6 slots + fenêtres libres, langue système, et installation optionnelle d’AutoProdz Launcher Pro (ADB Wi-Fi :5555).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFE2E8F0),
+                )
+                OutlinedTextField(
+                    value = boostIp,
+                    onValueChange = { boostIp = it },
+                    label = { Text("IP ADB Wi-Fi (:5555)", fontSize = 11.sp) },
+                    singleLine = true,
+                    enabled = !boostRunning,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF10B981),
+                        unfocusedBorderColor = Color(0xFF334155),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedContainerColor = Color(0xFF020617),
+                        unfocusedContainerColor = Color(0xFF020617),
+                    ),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf("fr-FR" to "FR", "en-US" to "EN", "ar-DZ" to "AR").forEach { (tag, label) ->
+                        val active = boostLocale == tag
+                        OutlinedButton(
+                            onClick = { boostLocale = tag },
+                            enabled = !boostRunning,
+                            modifier = Modifier.weight(1f),
+                            border = BorderStroke(1.dp, if (active) Color(0xFF10B981) else Color(0xFF334155)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (active) Color(0xFF10B981).copy(alpha = 0.22f) else Color.Transparent,
+                            ),
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) Color(0xFF6EE7B7) else Color(0xFF94A3B8),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { boostApkPicker.launch(arrayOf("application/vnd.android.package-archive", "*/*")) },
+                    enabled = !boostRunning,
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, Color(0xFF22D3EE)),
+                ) {
+                    Text(
+                        text = boostApkName?.let { "Launcher APK : $it" } ?: "Choisir APK Launcher (optionnel)",
+                        color = Color(0xFF22D3EE),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Button(
+                    onClick = {
+                        if (boostRunning) return@Button
+                        boostResults.clear()
+                        boostProgress = 0.05f
+                        boostRunning = true
+                        scope.launch {
+                            try {
+                                boostManager.runFullBoost(
+                                    BoostConfig(
+                                        host = boostIp,
+                                        port = 5555,
+                                        langTag = boostLocale,
+                                        leftHandDrive = true,
+                                        panelSlots = 6,
+                                        launcherApk = boostApkFile,
+                                    )
+                                ).collect { step ->
+                                    boostProgress = step.stepIndex.toFloat() / step.totalSteps.coerceAtLeast(1)
+                                    val idx = boostResults.indexOfFirst { it.stepIndex == step.stepIndex }
+                                    if (idx >= 0) boostResults[idx] = step else boostResults.add(step)
+                                }
+                            } finally {
+                                boostRunning = false
+                            }
+                        }
+                    },
+                    enabled = !boostRunning,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF10B981),
+                        contentColor = Color(0xFF020617),
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = if (boostRunning) "Boost en cours..." else "Lancer Boost Complet (5 étapes)",
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+                if (boostRunning || boostResults.isNotEmpty()) {
+                    LinearProgressIndicator(
+                        progress = { boostProgress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp),
+                        color = Color(0xFF10B981),
+                        trackColor = Color(0xFF1E293B),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        boostResults.forEach { r ->
+                            val (icon, col) = when (r.status) {
+                                BoostStepStatus.RUNNING -> "⏳" to Color(0xFF22D3EE)
+                                BoostStepStatus.SUCCESS -> "✓" to Color(0xFF6EE7B7)
+                                BoostStepStatus.WARNING -> "⚠" to Color(0xFFFBBF24)
+                                BoostStepStatus.SKIPPED -> "•" to Color(0xFF94A3B8)
+                                BoostStepStatus.ERROR -> "✕" to Color(0xFFFCA5A5)
+                            }
+                            Text(
+                                text = "$icon [${r.stepIndex}/${r.totalSteps}] ${r.title} : ${r.detail}",
+                                color = col,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                lineHeight = 14.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         Text(
             text = stringResource(id = R.string.pont_step2_pick_vehicle),
