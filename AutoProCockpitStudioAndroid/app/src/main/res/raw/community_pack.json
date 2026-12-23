@@ -1,0 +1,45 @@
+{
+  "studio": "AutoPro Cockpit Studio",
+  "version": "1.0.0",
+  "targets": [
+    {
+      "id": "geely_coolray_l",
+      "name": "Geely Coolray L / Belgee X50+ (Flyme Auto)",
+      "prop_check": "ro.build.display.id",
+      "expected_prefix": "Flyme",
+      "modules": [
+        {
+          "id": "mod_lang_fr",
+          "title": "Localisation Système Français (RRO)",
+          "type": "overlay",
+          "target_package": "com.flyme.auto.hvac",
+          "overlay_package": "com.autopro.overlay.flyme.hvac",
+          "file": "modules/overlay_hvac_fr.apk"
+        },
+        {
+          "id": "mod_keyserver",
+          "title": "Reprogrammation Touche Volant",
+          "type": "priv-app",
+          "target_package": "com.flyme.auto.keyserver",
+          "system_path": "/system/priv-app/FlymeAutoKeyServer/FlymeAutoKeyServer.apk",
+          "file": "modules/FlymeAutoKeyServer_mod.apk"
+        },
+        {
+          "id": "mod_launcher",
+          "title": "Launcher & Widgets AutoPro",
+          "type": "priv-app",
+          "target_package": "com.flyme.auto.launcher",
+          "system_path": "/system/priv-app/FlymeAutoLauncher/FlymeAutoLauncher.apk",
+          "file": "modules/FlymeAutoLauncher_mod.apk"
+        },
+        {
+          "id": "app_carplay",
+          "title": "CarPlay / Android Auto Sans Fil",
+          "type": "user-app",
+          "target_package": "com.zjinnova.zlink",
+          "file": "modules/zlink5.apk"
+        }
+      ]
+    }
+  ]
+}

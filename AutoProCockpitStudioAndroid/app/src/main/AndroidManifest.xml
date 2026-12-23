@@ -40,5 +40,10 @@
             android:exported="false"
             android:label="Geely Cockpit Master"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".CommunityPackActivity"
+            android:exported="false"
+            android:label="Pack Modulaire AutoPro"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

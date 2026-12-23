@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import dz.autopro.cockpitstudio.CockpitStudioActivity
+import dz.autopro.cockpitstudio.CommunityPackActivity
 import dz.autopro.cockpitstudio.R
 import kotlinx.coroutines.launch
 
@@ -208,6 +209,20 @@ fun PontStep1Screen(
                     Text(
                         text = "Ouvrir Geely Cockpit Master (Wi-Fi :5555)",
                         fontWeight = FontWeight.Bold,
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(Intent(context, CommunityPackActivity::class.java))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = "Ouvrir Pack Modulaire (pack.json)",
+                        color = Color(0xFFFBBF24),
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
                 OutlinedButton(
