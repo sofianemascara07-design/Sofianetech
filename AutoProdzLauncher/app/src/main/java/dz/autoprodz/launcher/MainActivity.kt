@@ -374,11 +374,6 @@ class MainActivity : Activity(), SensorEventListener {
         }
         flymeBridge = FlymeVehicleBridge(this)
         autoTelemetry = AutonomousVehicleTelemetry(this)
-        autoTelemetryJob = mainUiScope.launch {
-            autoTelemetry.state.collect { st ->
-                applyAutonomousTelemetry(st)
-            }
-        }
         tpmsClient = TpmsLiteClient(applicationContext, prefs) { map ->
             runOnUiThread {
                 applyTpmsReadings(map)
@@ -399,6 +394,11 @@ class MainActivity : Activity(), SensorEventListener {
         configureEditionUi()
         setupListeners()
         restoreState()
+        autoTelemetryJob = mainUiScope.launch {
+            autoTelemetry.state.collect { st ->
+                applyAutonomousTelemetry(st)
+            }
+        }
         initVoiceTts()
         checkHeadUnitProfileWarning()
 
@@ -2422,7 +2422,9 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun applyObdTelemetry(t: ObdTelemetry) {
         latestObd = t
-        autoTelemetry.updateExternalSources(isObdConnected = t.connected, isSimulatorEnabled = false)
+        if (::autoTelemetry.isInitialized) {
+            autoTelemetry.updateExternalSources(isObdConnected = t.connected, isSimulatorEnabled = false)
+        }
         ObdTelemetryBus.post(t)
         feedEngine()
         val density = resources.displayMetrics.density
@@ -3296,6 +3298,13 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun applyAutonomousTelemetry(st: AutonomousTelemetryState) {
+        if (!::tvSysSensorsLine.isInitialized ||
+            !::tvRamValue.isInitialized ||
+            !::tvBatteryValue.isInitialized ||
+            !::tvSpeedValue.isInitialized ||
+            !::homeSpeedDial.isInitialized ||
+            !::tvTripKm.isInitialized
+        ) return
         if (st.source != TelemetrySource.AUTONOMOUS_GPS_SYS || hasLiveVehicleData()) return
         tvSysSensorsLine.text = st.formattedSensorsLine()
         if (st.ramFreeMb > 0L) {
