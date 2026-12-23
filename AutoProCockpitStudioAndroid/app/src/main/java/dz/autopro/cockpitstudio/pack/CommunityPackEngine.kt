@@ -24,7 +24,7 @@ import java.net.Socket
  * - Validation stricte des packages, propriétés et chemins `/system/priv-app/...` (anti-injection & path traversal).
  * - Sauvegarde obligatoire avant tout remplacement `priv-app` (annulation si la sauvegarde échoue).
  * - Vérification effective du mode root (`uid=0`) et du remontage R/W avant l'écriture.
- * - Nettoyage ciblé du cache oat/dalvik du module plutôt qu'une purge globale `/data/dalvik-cache/*`.
+ * - Nettoyage ciblé du cache oat/dalvik du module plutôt qu'une purge globale de /data/dalvik-cache.
  */
 class CommunityPackEngine(
     context: Context,
