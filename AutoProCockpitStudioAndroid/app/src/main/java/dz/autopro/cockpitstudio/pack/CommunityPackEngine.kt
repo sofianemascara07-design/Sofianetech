@@ -185,14 +185,16 @@ class CommunityPackEngine(
         module: PackModule,
         apkFile: File,
         backupDir: File = defaultBackupDir
-    ): Result<Unit> = when (module.type) {
-        PackModuleType.OVERLAY -> {
-            val overlayPkg = module.overlayPackage
-                ?: return Result.failure(IllegalArgumentException("overlay_package manquant pour ${module.id}"))
-            installRroOverlay(apkFile, overlayPkg)
+    ): Result<Unit> {
+        return when (module.type) {
+            PackModuleType.OVERLAY -> {
+                val overlayPkg = module.overlayPackage
+                    ?: return Result.failure(IllegalArgumentException("overlay_package manquant pour ${module.id}"))
+                installRroOverlay(apkFile, overlayPkg)
+            }
+            PackModuleType.PRIV_APP -> replacePrivApp(module, apkFile, backupDir)
+            PackModuleType.USER_APP -> installUserApp(apkFile)
         }
-        PackModuleType.PRIV_APP -> replacePrivApp(module, apkFile, backupDir)
-        PackModuleType.USER_APP -> installUserApp(apkFile)
     }
 
     /**
