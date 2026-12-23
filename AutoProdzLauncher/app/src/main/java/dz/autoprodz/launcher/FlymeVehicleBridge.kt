@@ -452,14 +452,16 @@ class FlymeVehicleBridge(
         false
     }
 
-    private fun launchPackage(packageName: String): Boolean = try {
-        val intent = appContext.packageManager.getLaunchIntentForPackage(packageName)
-            ?: return false
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        appContext.startActivity(intent)
-        true
-    } catch (_: Throwable) {
-        false
+    private fun launchPackage(packageName: String): Boolean {
+        return try {
+            val intent = appContext.packageManager.getLaunchIntentForPackage(packageName)
+                ?: return false
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            appContext.startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     companion object {
