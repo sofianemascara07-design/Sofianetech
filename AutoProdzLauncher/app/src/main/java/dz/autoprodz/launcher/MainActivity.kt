@@ -323,6 +323,9 @@ class MainActivity : Activity(), SensorEventListener {
     private var voiceCommandDispatcher: ((String) -> Unit)? = null
     private var voiceRmsSetter: ((Float) -> Unit)? = null
     private var voiceOrbStateSetter: ((JarvisOrbView.OrbState) -> Unit)? = null
+    private var voiceLastPartialText: String = ""
+    private var voiceSpeechRetryStage: Int = 0
+    private var voiceUsedIntentFallback: Boolean = false
     private var pendingVoiceCallTarget: String? = null
     private var pendingVoiceCallCallback: ((String) -> Unit)? = null
     private var activeRadioDialog: AlertDialog? = null
@@ -3156,7 +3159,20 @@ class MainActivity : Activity(), SensorEventListener {
             Toast.makeText(this, "Autorisations mises à jour", Toast.LENGTH_SHORT).show()
             return
         }
-        if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) return
+        if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+            if (requestCode == REQ_RECORD_AUDIO) {
+                pendingVoiceAutoListen = false
+                val isAr = VoiceMatrixEngine.isArabic(VoiceMatrixEngine.getVoiceLang(prefs))
+                val msg = if (isAr) {
+                    "تم رفض إذن الميكروفون — فعّله من إعدادات التطبيق"
+                } else {
+                    "Permission micro refusée — autorisez-la dans les réglages"
+                }
+                voiceStatusSetter?.invoke(msg)
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         when (requestCode) {
             101 -> startGpsIfPermitted()
             102 -> {
@@ -3949,7 +3965,68 @@ class MainActivity : Activity(), SensorEventListener {
         return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun startVoiceListening() {
+    private fun dispatchRecognizedSpeech(rawText: String) {
+        val text = rawText.trim()
+        if (text.isEmpty()) return
+        voiceLastPartialText = ""
+        voiceSpeechRetryStage = 0
+        voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.THINKING)
+        val matrixName = VoiceMatrixEngine.getMatrixName(prefs)
+        val (woke, stripped) = VoiceMatrixEngine.stripWakePrefix(text, matrixName)
+        val commandText = if (woke) stripped.ifEmpty { matrixName } else text
+        voiceTranscriptSetter?.invoke(text)
+        voiceCommandDispatcher?.invoke(commandText)
+    }
+
+    private fun buildSpeechErrorText(error: Int, isAr: Boolean): String = when (error) {
+        SpeechRecognizer.ERROR_AUDIO ->
+            if (isAr) "تعذر الوصول للميكروفون" else "Erreur audio micro"
+        SpeechRecognizer.ERROR_CLIENT ->
+            if (isAr) "الميكروفون غير متاح حالياً" else "Service vocal occupé (client)"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+            if (isAr) "يرجى السماح باستخدام الميكروفون" else "Autorisation micro requise"
+        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+            if (isAr) "تحقق من الإنترنت أو ثبّت اللغة دون اتصال" else "Réseau requis pour la dictée vocale"
+        SpeechRecognizer.ERROR_NO_MATCH ->
+            if (isAr) "لم أفهم — أعد المحاولة بصوت أوضح" else "Non compris — répétez ou parlez plus près"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+            if (isAr) "الميكروفون مشغول — انتظر ثانية" else "Micro occupé — réessayez"
+        SpeechRecognizer.ERROR_SERVER ->
+            if (isAr) "خطأ من خدمة الصوت — جاري تجربة نافذة النظام" else "Erreur serveur vocal — bascule vers micro système"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+            if (isAr) "لم أسمع شيئاً — اضغط على الدائرة وتكلم" else "Aucun son détecté — touchez le cercle et parlez"
+        12, 13 ->
+            if (isAr) "اللغة غير مثبتة — جاري تجربة العربية العامة" else "Pack vocal absent — bascule automatique"
+        else ->
+            if (isAr) "الميكروفون جاهز (رمز $error)" else "Micro prêt (code $error)"
+    }
+
+    private fun launchSystemSpeechPopup(langCode: String, isAr: Boolean) {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, langCode)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langCode)
+                putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(
+                    RecognizerIntent.EXTRA_PROMPT,
+                    if (isAr) "« ${VoiceMatrixEngine.getMatrixName(prefs)} » يسمعك..."
+                    else "« ${VoiceMatrixEngine.getMatrixName(prefs)} » à l'écoute..."
+                )
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_SPEECH_INTENT)
+        } catch (_: Exception) {
+            voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.IDLE)
+            voiceStatusSetter?.invoke(
+                if (isAr) "التعرف الصوتي غير مثبت — استعمل الأزرار أو الكتابة"
+                else "Reconnaissance vocale absente — utilisez les raccourcis ou le clavier"
+            )
+        }
+    }
+
+    private fun startVoiceListening(overrideLang: String? = null, forceSystemPopup: Boolean = false) {
         if (!isPro) return
         if (!hasRecordAudioPermission()) {
             pendingVoiceAutoListen = true
@@ -3960,146 +4037,205 @@ class MainActivity : Activity(), SensorEventListener {
         }
 
         try { voiceTts?.stop() } catch (_: Exception) {}
-        val langCode = VoiceMatrixEngine.getVoiceLang(prefs)
-        val isAr = VoiceMatrixEngine.isArabic(langCode)
+        val selectedLang = VoiceMatrixEngine.getVoiceLang(prefs)
+        val langCode = overrideLang ?: selectedLang
+        val isAr = VoiceMatrixEngine.isArabic(selectedLang)
+
+        if (overrideLang == null) {
+            voiceSpeechRetryStage = 0
+            voiceUsedIntentFallback = false
+        }
+        voiceLastPartialText = ""
+
+        if (forceSystemPopup) {
+            voiceUsedIntentFallback = true
+            launchSystemSpeechPopup(langCode, isAr)
+            return
+        }
+
         val recognizerIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, langCode)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langCode)
             putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(
-                RecognizerIntent.EXTRA_PROMPT,
-                if (isAr) {
-                    "« ${VoiceMatrixEngine.getMatrixName(prefs)} » يسمعك..."
-                } else {
-                    "« ${VoiceMatrixEngine.getMatrixName(prefs)} » à l'écoute..."
-                }
-            )
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1200L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
         }
 
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
             try {
+                voiceIsListening = true
+                voiceListeningUiUpdater?.invoke(true)
+                voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.LISTENING)
+                voiceStatusSetter?.invoke(
+                    if (isAr) "جاري تشغيل الميكروفون ($langCode)..." else "Micro actif ($langCode) — parlez..."
+                )
                 AlgerianRadioEngine.setDucked(true)
-                speechRecognizer?.destroy()
-                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
-                    setRecognitionListener(object : RecognitionListener {
-                        override fun onReadyForSpeech(params: Bundle?) {
-                            voiceIsListening = true
-                            voiceListeningUiUpdater?.invoke(true)
-                            voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.LISTENING)
-                            val activeAr = VoiceMatrixEngine.isArabic(VoiceMatrixEngine.getVoiceLang(prefs))
-                            voiceStatusSetter?.invoke(
-                                if (activeAr) "جاري الاستماع (عربي / Darija / FR)..." else "Écoute active (FR / AR / Darija)..."
-                            )
+
+                val rec = speechRecognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also {
+                    speechRecognizer = it
+                }
+                rec.cancel()
+                rec.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        voiceIsListening = true
+                        voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.LISTENING)
+                        val activeAr = VoiceMatrixEngine.isArabic(VoiceMatrixEngine.getVoiceLang(prefs))
+                        voiceStatusSetter?.invoke(
+                            if (activeAr) "تكلم الآن (عربي / Darija / FR)..." else "Parlez maintenant (FR / عربي / Darija)..."
+                        )
+                    }
+
+                    override fun onBeginningOfSpeech() {
+                        voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.LISTENING)
+                    }
+
+                    override fun onRmsChanged(rmsdB: Float) {
+                        voiceRmsSetter?.invoke(rmsdB)
+                    }
+
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+
+                    override fun onEndOfSpeech() {
+                        voiceIsListening = false
+                        voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.THINKING)
+                        AlgerianRadioEngine.setDucked(false)
+                    }
+
+                    override fun onError(error: Int) {
+                        voiceIsListening = false
+                        voiceListeningUiUpdater?.invoke(false)
+                        AlgerianRadioEngine.setDucked(false)
+                        val activeLang = VoiceMatrixEngine.getVoiceLang(prefs)
+                        val activeAr = VoiceMatrixEngine.isArabic(activeLang)
+
+                        // Si des mots ont déjà été capturés en temps réel, on les exécute directement !
+                        val savedPartial = voiceLastPartialText.trim()
+                        if (savedPartial.isNotEmpty() &&
+                            (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                        ) {
+                            dispatchRecognizedSpeech(savedPartial)
+                            return
                         }
 
-                        override fun onBeginningOfSpeech() {
-                            voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.LISTENING)
+                        // Auto-fallback langue : ar-DZ -> ar-SA -> ar (ou fr-FR -> fr)
+                        if ((error == 12 || error == 13 || error == SpeechRecognizer.ERROR_CLIENT) &&
+                            voiceSpeechRetryStage == 0
+                        ) {
+                            voiceSpeechRetryStage = 1
+                            val fallbackLang = if (activeAr) "ar-SA" else "fr"
+                            uiHandler.postDelayed({
+                                if (voiceDialogOpen && !voiceIsListening) {
+                                    startVoiceListening(overrideLang = fallbackLang)
+                                }
+                            }, 180L)
+                            return
+                        }
+                        if ((error == 12 || error == 13) && voiceSpeechRetryStage == 1) {
+                            voiceSpeechRetryStage = 2
+                            val fallbackLang = if (activeAr) "ar" else "fr-FR"
+                            uiHandler.postDelayed({
+                                if (voiceDialogOpen && !voiceIsListening) {
+                                    startVoiceListening(overrideLang = fallbackLang)
+                                }
+                            }, 180L)
+                            return
                         }
 
-                        override fun onRmsChanged(rmsdB: Float) {
-                            voiceRmsSetter?.invoke(rmsdB)
+                        // Si le service silencieux échoue (client/serveur/audio/réseau), bascule auto vers la fenêtre micro Google/système
+                        val shouldFallbackPopup = error == SpeechRecognizer.ERROR_CLIENT ||
+                            error == SpeechRecognizer.ERROR_SERVER ||
+                            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                            error == SpeechRecognizer.ERROR_AUDIO ||
+                            error == 12 || error == 13
+                        if (shouldFallbackPopup && !voiceUsedIntentFallback && voiceDialogOpen) {
+                            voiceUsedIntentFallback = true
+                            voiceStatusSetter?.invoke(buildSpeechErrorText(error, activeAr))
+                            launchSystemSpeechPopup(if (activeAr) "ar-SA" else "fr-FR", activeAr)
+                            return
                         }
 
-                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.IDLE)
+                        voiceStatusSetter?.invoke(buildSpeechErrorText(error, activeAr))
 
-                        override fun onEndOfSpeech() {
-                            voiceIsListening = false
-                            voiceListeningUiUpdater?.invoke(false)
-                            voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.THINKING)
-                            AlgerianRadioEngine.setDucked(false)
+                        if (voiceHandsFreeMode && voiceDialogOpen &&
+                            (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                        ) {
+                            uiHandler.postDelayed({
+                                if (voiceHandsFreeMode && voiceDialogOpen && !voiceIsListening) startVoiceListening()
+                            }, 600L)
                         }
+                    }
 
-                        override fun onError(error: Int) {
-                            voiceIsListening = false
-                            voiceListeningUiUpdater?.invoke(false)
+                    override fun onResults(results: Bundle?) {
+                        voiceIsListening = false
+                        voiceListeningUiUpdater?.invoke(false)
+                        AlgerianRadioEngine.setDucked(false)
+                        val text = results
+                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()
+                            ?.trim()
+                            .takeUnless { it.isNullOrEmpty() }
+                            ?: voiceLastPartialText.trim().takeIf { it.isNotEmpty() }
+
+                        if (!text.isNullOrEmpty()) {
+                            dispatchRecognizedSpeech(text)
+                        } else {
                             voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.IDLE)
-                            AlgerianRadioEngine.setDucked(false)
-                            if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                                val activeAr = VoiceMatrixEngine.isArabic(VoiceMatrixEngine.getVoiceLang(prefs))
-                                voiceStatusSetter?.invoke(
-                                    if (activeAr) "الميكروفون جاهز (رمز $error) — أعد المحاولة أو اكتب"
-                                    else "Micro prêt (code $error) — réessayez ou écrivez ci-dessous"
-                                )
-                            }
-                            if (voiceHandsFreeMode && voiceDialogOpen &&
-                                (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
-                            ) {
+                            val activeAr = VoiceMatrixEngine.isArabic(VoiceMatrixEngine.getVoiceLang(prefs))
+                            voiceStatusSetter?.invoke(buildSpeechErrorText(SpeechRecognizer.ERROR_NO_MATCH, activeAr))
+                            if (voiceHandsFreeMode && voiceDialogOpen) {
                                 uiHandler.postDelayed({
                                     if (voiceHandsFreeMode && voiceDialogOpen && !voiceIsListening) startVoiceListening()
-                                }, 450L)
+                                }, 650L)
                             }
                         }
+                    }
 
-                        override fun onResults(results: Bundle?) {
-                            voiceIsListening = false
-                            voiceListeningUiUpdater?.invoke(false)
-                            AlgerianRadioEngine.setDucked(false)
-                            val text = results
-                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                                ?.firstOrNull()
-                                ?.trim()
-                            if (!text.isNullOrEmpty()) {
-                                voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.THINKING)
-                                val matrixName = VoiceMatrixEngine.getMatrixName(prefs)
-                                val (woke, stripped) = VoiceMatrixEngine.stripWakePrefix(text, matrixName)
-                                val commandText = if (woke) stripped.ifEmpty { matrixName } else text
-                                voiceTranscriptSetter?.invoke(text)
-                                voiceCommandDispatcher?.invoke(commandText)
-                            } else {
-                                voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.IDLE)
-                                if (voiceHandsFreeMode && voiceDialogOpen) {
-                                    uiHandler.postDelayed({
-                                        if (voiceHandsFreeMode && voiceDialogOpen && !voiceIsListening) startVoiceListening()
-                                    }, 650L)
-                                }
-                            }
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val partial = partialResults
+                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()
+                            ?.trim()
+                        if (!partial.isNullOrBlank()) {
+                            voiceLastPartialText = partial
+                            voiceTranscriptSetter?.invoke(partial)
                         }
+                    }
 
-                        override fun onPartialResults(partialResults: Bundle?) {
-                            val partial = partialResults
-                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                                ?.firstOrNull()
-                            if (!partial.isNullOrBlank()) {
-                                voiceTranscriptSetter?.invoke(partial)
-                            }
-                        }
-
-                        override fun onEvent(eventType: Int, params: Bundle?) {}
-                    })
-                }
-                speechRecognizer?.startListening(recognizerIntent)
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+                rec.startListening(recognizerIntent)
                 return
             } catch (_: Exception) {
                 voiceIsListening = false
                 voiceListeningUiUpdater?.invoke(false)
-                voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.IDLE)
                 AlgerianRadioEngine.setDucked(false)
             }
         }
 
         // Fallback via fenêtre micro système Android si service silencieux absent
-        try {
-            @Suppress("DEPRECATION")
-            startActivityForResult(recognizerIntent, REQ_SPEECH_INTENT)
-        } catch (_: Exception) {
-            val activeAr = VoiceMatrixEngine.isArabic(VoiceMatrixEngine.getVoiceLang(prefs))
-            voiceStatusSetter?.invoke(
-                if (activeAr) "التعرف الصوتي غير متوفر على هذا الجهاز — استعمل الأزرار أو الكتابة."
-                else "Reconnaissance vocale absente — utilisez les raccourcis ou le clavier."
-            )
-        }
+        voiceUsedIntentFallback = true
+        launchSystemSpeechPopup(langCode, isAr)
     }
 
-    private fun stopVoiceListening() {
+    private fun stopVoiceListening(dispatchPartial: Boolean = false) {
         voiceIsListening = false
         voiceListeningUiUpdater?.invoke(false)
         voiceOrbStateSetter?.invoke(JarvisOrbView.OrbState.IDLE)
         AlgerianRadioEngine.setDucked(false)
         try {
-            speechRecognizer?.stopListening()
+            val saved = voiceLastPartialText.trim()
+            if (dispatchPartial && saved.isNotEmpty()) {
+                speechRecognizer?.cancel()
+                dispatchRecognizedSpeech(saved)
+            } else {
+                voiceLastPartialText = ""
+                speechRecognizer?.cancel()
+            }
         } catch (_: Exception) {}
     }
 
@@ -5449,10 +5585,14 @@ class MainActivity : Activity(), SensorEventListener {
 
         orbView.setOnClickListener {
             if (voiceIsListening) {
-                stopVoiceListening()
+                stopVoiceListening(dispatchPartial = true)
             } else {
                 startVoiceListening()
             }
+        }
+        orbView.setOnLongClickListener {
+            startVoiceListening(forceSystemPopup = true)
+            true
         }
         btnSend.setOnClickListener {
             voiceCommandDispatcher?.invoke(etCommand.text.toString())

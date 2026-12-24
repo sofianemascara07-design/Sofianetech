@@ -8,6 +8,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.Normalizer
 import java.util.Locale
 
 data class VoiceAction(
@@ -152,35 +153,79 @@ object VoiceMatrixEngine {
         return matched to stripped
     }
 
+    fun normalizeInput(text: String): String {
+        val decomposed = Normalizer.normalize(text.trim().lowercase(Locale.getDefault()), Normalizer.Form.NFD)
+        return decomposed
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            // Normalisation arabe : tashkeel + variantes alef / ta marbuta / ya
+            .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
+            .replace('أ', 'ا')
+            .replace('إ', 'ا')
+            .replace('آ', 'ا')
+            .replace('ٱ', 'ا')
+            .replace('ة', 'ه')
+            .replace('ى', 'ي')
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
     fun processCommandBlocking(
         transcript: String,
         matrixName: String,
         voiceLang: String,
         vehicleLabel: String
     ): VoiceMatrixResult {
-        // 1. Toutes les commandes locales véhicule / climatisation / launcher s'exécutent hors-ligne instantanément
-        val localCockpit = parseLauncherCockpitCommand(transcript, matrixName, voiceLang)
+        val clean = transcript.trim()
+        val norm = normalizeInput(clean)
+        val normName = normalizeInput(matrixName)
+
+        // 0. Salutations / mot de réveil seul -> réponse instantanée (0 ms)
+        if (norm.isEmpty() || norm == normName || norm in setOf(
+                "jarvis", "jervis", "جارفيس", "جيرفيس", "ok", "oui", "allô", "allo",
+                "salam", "salut", "bonjour", "bonsoir", "hey", "hello", "سلام", "اهلا", "مرحبا", "السلام عليكم"
+            )
+        ) {
+            return VoiceMatrixResult(
+                localized(voiceLang, "Oui, $matrixName vous écoute !", "نعم، $matrixName يسمعك!"),
+                emptyList(),
+                usedRemoteAi = false
+            )
+        }
+        if (norm in setOf("merci", "شكرا", "بارك الله فيك", "يعطيك الصحه", "sahit", "صحيت")) {
+            return VoiceMatrixResult(
+                localized(voiceLang, "Avec plaisir !", "العفو، في خدمتك دائما!"),
+                emptyList(),
+                usedRemoteAi = false
+            )
+        }
+
+        // 1. Toutes les commandes véhicule / climatisation / launcher -> instantané hors-ligne (< 1 ms)
+        val localCockpit = parseLauncherCockpitCommand(clean, matrixName, voiceLang)
+            ?: parseLauncherCockpitCommand(norm, matrixName, voiceLang)
         if (localCockpit != null) {
             return localCockpit
         }
 
-        // 2. Appels, réseaux sociaux, navigation, tâches directes
-        val directCommand = parseDirectActionCommand(transcript, matrixName, voiceLang)
-        if (directCommand != null) {
-            return directCommand
+        // 2. Toutes les actions hors-ligne (appels, apps, réseaux, navigation, tâches, portes, coffre, vitres) -> instantané (< 1 ms)
+        val offlineParsed = parseOfflineMultilingual(clean, matrixName, voiceLang)
+        if (offlineParsed.actions.isNotEmpty()) {
+            return offlineParsed
+        }
+        val offlineNorm = parseOfflineMultilingual(norm, matrixName, voiceLang)
+        if (offlineNorm.actions.isNotEmpty()) {
+            return offlineNorm
         }
 
-        // 3. Requête libre vers le backend IA AutoPro si connecté
+        // 3. Requête libre sans action locale -> timeout court (max ~2s) pour ne jamais bloquer le cockpit
         try {
-            val remote = queryRemoteVoiceApi(transcript, matrixName, voiceLang, vehicleLabel)
+            val remote = queryRemoteVoiceApi(clean, matrixName, voiceLang, vehicleLabel)
             if (remote != null) {
                 return remote
             }
         } catch (_: Exception) {
         }
 
-        // 4. Fallback complet bilingue FR / AR / Darija hors-ligne
-        return parseOfflineMultilingual(transcript, matrixName, voiceLang)
+        return offlineParsed
     }
 
     private fun queryRemoteVoiceApi(
@@ -194,8 +239,8 @@ object VoiceMatrixEngine {
             val url = URL(REMOTE_VOICE_URL)
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 3500
-                readTimeout = 4500
+                connectTimeout = 900
+                readTimeout = 1200
                 doInput = true
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
