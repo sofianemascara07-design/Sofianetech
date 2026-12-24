@@ -29,18 +29,18 @@ data class VoiceTaskItem(
 
 data class VoiceLangOption(
     val code: String,
-    val label: String
+    val label: String,
+    val shortLabel: String
 )
 
 object VoiceMatrixEngine {
 
     private const val REMOTE_VOICE_URL = "https://autopro-suitebacken.onrender.com/api/ai/voice-command"
 
+    /** Interface bilingue : Français et Arabe (avec support Darija DZ intégré). */
     val LANG_OPTIONS = listOf(
-        VoiceLangOption("fr-FR", "FR · Français"),
-        VoiceLangOption("ar-DZ", "DZ · Darija / عربي"),
-        VoiceLangOption("ar-SA", "AR · العربية"),
-        VoiceLangOption("en-US", "EN · English")
+        VoiceLangOption("fr-FR", "🇫🇷 Français", "FR"),
+        VoiceLangOption("ar-DZ", "🇩🇿 العربية / DZ", "AR")
     )
 
     val PRESET_NAMES = listOf(
@@ -71,6 +71,13 @@ object VoiceMatrixEngine {
         "maps" to listOf("com.google.android.apps.maps", "organicmaps", "osmand", "spotco.maps", "maps")
     )
 
+    fun isArabic(voiceLang: String): Boolean = voiceLang.startsWith("ar", ignoreCase = true)
+
+    fun containsArabicScript(text: String): Boolean = text.any { ch ->
+        val code = ch.code
+        code in 0x0600..0x06FF || code in 0x0750..0x077F || code in 0x08A0..0x08FF
+    }
+
     fun getMatrixName(prefs: SharedPreferences): String =
         prefs.getString("autopro_matrix_name", "Jarvis")?.takeIf { it.isNotBlank() } ?: "Jarvis"
 
@@ -82,11 +89,11 @@ object VoiceMatrixEngine {
 
     fun getVoiceLang(prefs: SharedPreferences): String {
         val saved = prefs.getString("autopro_voice_lang", "fr-FR") ?: "fr-FR"
-        return if (LANG_OPTIONS.any { it.code == saved }) saved else "fr-FR"
+        return if (saved.startsWith("ar", ignoreCase = true)) "ar-DZ" else "fr-FR"
     }
 
     fun saveVoiceLang(prefs: SharedPreferences, code: String) {
-        val safe = if (LANG_OPTIONS.any { it.code == code }) code else "fr-FR"
+        val safe = if (code.startsWith("ar", ignoreCase = true)) "ar-DZ" else "fr-FR"
         prefs.edit().putString("autopro_voice_lang", safe).apply()
     }
 
@@ -137,7 +144,7 @@ object VoiceMatrixEngine {
         val clean = transcript.trim()
         val escapedWake = Regex.escape(matrixName.trim().ifBlank { "jarvis" })
         val wakeRegex = Regex(
-            "^(?:(?:dis|hey|ok|salut|salam|ya|يا)\\s+)?(?:$escapedWake|jarvis|جارفيس)[,\\s:!-]*",
+            "^(?:(?:dis|hey|ok|salut|salam|ya|يا|أهلا|مرحبا)\\s+)?(?:$escapedWake|jarvis|jervis|جارفيس|جيرفيس|جارفز)[,\\s:!-]*",
             RegexOption.IGNORE_CASE
         )
         val matched = wakeRegex.containsMatchIn(clean)
@@ -151,17 +158,19 @@ object VoiceMatrixEngine {
         voiceLang: String,
         vehicleLabel: String
     ): VoiceMatrixResult {
+        // 1. Toutes les commandes locales véhicule / climatisation / launcher s'exécutent hors-ligne instantanément
         val localCockpit = parseLauncherCockpitCommand(transcript, matrixName, voiceLang)
         if (localCockpit != null) {
             return localCockpit
         }
 
+        // 2. Appels, réseaux sociaux, navigation, tâches directes
         val directCommand = parseDirectActionCommand(transcript, matrixName, voiceLang)
         if (directCommand != null) {
             return directCommand
         }
 
-        // Try online AutoPro AI Backend (/api/ai/voice-command) for free-form / cabin commands
+        // 3. Requête libre vers le backend IA AutoPro si connecté
         try {
             val remote = queryRemoteVoiceApi(transcript, matrixName, voiceLang, vehicleLabel)
             if (remote != null) {
@@ -170,7 +179,7 @@ object VoiceMatrixEngine {
         } catch (_: Exception) {
         }
 
-        // Full offline multilingual DZ/FR/AR/EN fallback identical to site NLP rules
+        // 4. Fallback complet bilingue FR / AR / Darija hors-ligne
         return parseOfflineMultilingual(transcript, matrixName, voiceLang)
     }
 
@@ -245,8 +254,12 @@ object VoiceMatrixEngine {
                 actions.add(VoiceAction("switch_tab", mapOf("tab" to suggestedTab)))
             }
 
-            val reply = json.optString("speechReply", "").trim()
-                .ifEmpty { "Ordre exécuté par $matrixName." }
+            val fallbackReply = localized(
+                voiceLang,
+                "Ordre exécuté par $matrixName.",
+                "تم تنفيذ الأمر بواسطة $matrixName."
+            )
+            val reply = json.optString("speechReply", "").trim().ifEmpty { fallbackReply }
 
             VoiceMatrixResult(reply, actions, usedRemoteAi = true)
         } catch (_: Exception) {
@@ -265,83 +278,416 @@ object VoiceMatrixEngine {
         val actions = mutableListOf<VoiceAction>()
         val replies = mutableListOf<String>()
 
-        if (lower.contains("coolray voice") || lower.contains("coolrayvoice") ||
-            lower.contains("assistant coolray") || lower.contains("voix coolray") ||
-            lower.contains("كولراي فويس") || (lower.contains("coolray") && (lower.contains("ouvre") || lower.contains("lance") || lower.contains("open")))
-        ) {
-            actions.add(VoiceAction("open_coolray_voice"))
-            replies.add(localized(voiceLang, "Ouverture de Coolray Voice.", "تشغيل Coolray Voice.", "Opening Coolray Voice."))
-        } else if (lower.contains("lspi") || lower.contains("cliquetis")) {
-            actions.add(VoiceAction("open_lspi"))
-            replies.add(localized(voiceLang, "Ouverture de la surveillance LSPI 1.5T.", "فتح مراقبة LSPI 1.5T.", "Opening LSPI 1.5T monitor."))
-        } else if (lower.contains("voyant") || lower.contains("capteur") || lower.contains("sensor") || lower.contains("état voiture")) {
-            actions.add(VoiceAction("open_sensors"))
-            replies.add(localized(voiceLang, "Affichage des voyants et capteurs.", "عرض المؤشرات والمستشعرات.", "Showing indicators and sensors."))
+        // =========================================================================
+        // A. CLIMATISATION COMPLÈTE (DIRECTION D'AIR, DÉGIVRAGE, VENTILATION, TEMP, A/C, AUTO, RECY)
+        // =========================================================================
+        val wantsFeet = lower.containsAny(
+            "pied", "pieds", "rejli", "rejlin", "rejliya",
+            "رجل", "رجلي", "رجليا", "القدم", "قدمين", "القدمين", "أسفل", "تحت", "feet", "floor"
+        )
+        val wantsFace = lower.containsAny(
+            "visage", "figure", "wajh", "wejhi", "wjah",
+            "وجه", "الوجه", "وجهي", "وش", "وشي", "face"
+        )
+        val wantsWindshield = lower.containsAny(
+            "pare-brise", "parebrise", "pare brise", "parbrise", "par brise", "barabriz", "parabriz",
+            "dégivrag", "degivrag", "désembuag", "desembuag", "buée", "buee", "defrost",
+            "بارابريز", "باربريز", "البابريز", "زجاج أمامي", "الزجاج الأمامي", "زجاج امامي", "الزجاج الامامي",
+            "ازالة الضباب", "إزالة الضباب", "ضباب", "مزيل الضباب", "windshield"
+        )
+        val wantsFan = lower.containsAny(
+            "ventilat", "soufflerie", "souffleur", "ventilo", "fonctil", "fontil", "vantila", "marwaha",
+            "مروحة", "المروحة", "فونتيلاسيون", "الفونتيلاسيون", "فونتيل", "تهوية", "fan"
+        )
+        val wantsAirOnOffWord = lower.containsAny("air", "souffle", "فليو", "هواء", "الهواء", "يضرب", "وجه الهواء")
+
+        if (wantsWindshield) {
+            actions.add(VoiceAction("climate_airflow", mapOf("dir" to "windshield")))
+            replies.add(
+                localized(
+                    voiceLang,
+                    "Dégivrage activé, air dirigé vers le pare-brise.",
+                    "تم توجيه الهواء نحو الزجاج الأمامي."
+                )
+            )
+        } else if (wantsFace && wantsFeet) {
+            actions.add(VoiceAction("climate_airflow", mapOf("dir" to "face_feet")))
+            replies.add(
+                localized(
+                    voiceLang,
+                    "Air dirigé vers le visage et les pieds.",
+                    "تم توجيه الهواء نحو الوجه والقدمين."
+                )
+            )
+        } else if (wantsFeet) {
+            actions.add(VoiceAction("climate_airflow", mapOf("dir" to "feet")))
+            replies.add(
+                localized(
+                    voiceLang,
+                    "Climatisation activée, air dirigé vers les pieds.",
+                    "تم تشغيل المكيف وتوجيه الهواء نحو القدمين."
+                )
+            )
+        } else if (wantsFace) {
+            actions.add(VoiceAction("climate_airflow", mapOf("dir" to "face")))
+            replies.add(
+                localized(
+                    voiceLang,
+                    "Air dirigé vers le visage.",
+                    "تم تغيير اتجاه الهواء نحو الوجه."
+                )
+            )
         }
 
-        if (lower.contains("obd") || lower.contains("dtc") || lower.contains("défaut") ||
-            lower.contains("defaut") || lower.contains("سكانير") || lower.contains("diag")
-        ) {
-            if (lower.contains("scan") || lower.contains("dtc") || lower.contains("défaut") ||
-                lower.contains("defaut") || lower.contains("efface")
-            ) {
-                actions.add(VoiceAction("dtc_scan"))
-                replies.add(localized(voiceLang, "Lancement du scan calculateur OBD2.", "جاري فحص أعطال المحرك OBD2.", "Running OBD2 fault scan."))
-            } else {
-                actions.add(VoiceAction("obd_connect"))
-                replies.add(localized(voiceLang, "Ouverture de la connexion OBD2 Pro.", "فتح اتصال OBD2 Pro.", "Opening OBD2 Pro connection."))
+        // Ventilation : minimum / maximum / niveau précis / augmenter / diminuer
+        if (wantsFan) {
+            val isMin = lower.containsAny("min", "minimum", "bas", "doux", "faible", "مينيموم", "أدنى", "ادنى", "أقل", "اقل", "هادئ")
+            val isMax = lower.containsAny("max", "maximum", "fort", "fond", "ماكس", "ماكسيموم", "أقصى", "اقصى", "قوي", "أعلى", "اعلى")
+            val isUp = lower.containsAny("augment", "plus", "monte", "fort", "zid", "زيد", "ارفع", "زود", "أكثر", "اكثر", "up")
+            val isDown = lower.containsAny("baiss", "dimin", "rédu", "redu", "moins", "descend", "nakes", "naks", "نقص", "نقصي", "خفض", "خفف", "قلل", "down")
+            val levelMatch = Regex("\\b([1-6])\\b").find(lower)?.groupValues?.get(1)?.toIntOrNull()
+
+            when {
+                isMin -> {
+                    actions.add(VoiceAction("climate_fan_set", mapOf("level" to "1")))
+                    replies.add(
+                        localized(
+                            voiceLang,
+                            "Ventilation réglée au minimum.",
+                            "تم خفض سرعة المروحة إلى الحد الأدنى."
+                        )
+                    )
+                }
+                isMax -> {
+                    actions.add(VoiceAction("climate_fan_set", mapOf("level" to "6")))
+                    replies.add(
+                        localized(
+                            voiceLang,
+                            "Ventilation réglée au maximum.",
+                            "تم رفع سرعة المروحة إلى الحد الأقصى."
+                        )
+                    )
+                }
+                levelMatch != null -> {
+                    actions.add(VoiceAction("climate_fan_set", mapOf("level" to "$levelMatch")))
+                    replies.add(
+                        localized(
+                            voiceLang,
+                            "Ventilation réglée au niveau $levelMatch.",
+                            "تم ضبط سرعة المروحة على المستوى $levelMatch."
+                        )
+                    )
+                }
+                isDown -> {
+                    actions.add(VoiceAction("climate_fan_delta", mapOf("delta" to "-1")))
+                    replies.add(
+                        localized(
+                            voiceLang,
+                            "Ventilation diminuée.",
+                            "تم خفض سرعة المروحة."
+                        )
+                    )
+                }
+                isUp -> {
+                    actions.add(VoiceAction("climate_fan_delta", mapOf("delta" to "1")))
+                    replies.add(
+                        localized(
+                            voiceLang,
+                            "Ventilation augmentée.",
+                            "تم رفع سرعة المروحة."
+                        )
+                    )
+                }
             }
         }
 
-        if (lower.contains("pneu") || lower.contains("tpms") || lower.contains("pression") ||
-            lower.contains("عجلات") || lower.contains("ضغط")
+        // Recirculation / Mode AUTO / A/C / Température / Ouvrir l'écran clim
+        val isOffCmd = lower.containsAny(
+            "arrête", "arrete", "coupe", "éteins", "eteins", "ferme", "stop", "off", "désactive", "desactive",
+            "طفي", "طفّي", "اطفي", "أوقف", "اوقف", "اغلق", "غلق", "إيقاف", "ايقاف"
+        )
+        val isOnCmd = lower.containsAny(
+            "active", "allume", "démarre", "demarre", "mets", "met ", "on", "lance", "ouvre", "7el",
+            "شغل", "شغّل", "افتح", "تفعيل", "فعل"
+        )
+
+        if (lower.containsAny("recircul", "recyclage", "air intérieur", "air interieur", "تدوير الهواء", "إعادة تدوير", "اعادة تدوير")) {
+            val enable = !isOffCmd
+            actions.add(VoiceAction("climate_recy_set", mapOf("enabled" to "$enable")))
+            replies.add(
+                localized(
+                    voiceLang,
+                    if (enable) "Recirculation d'air activée." else "Recirculation d'air désactivée.",
+                    if (enable) "تم تفعيل تدوير الهواء الداخلي." else "تم إيقاف تدوير الهواء الداخلي."
+                )
+            )
+        }
+
+        if (lower.containsAny("clim auto", "auto clim", "mode auto", "مكيف أوتو", "مكيف اوتو", "أوتوماتيك", "اوتوماتيك") ||
+            (lower.contains("auto") && lower.containsAny("clim", "مكيف", "hvac"))
         ) {
+            val enable = !isOffCmd
+            actions.add(VoiceAction("climate_auto_set", mapOf("enabled" to "$enable")))
+            replies.add(
+                localized(
+                    voiceLang,
+                    if (enable) "Mode climatisation automatique activé." else "Mode automatique désactivé.",
+                    if (enable) "تم تفعيل الوضع التلقائي للمكيف." else "تم إيقاف الوضع التلقائي للمكيف."
+                )
+            )
+        }
+
+        val mentionsClimate = lower.containsAny(
+            "clim", "climatisation", "température", "temperature", "chauffage", "hvac",
+            "مكيف", "المكيف", "كليم", "تبريد", "تدفئة", "حرارة", "سخونة", "برودة"
+        ) || Regex("\\ba/?c\\b").containsMatchIn(lower)
+
+        if (mentionsClimate || (wantsAirOnOffWord && lower.containsAny("16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30"))) {
+            val tempMatch = Regex("\\b(1[6-9]|2[0-9]|30)\\b").find(lower)
+            val wantsOpenHvac = lower.containsAny("ouvre la clim", "écran clim", "ecran clim", "menu clim", "افتح المكيف", "شاشة المكيف")
+            val wantsWarmer = lower.containsAny("plus chaud", "augmente la temp", "monte la temp", "سخن", "زود الحرارة", "ارفع الحرارة", "ارفع درجة", "زيد درجة", "warmer")
+            val wantsColder = lower.containsAny("plus froid", "baisse la temp", "diminue la temp", "descend la temp", "برد", "نقص الحرارة", "خفض الحرارة", "نقص درجة", "أبرد", "colder")
+
+            when {
+                wantsOpenHvac -> {
+                    actions.add(VoiceAction("open_hvac_app"))
+                    replies.add(localized(voiceLang, "Ouverture de la climatisation.", "فتح شاشة المكيف."))
+                }
+                tempMatch != null -> {
+                    val tempInt = tempMatch.groupValues[1].toIntOrNull() ?: 21
+                    actions.add(VoiceAction("climate_set", mapOf("tempDriver" to "$tempInt", "ac" to "true")))
+                    replies.add(
+                        localized(
+                            voiceLang,
+                            "Climatisation réglée à $tempInt degrés.",
+                            "تم ضبط المكيف على $tempInt درجة."
+                        )
+                    )
+                }
+                isOffCmd && !wantsWindshield && !wantsFace && !wantsFeet && !wantsFan -> {
+                    actions.add(VoiceAction("climate_ac_set", mapOf("enabled" to "false")))
+                    replies.add(localized(voiceLang, "Climatisation arrêtée.", "تم إيقاف المكيف."))
+                }
+                wantsWarmer -> {
+                    actions.add(VoiceAction("climate_temp_delta", mapOf("delta" to "1")))
+                    replies.add(localized(voiceLang, "Température augmentée.", "تم رفع درجة الحرارة."))
+                }
+                wantsColder -> {
+                    actions.add(VoiceAction("climate_temp_delta", mapOf("delta" to "-1")))
+                    replies.add(localized(voiceLang, "Température diminuée.", "تم خفض درجة الحرارة."))
+                }
+                isOnCmd && !wantsWindshield && !wantsFace && !wantsFeet -> {
+                    actions.add(VoiceAction("climate_ac_set", mapOf("enabled" to "true")))
+                    replies.add(localized(voiceLang, "Climatisation activée.", "تم تشغيل المكيف."))
+                }
+            }
+        }
+
+        // =========================================================================
+        // B. SIÈGES & VOLANT CHAUFFANTS / VENTILÉS
+        // =========================================================================
+        if (lower.containsAny("volant chauffant", "chauffe volant", "تسخين المقود", "المقود", "steering heat")) {
+            val enable = !isOffCmd
+            actions.add(VoiceAction("steering_heat_set", mapOf("level" to if (enable) "2" else "0")))
+            replies.add(
+                localized(
+                    voiceLang,
+                    if (enable) "Chauffage du volant activé." else "Chauffage du volant arrêté.",
+                    if (enable) "تم تشغيل تسخين المقود." else "تم إيقاف تسخين المقود."
+                )
+            )
+        } else if (lower.containsAny("siège", "siege", "مقعد", "المقعد", "مقاعد", "كرسي", "الكراسي", "seat")) {
+            val wantsHeat = lower.containsAny("chauff", "سخن", "تسخين", "حار", "heat")
+            val wantsCool = lower.containsAny("ventil", "froid", "برد", "تبريد", "بارد", "cool")
+            when {
+                wantsHeat -> {
+                    val lvl = if (isOffCmd) 0 else 2
+                    actions.add(VoiceAction("seat_heat_set", mapOf("level" to "$lvl")))
+                    replies.add(
+                        localized(
+                            voiceLang,
+                            if (lvl > 0) "Chauffage siège activé." else "Chauffage siège coupé.",
+                            if (lvl > 0) "تم تشغيل تسخين المقعد." else "تم إيقاف تسخين المقعد."
+                        )
+                    )
+                }
+                wantsCool -> {
+                    val lvl = if (isOffCmd) 0 else -2
+                    actions.add(VoiceAction("seat_heat_set", mapOf("level" to "$lvl")))
+                    replies.add(
+                        localized(
+                            voiceLang,
+                            if (lvl < 0) "Ventilation siège activée." else "Ventilation siège coupée.",
+                            if (lvl < 0) "تم تشغيل تبريد المقعد." else "تم إيقاف تبريد المقعد."
+                        )
+                    )
+                }
+                else -> {
+                    actions.add(VoiceAction("open_seat_settings"))
+                    replies.add(localized(voiceLang, "Ouverture des réglages des sièges.", "فتح إعدادات المقاعد."))
+                }
+            }
+        }
+
+        // =========================================================================
+        // C. CAMÉRA 360° (AVM) & DASHCAM
+        // =========================================================================
+        if (lower.containsAny("360", "avm", "caméra 360", "camera 360", "كاميرا 360", "كاميرا محيطية", "رؤية محيطية")) {
+            actions.add(VoiceAction("open_camera_360"))
+            replies.add(localized(voiceLang, "Ouverture de la caméra 360 degrés.", "فتح الكاميرا 360 درجة."))
+        } else if (lower.containsAny("dashcam", "caméra", "camera", "كاميرا", "الكاميرا")) {
+            actions.add(VoiceAction("open_camera_app"))
+            replies.add(localized(voiceLang, "Ouverture de la caméra embarquée.", "فتح الكاميرا."))
+        }
+
+        // =========================================================================
+        // D. MODES SCÈNES (CAMPING / REPOS), MODE CONDUITE & ÉNERGIE
+        // =========================================================================
+        if (lower.containsAny("camping", "تخييم", "وضع التخييم")) {
+            actions.add(VoiceAction("scene_camping"))
+            replies.add(localized(voiceLang, "Activation du mode Camping.", "تفعيل وضع التخييم."))
+        } else if (lower.containsAny("sieste", "repos", "mode nap", "nap", "قيلولة", "راحة", "وضع الراحة", "نوم")) {
+            actions.add(VoiceAction("scene_nap"))
+            replies.add(localized(voiceLang, "Activation du mode Repos.", "تفعيل وضع الراحة."))
+        } else if (lower.containsAny("mode sport", "sport", "سبور", "رياضي", "الوضع الرياضي")) {
+            actions.add(VoiceAction("drive_mode_set", mapOf("mode" to "SPORT")))
+            replies.add(localized(voiceLang, "Mode conduite Sport activé.", "تم تفعيل الوضع الرياضي."))
+        } else if (lower.containsAny("mode éco", "mode eco", "éco", "اقتصادي", "إيكو", "الوضع الاقتصادي")) {
+            actions.add(VoiceAction("drive_mode_set", mapOf("mode" to "ÉCO")))
+            replies.add(localized(voiceLang, "Mode conduite Éco activé.", "تم تفعيل الوضع الاقتصادي."))
+        } else if (lower.containsAny("mode confort", "confort", "مريح", "الوضع المريح", "عادي")) {
+            actions.add(VoiceAction("drive_mode_set", mapOf("mode" to "CONFORT")))
+            replies.add(localized(voiceLang, "Mode conduite Confort activé.", "تم تفعيل الوضع المريح."))
+        } else if (lower.containsAny("énergie", "energie", "consommation", "طاقة", "الطاقة", "استهلاك", "الاستهلاك")) {
+            actions.add(VoiceAction("open_energy"))
+            replies.add(localized(voiceLang, "Ouverture du moniteur d'énergie.", "فتح شاشة الطاقة والاستهلاك."))
+        }
+
+        // =========================================================================
+        // E. MULTITÂCHE (ÉCRAN SCINDÉ, TÂCHES), SYSTÈME (VOLUME, RAM, WIFI, BT, LUMINOSITÉ)
+        // =========================================================================
+        if (lower.containsAny("écran scindé", "ecran scinde", "scind", "split", "تقسيم الشاشة", "شاشة مقسمة", "قسم الشاشة")) {
+            val targetPkg = when {
+                lower.containsAny("youtube", "يوتيوب") -> "com.google.android.youtube"
+                lower.containsAny("waze", "ويز") -> "com.waze"
+                else -> "com.google.android.apps.maps"
+            }
+            actions.add(VoiceAction("split_screen", mapOf("pkg" to targetPkg)))
+            replies.add(localized(voiceLang, "Ouverture en écran scindé.", "فتح الشاشة المقسمة."))
+        } else if (lower.containsAny("gestionnaire de tâches", "tâches récentes", "applications récentes", "المهام", "التطبيقات المفتوحة", "recents")) {
+            actions.add(VoiceAction("open_tasks"))
+            replies.add(localized(voiceLang, "Ouverture du gestionnaire de tâches.", "فتح التطبيقات المفتوحة."))
+        }
+
+        if (lower.containsAny("volume", "son", "الصوت", "صوت")) {
+            when {
+                lower.containsAny("muet", "coupe", "silence", "mute", "كتم", "اسكت", "صامت") -> {
+                    actions.add(VoiceAction("volume_adjust", mapOf("dir" to "mute")))
+                    replies.add(localized(voiceLang, "Son coupé.", "تم كتم الصوت."))
+                }
+                lower.containsAny("augment", "plus", "monte", "fort", "zid", "زيد", "ارفع", "علي", "زود") -> {
+                    actions.add(VoiceAction("volume_adjust", mapOf("dir" to "up")))
+                    replies.add(localized(voiceLang, "Volume augmenté.", "تم رفع الصوت."))
+                }
+                lower.containsAny("baiss", "dimin", "moins", "descend", "nakes", "نقص", "خفض", "وطي") -> {
+                    actions.add(VoiceAction("volume_adjust", mapOf("dir" to "down")))
+                    replies.add(localized(voiceLang, "Volume diminué.", "تم خفض الصوت."))
+                }
+            }
+        }
+
+        if (lower.containsAny("luminosité", "luminosite", "brightness", "سطوع", "إضاءة الشاشة", "اضاءة الشاشة")) {
+            actions.add(VoiceAction("open_display_settings"))
+            replies.add(localized(voiceLang, "Ouverture des réglages d'affichage.", "فتح إعدادات السطوع."))
+        }
+        if (lower.containsAny("wifi", "wi-fi", "ويفي", "واي فاي", "الواي فاي")) {
+            actions.add(VoiceAction("open_wifi"))
+            replies.add(localized(voiceLang, "Ouverture des paramètres Wi-Fi.", "فتح إعدادات الواي فاي."))
+        }
+        if (lower.containsAny("bluetooth", "بلوتوث", "البلوتوث")) {
+            actions.add(VoiceAction("open_bluetooth"))
+            replies.add(localized(voiceLang, "Ouverture des paramètres Bluetooth.", "فتح إعدادات البلوتوث."))
+        }
+        if (lower.containsAny("ram", "mémoire", "memoire", "nettoie", "optimise", "تنظيف الذاكرة", "رام", "الذاكرة", "تسريع")) {
+            actions.add(VoiceAction("optimize_ram"))
+            replies.add(localized(voiceLang, "Optimisation de la mémoire en cours.", "جاري تنظيف وتسريع الذاكرة."))
+        }
+
+        // =========================================================================
+        // F. PASSERELLES SMARTPHONE (CARPLAY, ANDROID AUTO, HICAR, FLYMELINK)
+        // =========================================================================
+        if (lower.containsAny("carplay", "zlink", "كار بلاي", "كاربلاي")) {
+            actions.add(VoiceAction("open_carplay"))
+            replies.add(localized(voiceLang, "Ouverture d'Apple CarPlay.", "تشغيل Apple CarPlay."))
+        } else if (lower.containsAny("android auto", "أندرويد أوتو", "اندرويد اوتو")) {
+            actions.add(VoiceAction("open_android_auto"))
+            replies.add(localized(voiceLang, "Ouverture d'Android Auto.", "تشغيل Android Auto."))
+        } else if (lower.containsAny("hicar", "carlink", "هاي كار", "كار لينك")) {
+            actions.add(VoiceAction("open_hicar"))
+            replies.add(localized(voiceLang, "Ouverture de CarLink / HiCar.", "تشغيل CarLink / HiCar."))
+        } else if (lower.containsAny("flymelink", "flyme link", "فلاي مي لينك")) {
+            actions.add(VoiceAction("open_flymelink"))
+            replies.add(localized(voiceLang, "Ouverture de FlymeLink.", "تشغيل FlymeLink."))
+        }
+
+        // =========================================================================
+        // G. DIAGNOSTIC, LAUNCHER PRO, RADIO, THÈMES, HUB VÉHICULE
+        // =========================================================================
+        if (lower.containsAny("coolray voice", "coolrayvoice", "assistant coolray", "voix coolray", "كولراي فويس") ||
+            (lower.contains("coolray") && lower.containsAny("ouvre", "lance", "open", "افتح", "شغل"))
+        ) {
+            actions.add(VoiceAction("open_coolray_voice"))
+            replies.add(localized(voiceLang, "Ouverture de Coolray Voice.", "تشغيل Coolray Voice."))
+        } else if (lower.containsAny("lspi", "cliquetis")) {
+            actions.add(VoiceAction("open_lspi"))
+            replies.add(localized(voiceLang, "Ouverture de la surveillance LSPI 1.5T.", "فتح مراقبة LSPI 1.5T."))
+        } else if (lower.containsAny("voyant", "capteur", "sensor", "état voiture", "etat voiture", "حالة السيارة", "مستشعر")) {
+            actions.add(VoiceAction("open_sensors"))
+            replies.add(localized(voiceLang, "Affichage des voyants et capteurs.", "عرض المؤشرات والمستشعرات."))
+        }
+
+        if (lower.containsAny("obd", "dtc", "défaut", "defaut", "سكانير", "أعطال", "اعطال", "diag", "فحص")) {
+            if (lower.containsAny("scan", "dtc", "défaut", "defaut", "efface", "أعطال", "اعطال", "فحص")) {
+                actions.add(VoiceAction("dtc_scan"))
+                replies.add(localized(voiceLang, "Lancement du scan calculateur OBD2.", "جاري فحص أعطال المحرك OBD2."))
+            } else {
+                actions.add(VoiceAction("obd_connect"))
+                replies.add(localized(voiceLang, "Ouverture de la connexion OBD2 Pro.", "فتح اتصال OBD2 Pro."))
+            }
+        }
+
+        if (lower.containsAny("pneu", "tpms", "pression", "عجلات", "ضغط", "اطارات", "إطارات")) {
             actions.add(VoiceAction("tpms_open"))
-            replies.add(localized(voiceLang, "Affichage de la pression des pneus TPMS.", "عرض ضغط الإطارات TPMS.", "Showing TPMS tire pressures."))
+            replies.add(localized(voiceLang, "Affichage de la pression des pneus TPMS.", "عرض ضغط الإطارات TPMS."))
         }
 
-        if (lower.contains("mode nuit") || lower.contains("nuit") || lower.contains("sombre") ||
-            lower.contains("الليل") || lower.contains("night")
-        ) {
+        if (lower.containsAny("mode nuit", "nuit", "sombre", "الليل", "ليلي", "night")) {
             actions.add(VoiceAction("day_night_set", mapOf("mode" to "night")))
-            replies.add(localized(voiceLang, "Cockpit passé en mode Nuit.", "تفعيل الوضع الليلي.", "Night cockpit enabled."))
-        } else if (lower.contains("mode jour") || lower.contains("jour") || lower.contains("clair") ||
-            lower.contains("النهار") || lower.contains("day")
-        ) {
+            replies.add(localized(voiceLang, "Cockpit passé en mode Nuit.", "تفعيل الوضع الليلي."))
+        } else if (lower.containsAny("mode jour", "jour", "clair", "النهار", "نهاري", "day")) {
             actions.add(VoiceAction("day_night_set", mapOf("mode" to "day")))
-            replies.add(localized(voiceLang, "Cockpit passé en mode Jour.", "تفعيل الوضع النهاري.", "Day cockpit enabled."))
-        } else if (lower.contains("thème 3d") || lower.contains("theme 3d") || lower.contains("3d") ||
-            lower.contains("thème") || lower.contains("theme") || lower.contains("changer voiture") ||
-            lower.contains("modèle voiture") || lower.contains("modele voiture") || lower.contains("ثيم")
-        ) {
+            replies.add(localized(voiceLang, "Cockpit passé en mode Jour.", "تفعيل الوضع النهاري."))
+        } else if (lower.containsAny("thème 3d", "theme 3d", "thème", "theme", "changer voiture", "modèle voiture", "modele voiture", "ثيم", "ثيمات", "موديل السيارة")) {
             actions.add(VoiceAction("theme_dialog"))
-            replies.add(localized(voiceLang, "Ouverture du sélecteur de thèmes 3D et modèles.", "فتح قائمة الثيمات ثلاثية الأبعاد.", "Opening 3D themes selector."))
+            replies.add(localized(voiceLang, "Ouverture du sélecteur de thèmes 3D et modèles.", "فتح قائمة الثيمات ثلاثية الأبعاد."))
         }
 
-        val mentionsYoutubeOrSocial = lower.contains("youtube") || lower.contains("يوتيوب") ||
-            lower.contains("tiktok") || lower.contains("تيكتوك") || lower.contains("spotify")
+        val mentionsYoutubeOrSocial = lower.containsAny("youtube", "يوتيوب", "tiktok", "تيكتوك", "spotify")
         val matchedStation = if (!mentionsYoutubeOrSocial) {
             AlgerianRadioEngine.findStationByQuery(transcript)
         } else {
             null
         }
-        val stopRadio = lower.contains("stop radio") || lower.contains("arrête la radio") ||
-            lower.contains("arrete la radio") || lower.contains("coupe la radio") ||
-            lower.contains("ferme la radio") || lower.contains("طفي الراديو") ||
-            lower.contains("أوقف الراديو") || lower.contains("stop the radio")
+        val stopRadio = lower.containsAny(
+            "stop radio", "arrête la radio", "arrete la radio", "coupe la radio",
+            "ferme la radio", "طفي الراديو", "أوقف الراديو", "اوقف الراديو", "stop the radio"
+        )
 
-        if (lower.contains("carplay") || lower.contains("zlink")) {
-            actions.add(VoiceAction("open_carplay"))
-            replies.add(localized(voiceLang, "Ouverture d'Apple CarPlay.", "تشغيل CarPlay.", "Opening Apple CarPlay."))
-        } else if (lower.contains("android auto")) {
-            actions.add(VoiceAction("open_android_auto"))
-            replies.add(localized(voiceLang, "Ouverture d'Android Auto.", "تشغيل Android Auto.", "Opening Android Auto."))
-        } else if (stopRadio) {
+        if (stopRadio) {
             actions.add(VoiceAction("stop_radio"))
-            replies.add(localized(voiceLang, "Radio Algérienne arrêtée.", "تم إيقاف الإذاعة.", "Algerian radio stopped."))
+            replies.add(localized(voiceLang, "Radio Algérienne arrêtée.", "تم إيقاف الإذاعة الجزائرية."))
         } else if (matchedStation != null ||
-            (!mentionsYoutubeOrSocial && (lower.contains("radio") || lower.contains("راديو") ||
-                lower.contains("إذاعة") || lower.contains("اذاعة")))
+            (!mentionsYoutubeOrSocial && lower.containsAny("radio", "راديو", "إذاعة", "اذاعة"))
         ) {
             val params = if (matchedStation != null) {
                 mapOf("station" to matchedStation.id, "stationName" to matchedStation.name)
@@ -349,35 +695,42 @@ object VoiceMatrixEngine {
                 emptyMap()
             }
             actions.add(VoiceAction("open_radio", params))
-            val replyText = if (matchedStation != null) {
-                localized(voiceLang, "Lecture de ${matchedStation.name}.", "تشغيل ${matchedStation.name}.", "Playing ${matchedStation.name}.")
+            replies.add(
+                if (matchedStation != null) {
+                    localized(voiceLang, "Lecture de ${matchedStation.name}.", "تشغيل ${matchedStation.name}.")
+                } else {
+                    localized(voiceLang, "Ouverture de la Radio Algérienne.", "تشغيل الإذاعة الجزائرية.")
+                }
+            )
+        } else if (lower.containsAny("lumière", "lumiere", "ambiance", "أضواء", "اضاءة", "ambient", "الإضاءة المحيطية", "اضاءة محيطية")) {
+            if (isOffCmd || lower.containsAny("bascule", "toggle")) {
+                actions.add(VoiceAction("toggle_ambient"))
+                replies.add(localized(voiceLang, "Lumière d'ambiance basculée.", "تم تبديل الإضاءة المحيطية."))
             } else {
-                localized(voiceLang, "Ouverture de la Radio Algérienne.", "تشغيل الإذاعة الجزائرية.", "Opening Algerian Radio.")
+                actions.add(VoiceAction("open_ambient"))
+                replies.add(localized(voiceLang, "Ouverture des réglages lumière d'ambiance.", "فتح إعدادات الإضاءة المحيطية."))
             }
-            replies.add(replyText)
-        } else if (lower.contains("lumière") || lower.contains("lumiere") || lower.contains("ambiance") ||
-            lower.contains("أضواء") || lower.contains("اضاءة") || lower.contains("ambient")
-        ) {
-            actions.add(VoiceAction("open_ambient"))
-            replies.add(localized(voiceLang, "Ouverture des réglages lumière d'ambiance.", "فتح إعدادات الإضاءة المحيطية.", "Opening ambient lighting."))
-        } else if (lower.contains("égaliseur") || lower.contains("egaliseur") || lower.contains("equalizer") ||
-            lower.contains("sono") || lower.contains("basses") || lower.contains("صوت")
-        ) {
+        } else if (lower.containsAny("égaliseur", "egaliseur", "equalizer", "sono", "basses", "معادل الصوت", "أوديو", "باس")) {
             actions.add(VoiceAction("open_equalizer"))
-            replies.add(localized(voiceLang, "Ouverture de l'égaliseur sono.", "فتح معادل الصوت.", "Opening sound equalizer."))
-        } else if (lower.contains("wilaya") || lower.contains("maps alg") || lower.contains("carte alg") ||
-            lower.contains("gps alg") || lower.contains("خريطة الجزائر") || lower.contains("الولايات")
-        ) {
+            replies.add(localized(voiceLang, "Ouverture de l'égaliseur sono.", "فتح معادل الصوت."))
+        } else if (lower.containsAny("wilaya", "maps alg", "carte alg", "gps alg", "خريطة الجزائر", "خرائط الجزائر", "الولايات")) {
             actions.add(VoiceAction("open_algeria_maps"))
-            replies.add(localized(voiceLang, "Ouverture de Maps Algérie 58 wilayas.", "فتح خرائط الجزائر.", "Opening Algeria Maps."))
-        } else if (lower.contains("paramètre") || lower.contains("parametre") || lower.contains("réglage") ||
-            lower.contains("reglage") || lower.contains("settings") || lower.contains("الاعدادات")
-        ) {
+            replies.add(localized(voiceLang, "Ouverture de Maps Algérie 58 wilayas.", "فتح خرائط الجزائر 58 ولاية."))
+        } else if (lower.containsAny("hub véhicule", "hub vehicule", "menu véhicule", "menu vehicule", "خيارات السيارة", "قائمة السيارة")) {
+            actions.add(VoiceAction("open_vehicle_hub"))
+            replies.add(localized(voiceLang, "Ouverture du Hub Véhicule.", "فتح مركز السيارة."))
+        } else if (lower.containsAny("pont oem", "byd", "جسر السيارة")) {
+            actions.add(VoiceAction("open_oem_bridge"))
+            replies.add(localized(voiceLang, "Ouverture de la configuration du Pont OEM.", "فتح إعدادات جسر السيارة."))
+        } else if (lower.containsAny("paramètres véhicule", "parametres vehicule", "réglages véhicule", "reglages vehicule", "إعدادات السيارة", "اعدادات السيارة")) {
+            actions.add(VoiceAction("open_vehicle_settings"))
+            replies.add(localized(voiceLang, "Ouverture des paramètres du véhicule.", "فتح إعدادات السيارة."))
+        } else if (lower.containsAny("paramètre", "parametre", "réglage", "reglage", "settings", "الاعدادات", "الإعدادات", "إعدادات")) {
             actions.add(VoiceAction("open_settings"))
-            replies.add(localized(voiceLang, "Ouverture des paramètres Android.", "فتح الإعدادات.", "Opening Android settings."))
-        } else if (lower.contains("applications") || lower.contains("tiroir") || lower.contains("apps")) {
+            replies.add(localized(voiceLang, "Ouverture des paramètres Android.", "فتح الإعدادات."))
+        } else if (lower.containsAny("applications", "tiroir", "apps", "التطبيقات", "قائمة التطبيقات")) {
             actions.add(VoiceAction("open_drawer"))
-            replies.add(localized(voiceLang, "Ouverture du tiroir d'applications.", "فتح قائمة التطبيقات.", "Opening app drawer."))
+            replies.add(localized(voiceLang, "Ouverture du tiroir d'applications.", "فتح قائمة التطبيقات."))
         }
 
         if (actions.isEmpty()) return null
@@ -398,7 +751,6 @@ object VoiceMatrixEngine {
 
     fun extractSocialQuery(transcript: String, appKey: String): String {
         var q = transcript.trim()
-        // Remove common app markers & surrounding French/Arabic/English prepositions
         val appPatterns = when (appKey) {
             "youtube" -> listOf(
                 "(?:et\\s+)?(?:mets|met|mettre|joue|jouer|cherche|chercher|recherche|rechercher|regarde|regarder|lance|lancer|ouvre|ouvrir|écoute|ecoute|écouter|شغل|ابحث عن|ابحث|دور على|افتح|play|search|watch)\\s+",
@@ -421,7 +773,6 @@ object VoiceMatrixEngine {
             q = q.replace(Regex(pat, RegexOption.IGNORE_CASE), " ")
         }
         q = q.replace(Regex("\\s+"), " ").trim(' ', ',', '.', ';', ':', '-', '!', '?')
-        // Guard against leftover single filler words
         val fillerOnly = setOf("et", "sur", "dans", "en", "le", "la", "les", "de", "du", "un", "une", "و", "في", "على")
         return if (q.lowercase(Locale.getDefault()) in fillerOnly || q.length < 2) "" else q
     }
@@ -436,7 +787,7 @@ object VoiceMatrixEngine {
         val actions = mutableListOf<VoiceAction>()
         val replies = mutableListOf<String>()
 
-        // 1. Calls (FR / AR / Darija / EN)
+        // 1. Appels (FR / AR / Darija)
         val callRegex = Regex(
             "(?:appelle[- ]moi|appelle|appeler|passe un appel à|passe un appel a|téléphone à|telephone a|sonne à|3ayet l|3ayat l|عيط لـ?|اتصل بـ?|كلم|call|dial)\\s+([^,.;]+)",
             RegexOption.IGNORE_CASE
@@ -448,18 +799,11 @@ object VoiceMatrixEngine {
                 .trim()
             if (target.isNotEmpty()) {
                 actions.add(VoiceAction("make_call", mapOf("target" to target)))
-                replies.add(
-                    localized(
-                        voiceLang,
-                        "Appel vers $target.",
-                        "جاري الاتصال بـ $target.",
-                        "Calling $target."
-                    )
-                )
+                replies.add(localized(voiceLang, "Appel vers $target.", "جاري الاتصال بـ $target."))
             }
         }
 
-        // 2. Social networks & car apps (FR / AR / Darija / EN)
+        // 2. Réseaux sociaux & navigation GPS (FR / AR / Darija)
         val socialKeywords = listOf(
             Triple(listOf("whatsapp", "watsap", "واتساب", "واتس"), "whatsapp", "WhatsApp"),
             Triple(listOf("facebook", "fb", "فيسبوك", "فايسبوك"), "facebook", "Facebook"),
@@ -486,25 +830,15 @@ object VoiceMatrixEngine {
                 actions.add(VoiceAction("open_social", params))
                 replies.add(
                     if (query.isNotEmpty()) {
-                        localized(
-                            voiceLang,
-                            "Recherche $label : $query.",
-                            "جاري البحث في $label عن $query.",
-                            "Searching $label for $query."
-                        )
+                        localized(voiceLang, "Recherche $label : $query.", "جاري البحث في $label عن $query.")
                     } else {
-                        localized(
-                            voiceLang,
-                            "Ouverture de $label.",
-                            "جاري فتح $label.",
-                            "Opening $label."
-                        )
+                        localized(voiceLang, "Ouverture de $label.", "جاري فتح $label.")
                     }
                 )
             }
         }
 
-        // 3. Tasks & Reminders (FR / AR / Darija / EN)
+        // 3. Tâches & rappels (FR / AR / Darija)
         val taskRegex = Regex(
             "(?:rappelle[- ]moi de|rappel|ajoute(?:r)?(?: une)? tâche|tâche|tache|note|fakerni|فكرني|دير مهمة|مهمة|تذكير|remind me to|add task)\\s+([^,.;]+)",
             RegexOption.IGNORE_CASE
@@ -513,85 +847,46 @@ object VoiceMatrixEngine {
             val title = m.groupValues[1].trim()
             if (title.isNotEmpty()) {
                 actions.add(VoiceAction("create_task", mapOf("title" to title)))
-                replies.add(
-                    localized(
-                        voiceLang,
-                        "Tâche enregistrée : $title.",
-                        "تم تسجيل المهمة: $title.",
-                        "Task saved: $title."
-                    )
-                )
+                replies.add(localized(voiceLang, "Tâche enregistrée : $title.", "تم تسجيل المهمة: $title."))
             }
         }
 
-        // 4. Cabin / Habitacle
-        if (lower.contains("verrouill") || lower.contains("ferme les porte") || lower.contains("ghlaq lbiban") ||
-            lower.contains("غلق البيبان") || lower.contains("اغلق الابواب") || lower.contains("lock")
-        ) {
+        // 4. Habitacle (portes, coffre, vitres latérales)
+        if (lower.containsAny("verrouill", "ferme les porte", "ghlaq lbiban", "غلق البيبان", "اغلق الابواب", "أغلق الأبواب", "قفل", "lock")) {
             actions.add(VoiceAction("doors_lock"))
-            replies.add(localized(voiceLang, "Verrouillage centralisé activé.", "تم قفل الأبواب.", "Doors locked."))
-        } else if (lower.contains("déverrouill") || lower.contains("ouvre les porte") || lower.contains("7el lbiban") ||
-            lower.contains("افتح البيبان") || lower.contains("افتح الابواب") || lower.contains("unlock")
-        ) {
+            replies.add(localized(voiceLang, "Verrouillage centralisé activé.", "تم قفل الأبواب."))
+        } else if (lower.containsAny("déverrouill", "ouvre les porte", "7el lbiban", "افتح البيبان", "افتح الابواب", "افتح الأبواب", "unlock")) {
             actions.add(VoiceAction("doors_unlock"))
-            replies.add(localized(voiceLang, "Portes déverrouillées.", "تم فتح الأبواب.", "Doors unlocked."))
+            replies.add(localized(voiceLang, "Portes déverrouillées.", "تم فتح الأبواب."))
         }
 
-        if (lower.contains("mâle") || lower.contains("male") || lower.contains("coffre") ||
-            lower.contains("hayon") || lower.contains("trunk") || lower.contains("الصندوق") || lower.contains("الكوفر")
-        ) {
+        if (lower.containsAny("mâle", "male", "coffre", "hayon", "trunk", "الصندوق", "الكوفر")) {
             actions.add(VoiceAction("trunk_release"))
-            replies.add(localized(voiceLang, "Commande d'ouverture du coffre envoyée.", "تم إرسال أمر فتح الصندوق.", "Trunk release requested."))
+            replies.add(localized(voiceLang, "Commande d'ouverture du coffre envoyée.", "تم إرسال أمر فتح الصندوق."))
         }
 
-        if (lower.contains("vitre") || lower.contains("fenêtre") || lower.contains("window") ||
-            lower.contains("zoudjadj") || lower.contains("الزجاج") || lower.contains("النوافذ")
-        ) {
-            val closeWin = lower.contains("ferme") || lower.contains("monte") || lower.contains("ghlaq") ||
-                lower.contains("غلق") || lower.contains("اغلق") || lower.contains("close")
+        // Garde-fou : ne pas confondre "الزجاج الأمامي" (pare-brise) avec les vitres latérales
+        val isFrontWindshield = lower.containsAny("زجاج أمامي", "الزجاج الأمامي", "زجاج امامي", "الزجاج الامامي", "بارابريز", "pare-brise")
+        if (!isFrontWindshield && lower.containsAny("vitre", "fenêtre", "fenetre", "window", "zoudjadj", "الزجاج", "النوافذ", "النافذة")) {
+            val closeWin = lower.containsAny("ferme", "monte", "ghlaq", "غلق", "اغلق", "أغلق", "close")
             actions.add(VoiceAction("windows_set", mapOf("pos" to if (closeWin) "0" else "100")))
             replies.add(
                 localized(
                     voiceLang,
                     if (closeWin) "Fermeture des vitres." else "Ouverture des vitres.",
-                    if (closeWin) "غلق النوافذ." else "فتح النوافذ.",
-                    if (closeWin) "Closing windows." else "Opening windows."
+                    if (closeWin) "غلق النوافذ." else "فتح النوافذ."
                 )
             )
         }
 
-        if (lower.contains("clim") || lower.contains("climatisation") || lower.contains("température") ||
-            lower.contains("chauffage") || lower.contains("المكيف") || lower.contains("كليم") ||
-            Regex("\\bac\\b").containsMatchIn(lower) || lower.contains("froid") || lower.contains("chaud")
-        ) {
-            val numMatch = Regex("\\b(1[6-9]|2[0-8])\\b").find(lower)
-            val tempInt = numMatch?.groupValues?.get(1)?.toIntOrNull() ?: 20
-            actions.add(VoiceAction("climate_set", mapOf("tempDriver" to "$tempInt", "ac" to "true")))
-            replies.add(
-                localized(
-                    voiceLang,
-                    "Clim réglée à $tempInt degrés.",
-                    "تم ضبط المكيف على $tempInt درجة.",
-                    "Climate set to $tempInt degrees."
-                )
-            )
-        }
-
-        // 5. Try matching any installed app label by keyword if user says "ouvre ..." / "افتح ..." / "7el ..."
+        // 5. Recherche d'une app installée par son nom ("ouvre ..." / "افتح ..." / "7el ...")
         if (actions.isEmpty()) {
             val openMatch = Regex("(?:ouvre|lancer|lance|démarre|7el|افتح|شغل|open|launch)\\s+([^,.;]+)", RegexOption.IGNORE_CASE).find(cleanText)
             if (openMatch != null) {
                 val query = openMatch.groupValues[1].trim()
                 if (query.isNotEmpty()) {
                     actions.add(VoiceAction("open_app_query", mapOf("query" to query)))
-                    replies.add(
-                        localized(
-                            voiceLang,
-                            "Recherche de l'application $query.",
-                            "جاري البحث عن تطبيق $query.",
-                            "Opening $query."
-                        )
-                    )
+                    replies.add(localized(voiceLang, "Recherche de l'application $query.", "جاري البحث عن تطبيق $query."))
                 }
             }
         }
@@ -599,21 +894,19 @@ object VoiceMatrixEngine {
         val finalReply = if (replies.isNotEmpty()) {
             replies.joinToString(" ")
         } else {
-            when (voiceLang) {
-                "en-US" -> "Yes, $matrixName is listening."
-                "ar-SA" -> "نعم، $matrixName في خدمتك."
-                "ar-DZ" -> "Oui, $matrixName راهو يسمع فيك."
-                else -> "Oui, $matrixName est à votre écoute."
-            }
+            localized(
+                voiceLang,
+                "Oui, $matrixName est à votre écoute.",
+                "نعم، $matrixName في خدمتك."
+            )
         }
 
         return VoiceMatrixResult(finalReply, actions, usedRemoteAi = false)
     }
 
-    private fun localized(voiceLang: String, fr: String, ar: String, en: String): String =
-        when (voiceLang) {
-            "en-US" -> en
-            "ar-SA", "ar-DZ" -> ar
-            else -> fr
-        }
+    private fun String.containsAny(vararg needles: String): Boolean =
+        needles.any { this.contains(it) }
+
+    private fun localized(voiceLang: String, fr: String, ar: String): String =
+        if (isArabic(voiceLang)) ar else fr
 }

@@ -314,6 +314,21 @@ class FlymeVehicleBridge(
     fun setHvacRecircOn(enabled: Boolean, areaId: Int = DEFAULT_SEAT_AREA_ID): Boolean =
         writeBooleanProperty(PROP_HVAC_RECIRC_ON, areaId, enabled)
 
+    // Direction du flux d'air (visage / pieds / pare-brise) — ID 356517121
+    fun getHvacFanDirection(areaId: Int = DEFAULT_SEAT_AREA_ID): Int? =
+        readCarProperty(PROP_HVAC_FAN_DIRECTION, areaId, Int::class.javaObjectType)
+
+    fun setHvacFanDirection(direction: Int, areaId: Int = DEFAULT_SEAT_AREA_ID): Boolean =
+        writeIntProperty(PROP_HVAC_FAN_DIRECTION, areaId, direction)
+
+    // Dégivrage / désembuage pare-brise — ID 320865540
+    fun setHvacDefroster(enabled: Boolean, areaId: Int = FRONT_WINDSHIELD_AREA_ID): Boolean =
+        writeBooleanProperty(PROP_HVAC_DEFROSTER, areaId, enabled)
+
+    // Alimentation générale climatisation — ID 354419984
+    fun setHvacPowerOn(enabled: Boolean, areaId: Int = DEFAULT_SEAT_AREA_ID): Boolean =
+        writeBooleanProperty(PROP_HVAC_POWER_ON, areaId, enabled)
+
     // Chauffage / ventilation siège — ID 356517131 (négatif = froid, positif = chaud selon OEM)
     fun getSeatTemperature(areaId: Int = DEFAULT_SEAT_AREA_ID): Int? =
         readCarProperty(PROP_HVAC_SEAT_TEMPERATURE, areaId, Int::class.javaObjectType)
@@ -468,14 +483,25 @@ class FlymeVehicleBridge(
         // IDs VHAL standard Android Automotive HVAC
         const val PROP_HVAC_TEMPERATURE_SET = 291504903
         const val PROP_HVAC_FAN_SPEED = 356517120
+        const val PROP_HVAC_FAN_DIRECTION = 356517121
         const val PROP_HVAC_AC_ON = 354419973
         const val PROP_HVAC_AUTO_ON = 354419978
         const val PROP_HVAC_RECIRC_ON = 354419976
+        const val PROP_HVAC_POWER_ON = 354419984
+        const val PROP_HVAC_DEFROSTER = 320865540
         const val PROP_HVAC_SEAT_TEMPERATURE = 356517131
         const val PROP_HVAC_STEERING_WHEEL_HEAT = 356517133
 
-        // Zones standard VehicleAreaSeat (conducteur avant gauche) et globale
+        // Directions standard de flux d'air (bitmask AAOS CarHvacManager)
+        const val FAN_DIR_FACE = 0x1
+        const val FAN_DIR_FLOOR = 0x2
+        const val FAN_DIR_FACE_FLOOR = 0x3
+        const val FAN_DIR_DEFROST = 0x4
+        const val FAN_DIR_DEFROST_FLOOR = 0x6
+
+        // Zones standard VehicleAreaSeat (conducteur avant gauche), pare-brise et globale
         const val DEFAULT_SEAT_AREA_ID = 0x1
+        const val FRONT_WINDSHIELD_AREA_ID = 0x1
         const val GLOBAL_AREA_ID = 0x0
     }
 }
