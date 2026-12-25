@@ -43,7 +43,7 @@ android {
         applicationId = "dz.autoprodz.launcher"
         minSdk = 21
         targetSdk = 34
-        versionCode = 13
+        versionCode = 14
         versionName = "1.2"
         multiDexEnabled = false
         buildConfigField("String", "LICENSE_API_BASE", "\"$licenseApiBase\"")

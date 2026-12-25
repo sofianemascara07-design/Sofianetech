@@ -5,6 +5,8 @@
 -keep public class dz.autoprodz.launcher.CameraActivity
 -keep public class dz.autoprodz.launcher.GaugeClusterActivity
 -keep public class dz.autoprodz.launcher.EngineSoundService
+-keep public class dz.autoprodz.launcher.LiveThemeBackgroundView
+-keep public class dz.autoprodz.launcher.JarvisOrbView
 
 # Keep JNI native callbacks & fields used by org.uvccamera:lib (libUVCCamera.so)
 -keep class com.serenegiant.usb.** { *; }
