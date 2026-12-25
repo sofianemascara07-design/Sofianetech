@@ -97,6 +97,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     // Root & Layout Containers (thématisables + profils tablettes)
     private lateinit var rootCockpit: FrameLayout
+    private var liveThemeView: LiveThemeBackgroundView? = null
     private lateinit var cockpitHome: LinearLayout
     private lateinit var colLeft: LinearLayout
     private lateinit var colCenter: LinearLayout
@@ -446,6 +447,17 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun bindViews() {
         rootCockpit = findViewById(R.id.root_cockpit)
+        if (liveThemeView == null) {
+            liveThemeView = LiveThemeBackgroundView(this).also { lv ->
+                lv.layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                lv.isClickable = false
+                lv.isFocusable = false
+                rootCockpit.addView(lv, 0)
+            }
+        }
         cockpitHome = findViewById(R.id.cockpit_home)
         colLeft = findViewById(R.id.col_left)
         colCenter = findViewById(R.id.col_center)
@@ -1042,6 +1054,7 @@ class MainActivity : Activity(), SensorEventListener {
         super.onResume()
         AmbientLightingController.attach(rootCockpit, currentAccentHex())
         AmbientLightingController.start(this)
+        liveThemeView?.resumeAnimation()
         AudioEqualizer.applySaved(this)
         if (isPro && prefs.getBoolean("engine_on", false)) {
             engineSound.start()
@@ -1098,6 +1111,7 @@ class MainActivity : Activity(), SensorEventListener {
         autoTelemetry.stop()
         stopDirectTelemetryPolling()
         AmbientLightingController.stop()
+        liveThemeView?.pauseAnimation()
         SteeringWheel.detach(this)
         if (!prefs.getBoolean("engine_bg", false) && !engineSound.isDemoActive()) {
             engineSound.stop()
@@ -1337,7 +1351,7 @@ class MainActivity : Activity(), SensorEventListener {
             .setItems(
                 arrayOf(
                     "Catalogue Modèles Réels (Télécharger / Importer)",
-                    "Thèmes Cockpit par marque (${activeTheme.badge})",
+                    "Thèmes Animés Live (${activeTheme.badge})",
                     "🛡 Surveillance LSPI 1.5T (Mode $01 + $06)",
                     "💡 Lumière d'ambiance ($ambientLabel)",
                     "🎛️ Égaliseur Sono & Basses ($eqLabel)",
@@ -1722,26 +1736,268 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     private fun showCarThemePickerDialog() {
-        val labels = CockpitThemes.ALL_THEMES.map { t ->
-            val mark = if (t.id == activeTheme.id) "✓ " else ""
-            "$mark${t.title}\n   ${t.subtitle}"
-        }.toTypedArray()
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
 
-        AlertDialog.Builder(this)
-            .setTitle("Thème Voiture & Cockpit")
-            .setItems(labels) { _, idx ->
-                val chosen = CockpitThemes.ALL_THEMES[idx]
-                activeTheme = chosen
-                prefs.edit()
-                    .putString("car_theme_id", chosen.id)
-                    .remove("custom_car_file")
-                    .remove("custom_car_label")
-                    .apply()
-                applyCarTheme(chosen)
-                Toast.makeText(this, "Thème activé : ${chosen.badge}", Toast.LENGTH_SHORT).show()
+        var animEnabled = prefs.getBoolean("live_theme_anim", true)
+        var showCarGlobal = prefs.getBoolean("live_theme_show_car", false)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(14))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#F50B1220"), Color.parseColor("#F8060A14"))
+            ).apply {
+                cornerRadius = 18f * density
+                setStroke(dp(1), Color.parseColor("#4438BDF8"))
             }
-            .setNegativeButton("Retour") { _, _ -> showThemeAndTabletDialog() }
-            .show()
+        }
+
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleCol.addView(TextView(this).apply {
+            text = "🎨 Thèmes Animés Live (${CockpitThemes.ALL_THEMES.size})"
+            setTextColor(Color.WHITE)
+            textSize = 17f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        titleCol.addView(TextView(this).apply {
+            text = "11 scènes inspirées de votre vidéo + 5 créations bonus · 100% hors-ligne"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 11.5f
+        })
+        headerRow.addView(titleCol)
+        root.addView(headerRow)
+
+        val toggleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(12))
+        }
+
+        fun styleTogglePill(tv: TextView, active: Boolean, activeHex: String) {
+            val activeCol = Color.parseColor(activeHex)
+            tv.setTextColor(if (active) Color.WHITE else Color.parseColor("#CBD5E1"))
+            tv.background = GradientDrawable().apply {
+                cornerRadius = 20f * density
+                setColor(
+                    if (active) Color.argb(68, Color.red(activeCol), Color.green(activeCol), Color.blue(activeCol))
+                    else Color.parseColor("#221E293B")
+                )
+                setStroke(dp(1), if (active) activeCol else Color.parseColor("#4464748B"))
+            }
+        }
+
+        val btnAnimToggle = TextView(this).apply {
+            text = if (animEnabled) "✨ Animation : ON" else "⏸ Animation : OFF"
+            textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+        }
+        styleTogglePill(btnAnimToggle, animEnabled, "#22D3EE")
+
+        val btnCarToggle = TextView(this).apply {
+            text = if (showCarGlobal) "🚗 Voiture centrale : ON" else "🌌 Plein écran pur : ON"
+            textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        styleTogglePill(btnCarToggle, showCarGlobal, "#FB923C")
+
+        btnAnimToggle.setOnClickListener {
+            animEnabled = !animEnabled
+            prefs.edit().putBoolean("live_theme_anim", animEnabled).apply()
+            btnAnimToggle.text = if (animEnabled) "✨ Animation : ON" else "⏸ Animation : OFF"
+            styleTogglePill(btnAnimToggle, animEnabled, "#22D3EE")
+            applyCarTheme(activeTheme)
+        }
+        btnCarToggle.setOnClickListener {
+            showCarGlobal = !showCarGlobal
+            prefs.edit().putBoolean("live_theme_show_car", showCarGlobal).apply()
+            btnCarToggle.text = if (showCarGlobal) "🚗 Voiture centrale : ON" else "🌌 Plein écran pur : ON"
+            styleTogglePill(btnCarToggle, showCarGlobal, "#FB923C")
+            applyCarTheme(activeTheme)
+        }
+
+        toggleRow.addView(btnAnimToggle)
+        toggleRow.addView(btnCarToggle)
+        root.addView(toggleRow)
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(360)
+            )
+            isVerticalScrollBarEnabled = true
+        }
+        val listCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, dp(4), dp(4))
+        }
+
+        var dialogRef: AlertDialog? = null
+
+        fun addCategorySection(label: String, themes: List<CockpitCarTheme>) {
+            if (themes.isEmpty()) return
+            listCol.addView(TextView(this).apply {
+                text = label
+                setTextColor(Color.parseColor("#38BDF8"))
+                textSize = 11.5f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(dp(4), dp(10), dp(4), dp(6))
+            })
+
+            themes.forEach { t ->
+                val isSelected = t.id == activeTheme.id
+                val swatchColor = try { Color.parseColor(t.accentHex) } catch (_: Exception) { Color.CYAN }
+                val bgTop = try { Color.parseColor(t.topBgHex) } catch (_: Exception) { Color.parseColor("#0F172A") }
+                val bgBot = try { Color.parseColor(t.bottomBgHex) } catch (_: Exception) { Color.parseColor("#020617") }
+
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(7) }
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(
+                            Color.argb(if (isSelected) 220 else 165, Color.red(bgTop), Color.green(bgTop), Color.blue(bgTop)),
+                            Color.argb(if (isSelected) 200 else 145, Color.red(bgBot), Color.green(bgBot), Color.blue(bgBot))
+                        )
+                    ).apply {
+                        cornerRadius = 14f * density
+                        setStroke(
+                            dp(if (isSelected) 2 else 1),
+                            if (isSelected) swatchColor else Color.argb(85, Color.red(swatchColor), Color.green(swatchColor), Color.blue(swatchColor))
+                        )
+                    }
+                }
+
+                val swatch = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(12) }
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(swatchColor, bgTop)
+                    ).apply {
+                        shape = GradientDrawable.OVAL
+                        setStroke(dp(1), Color.argb(180, 255, 255, 255))
+                    }
+                }
+                row.addView(swatch)
+
+                val textCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                textCol.addView(TextView(this).apply {
+                    text = t.title
+                    setTextColor(Color.WHITE)
+                    textSize = 13.5f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                })
+                textCol.addView(TextView(this).apply {
+                    text = if (t.showHeroCar) "${t.subtitle} · Voiture incluse" else t.subtitle
+                    setTextColor(Color.parseColor("#CBD5E1"))
+                    textSize = 11f
+                })
+                row.addView(textCol)
+
+                row.addView(TextView(this).apply {
+                    text = if (isSelected) "✓ ACTIF" else "Choisir"
+                    setTextColor(if (isSelected) swatchColor else Color.parseColor("#94A3B8"))
+                    textSize = 11f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setPadding(dp(8), dp(4), dp(4), dp(4))
+                })
+
+                row.setOnClickListener {
+                    activeTheme = t
+                    prefs.edit()
+                        .putString("car_theme_id", t.id)
+                        .remove("custom_car_file")
+                        .remove("custom_car_label")
+                        .apply()
+                    applyCarTheme(t)
+                    Toast.makeText(this, "Thème live activé : ${t.badge}", Toast.LENGTH_SHORT).show()
+                    dialogRef?.dismiss()
+                }
+
+                listCol.addView(row)
+            }
+        }
+
+        val videoThemes = CockpitThemes.ALL_THEMES.filter { it.category == "VIDÉO" }
+        val bonusThemes = CockpitThemes.ALL_THEMES.filter { it.category != "VIDÉO" }
+        addCategorySection("🎬 THÈMES DE VOTRE VIDÉO (${videoThemes.size})", videoThemes)
+        addCategorySection("✨ CRÉATIONS BONUS (${bonusThemes.size})", bonusThemes)
+
+        scroll.addView(listCol)
+        root.addView(scroll)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(10), 0, 0)
+        }
+        val btnBack = TextView(this).apply {
+            text = "← Retour"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = 16f * density
+                setColor(Color.parseColor("#331E293B"))
+                setStroke(dp(1), Color.parseColor("#5564748B"))
+            }
+            setOnClickListener {
+                dialogRef?.dismiss()
+                showThemeAndTabletDialog()
+            }
+        }
+        val btnClose = TextView(this).apply {
+            text = "Fermer"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(8) }
+            background = GradientDrawable().apply {
+                cornerRadius = 16f * density
+                setColor(Color.parseColor("#4438BDF8"))
+                setStroke(dp(1), Color.parseColor("#AA38BDF8"))
+            }
+            setOnClickListener { dialogRef?.dismiss() }
+        }
+        btnRow.addView(btnBack)
+        btnRow.addView(btnClose)
+        root.addView(btnRow)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(root)
+            .create()
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        dialogRef = dialog
+        dialog.show()
     }
 
     private fun showTabletProfilePickerDialog() {
@@ -1774,6 +2030,8 @@ class MainActivity : Activity(), SensorEventListener {
         val accent = Color.parseColor(accentHex)
 
         rootCockpit.background = CockpitThemes.buildBackgroundDrawable(effectiveTheme, accentHex, resolvedIsDay, effective3D)
+        val liveAnimEnabled = prefs.getBoolean("live_theme_anim", true)
+        liveThemeView?.setTheme(effectiveTheme.sceneId, accentHex, resolvedIsDay, liveAnimEnabled)
         AmbientLightingController.attach(rootCockpit, accentHex)
         AmbientLightingController.updateThemeAccent(this, accentHex)
         carFloorGlow.background = CockpitThemes.buildFloorGlowDrawable(accentHex, resolvedIsDay, effective3D, density)
@@ -1828,8 +2086,12 @@ class MainActivity : Activity(), SensorEventListener {
         if (customBmp != null) {
             ivHeroCar.setImageBitmap(customBmp)
         } else {
-            ivHeroCar.setImageResource(theme.carDrawableRes)
+            ivHeroCar.setImageResource(effectiveTheme.carDrawableRes)
         }
+        val showHeroCar = customBmp != null || prefs.getBoolean("live_theme_show_car", false) || effectiveTheme.showHeroCar
+        val heroVis = if (showHeroCar) View.VISIBLE else View.INVISIBLE
+        ivHeroCar.visibility = heroVis
+        carFloorGlow.visibility = heroVis
 
         // Cartes verre teintées au thème + profondeur 3D + Jour/Nuit
         listOf(
