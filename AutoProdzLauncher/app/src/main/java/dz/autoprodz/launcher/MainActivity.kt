@@ -1889,32 +1889,75 @@ class MainActivity : Activity(), SensorEventListener {
                     }
                 }
 
-                val swatch = View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(12) }
-                    background = GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(swatchColor, bgTop)
-                    ).apply {
-                        shape = GradientDrawable.OVAL
-                        setStroke(dp(1), Color.argb(180, 255, 255, 255))
+                if (t.backdropRes != 0) {
+                    val thumb = ImageView(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(72), dp(42)).apply { marginEnd = dp(12) }
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        background = GradientDrawable().apply {
+                            cornerRadius = 8f * density
+                            setColor(bgTop)
+                            setStroke(dp(1), if (isSelected) swatchColor else Color.argb(110, 255, 255, 255))
+                        }
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                            outlineProvider = object : android.view.ViewOutlineProvider() {
+                                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                                    outline.setRoundRect(0, 0, view.width, view.height, 8f * density)
+                                }
+                            }
+                            clipToOutline = true
+                        }
+                        try {
+                            val opts = android.graphics.BitmapFactory.Options().apply {
+                                inSampleSize = 8
+                                inPreferredConfig = Bitmap.Config.RGB_565
+                            }
+                            val bmp = android.graphics.BitmapFactory.decodeResource(resources, t.backdropRes, opts)
+                            if (bmp != null) setImageBitmap(bmp)
+                        } catch (_: Throwable) {}
                     }
+                    row.addView(thumb)
+                } else {
+                    val swatch = View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(72), dp(42)).apply { marginEnd = dp(12) }
+                        background = GradientDrawable(
+                            GradientDrawable.Orientation.TL_BR,
+                            intArrayOf(swatchColor, bgTop, bgBot)
+                        ).apply {
+                            cornerRadius = 8f * density
+                            setStroke(dp(1), if (isSelected) swatchColor else Color.argb(110, 255, 255, 255))
+                        }
+                    }
+                    row.addView(swatch)
                 }
-                row.addView(swatch)
 
                 val textCol = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
-                textCol.addView(TextView(this).apply {
+                val titleRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                titleRow.addView(TextView(this).apply {
                     text = t.title
                     setTextColor(Color.WHITE)
-                    textSize = 13.5f
+                    textSize = 13f
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                 })
+                if (t.isPhotoReal) {
+                    titleRow.addView(TextView(this).apply {
+                        text = " 4K RÉEL"
+                        setTextColor(swatchColor)
+                        textSize = 9.5f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        setPadding(dp(6), 0, 0, 0)
+                    })
+                }
+                textCol.addView(titleRow)
                 textCol.addView(TextView(this).apply {
                     text = if (t.showHeroCar) "${t.subtitle} · Voiture incluse" else t.subtitle
                     setTextColor(Color.parseColor("#CBD5E1"))
-                    textSize = 11f
+                    textSize = 10.5f
                 })
                 row.addView(textCol)
 
@@ -1942,9 +1985,11 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
 
-        val videoThemes = CockpitThemes.ALL_THEMES.filter { it.category == "VIDÉO" }
+        val realThemes = CockpitThemes.ALL_THEMES.filter { it.isPhotoReal }
+        val videoVolumetric = CockpitThemes.ALL_THEMES.filter { !it.isPhotoReal && it.category == "VIDÉO" }
         val bonusThemes = CockpitThemes.ALL_THEMES.filter { it.category != "VIDÉO" }
-        addCategorySection("🎬 THÈMES DE VOTRE VIDÉO (${videoThemes.size})", videoThemes)
+        addCategorySection("📸 THÈMES 4K PHOTORÉALISTES LIVE (${realThemes.size})", realThemes)
+        addCategorySection("🎬 SCÈNES VIDÉO VOLUMÉTRIQUES (${videoVolumetric.size})", videoVolumetric)
         addCategorySection("✨ CRÉATIONS BONUS (${bonusThemes.size})", bonusThemes)
 
         scroll.addView(listCol)
@@ -2031,7 +2076,13 @@ class MainActivity : Activity(), SensorEventListener {
 
         rootCockpit.background = CockpitThemes.buildBackgroundDrawable(effectiveTheme, accentHex, resolvedIsDay, effective3D)
         val liveAnimEnabled = prefs.getBoolean("live_theme_anim", true)
-        liveThemeView?.setTheme(effectiveTheme.sceneId, accentHex, resolvedIsDay, liveAnimEnabled)
+        liveThemeView?.setTheme(
+            effectiveTheme.sceneId,
+            accentHex,
+            resolvedIsDay,
+            liveAnimEnabled,
+            effectiveTheme.backdropRes
+        )
         AmbientLightingController.attach(rootCockpit, accentHex)
         AmbientLightingController.updateThemeAccent(this, accentHex)
         carFloorGlow.background = CockpitThemes.buildFloorGlowDrawable(accentHex, resolvedIsDay, effective3D, density)
