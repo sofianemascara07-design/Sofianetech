@@ -263,6 +263,11 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var obdClient: Obd2ProClient
     private lateinit var flymeBridge: FlymeVehicleBridge
     private lateinit var autoTelemetry: AutonomousVehicleTelemetry
+    private lateinit var nativeSensors: NativeVehicleSensorEngine
+    private lateinit var tripAndMaint: AutoProTripAndMaintManager
+    private lateinit var fuelStationFinder: NearestFuelStationFinder
+    private var latestFuelStationLabel: String? = null
+    private var lastRefuelToastMs: Long = 0L
     private val mainUiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var autoTelemetryJob: Job? = null
     private var latestObd = ObdTelemetry()
@@ -385,6 +390,17 @@ class MainActivity : Activity(), SensorEventListener {
         }
         flymeBridge = FlymeVehicleBridge(this)
         autoTelemetry = AutonomousVehicleTelemetry(this)
+        tripAndMaint = AutoProTripAndMaintManager(this)
+        fuelStationFinder = NearestFuelStationFinder(this)
+        nativeSensors = NativeVehicleSensorEngine(this).apply {
+            setListener(object : VehicleTelemetryListener {
+                override fun onVehicleTelemetryUpdated(telemetry: NativeVehicleTelemetry) {
+                    if (!isFinishing) {
+                        applyNativeVehicleTelemetry(telemetry)
+                    }
+                }
+            })
+        }
         tpmsClient = TpmsLiteClient(applicationContext, prefs) { map ->
             runOnUiThread {
                 applyTpmsReadings(map)
@@ -961,6 +977,151 @@ class MainActivity : Activity(), SensorEventListener {
         refreshDashboardIndicators()
     }
 
+    /**
+     * Applique la télémétrie native sans OBD2 (android.car.Car / MCU / GPS / BatteryManager),
+     * tout en laissant la priorité absolue à l'OBD2/ELM327 lorsqu'il est connecté.
+     */
+    private fun applyNativeVehicleTelemetry(v: NativeVehicleTelemetry) {
+        if (::tripAndMaint.isInitialized && !latestObd.connected) {
+            val snap = tripAndMaint.onTelemetrySample(
+                speedKmh = v.speedKmh,
+                engineRunning = v.engineRunning,
+                odometerKm = v.odometerKm,
+                fuelLevelPct = v.fuelLevelPct,
+                lat = v.latitude ?: lastLocation?.latitude,
+                lon = v.longitude ?: lastLocation?.longitude
+            )
+            updateTripAndMaintViews(snap, allowMaintOverwrite = true)
+        }
+
+        // Recherche automatique de station-service si autonomie < 60 km (cache 30 min)
+        val lat = v.latitude ?: lastLocation?.latitude
+        val lon = v.longitude ?: lastLocation?.longitude
+        if (::fuelStationFinder.isInitialized && v.rangeKm != null && v.rangeKm in 1f..59.9f) {
+            fuelStationFinder.checkLowRangeAndFind(
+                rangeKm = v.rangeKm,
+                lat = lat,
+                lon = lon,
+                onResult = { station ->
+                    latestFuelStationLabel = station.formatLabel()
+                    if (!latestObd.connected && !isFinishing) {
+                        val suffix = if (station.fromCache) "" else " (${station.formatLabel()})"
+                        if (suffix.isNotEmpty()) {
+                            Toast.makeText(
+                                this,
+                                "⛽ Autonomie faible · Station proche : ${station.formatLabel()}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+            )
+        }
+
+        // Priorité stricte à l'OBD2/ELM327 lorsqu'il est connecté (surveillance LSPI 1.5T intacte)
+        if (latestObd.connected) return
+
+        if (v.speedFromVehicleBus && v.speedKmh != null) {
+            val spd = v.speedKmh.roundToInt()
+            tvSpeedValue.text = "$spd"
+            homeSpeedDial.speedKmh = spd
+        }
+
+        if (v.rpm != null) {
+            tvRpmValue.text = "${v.rpm} tr/min"
+        }
+
+        if (v.batteryVoltageV != null && v.batterySource != "SYS") {
+            tvBatteryValue.text = v.formatBatteryLabel()
+            tvBatteryValue.setTextColor(
+                when {
+                    v.batteryVoltageV < 11.9f || v.batteryVoltageV > 15.1f -> Color.parseColor("#EF4444")
+                    v.batteryVoltageV >= 13.2f -> Color.parseColor("#10B981")
+                    else -> Color.parseColor(currentAccentHex())
+                }
+            )
+        }
+
+        if (v.fuelLevelPct != null || v.rangeKm != null) {
+            val stationHint = latestFuelStationLabel?.takeIf { (v.rangeKm ?: 999f) < 60f }
+            val rangeTxt = v.formatRangeLabel()
+            tvRangeValue.text = if (stationHint != null) "$rangeTxt · ⛽ $stationHint" else rangeTxt
+            v.fuelLevelPct?.let { pct ->
+                (fuelFill.parent as? View)?.visibility = View.VISIBLE
+                updateFuelBar(pct.roundToInt())
+            }
+        }
+
+        if (v.coolantTempC != null) {
+            val clt = v.coolantTempC.roundToInt()
+            tvCoolantVal.text = "$clt °C"
+            tvCoolantVal.setTextColor(
+                when {
+                    clt > 105 -> Color.parseColor("#EF4444")
+                    clt > 96 -> Color.parseColor("#F59E0B")
+                    else -> Color.parseColor("#10B981")
+                }
+            )
+        }
+
+        if (v.oilTempC != null) {
+            val oil = v.oilTempC.roundToInt()
+            tvOilVal.text = "$oil °C"
+            tvOilVal.setTextColor(
+                if (oil > 125) Color.parseColor("#EF4444") else Color.parseColor("#10B981")
+            )
+        }
+
+        if (v.tires.hasAnyValue()) {
+            tvTpmsSummary.text = v.tires.formatBarSummary()
+            if (v.tires.hasUnderInflation || v.tires.hasImbalance) {
+                tvTpmsSummary.setTextColor(Color.parseColor("#EF4444"))
+            } else {
+                tvTpmsSummary.setTextColor(Color.parseColor("#10B981"))
+            }
+        }
+    }
+
+    private fun updateTripAndMaintViews(snap: TripAndMaintSnapshot, allowMaintOverwrite: Boolean) {
+        if (snap.currentTripKm > 0.0) {
+            tvTripKm.text = tripAndMaint.formatTripKm(snap.currentTripKm)
+            boxTripTotal.visibility = View.VISIBLE
+        }
+        if (snap.totalAccumulatedKm > 0.0) {
+            tvTotalKm.text = tripAndMaint.formatTotalKm(snap.totalAccumulatedKm)
+            boxTripTotal.visibility = View.VISIBLE
+        }
+        snap.nextMaintenance?.let { maint ->
+            if (allowMaintOverwrite || maint.isUrgent) {
+                tvMaintValue.text = maint.displayText
+                tvMaintValue.setTextColor(
+                    when {
+                        maint.isUrgent && ((maint.remainingKm ?: 1.0) <= 0.0 || (maint.remainingDays ?: 1L) <= 0L) ->
+                            Color.parseColor("#EF4444")
+                        maint.isUrgent ->
+                            Color.parseColor("#F59E0B")
+                        else ->
+                            Color.parseColor("#10B981")
+                    }
+                )
+            }
+        }
+        snap.recentRefuelDetected?.let { refuel ->
+            val now = System.currentTimeMillis()
+            if (now - lastRefuelToastMs > 15_000L) {
+                lastRefuelToastMs = now
+                val consStr = refuel.avgConsumptionL100?.let {
+                    String.format(Locale.US, " · Conso %.1f L/100", it)
+                } ?: ""
+                Toast.makeText(
+                    this,
+                    String.format(Locale.US, "⛽ Plein détecté (+%.1f L)%s", refuel.estimatedLitersAdded, consStr),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     private fun requestEngineBgNotificationPermIfNeeded() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -1095,6 +1256,7 @@ class MainActivity : Activity(), SensorEventListener {
         startGpsIfPermitted()
         registerSystemSensors()
         autoTelemetry.start()
+        nativeSensors.start()
         startDirectTelemetryPolling()
         if (isPro) {
             tryAutoConnectSavedObd()
@@ -1109,6 +1271,8 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onPause() {
         super.onPause()
         autoTelemetry.stop()
+        nativeSensors.stop()
+        tripAndMaint.flushState()
         stopDirectTelemetryPolling()
         AmbientLightingController.stop()
         liveThemeView?.pauseAnimation()
@@ -1128,6 +1292,8 @@ class MainActivity : Activity(), SensorEventListener {
         autoTelemetryJob?.cancel()
         autoTelemetryJob = null
         autoTelemetry.release()
+        nativeSensors.release()
+        fuelStationFinder.shutdown()
         flymeBridge.close()
         mainUiScope.cancel()
         stopDirectTelemetryPolling()
@@ -2747,6 +2913,20 @@ class MainActivity : Activity(), SensorEventListener {
         latestObd = t
         if (::autoTelemetry.isInitialized) {
             autoTelemetry.updateExternalSources(isObdConnected = t.connected, isSimulatorEnabled = false)
+        }
+        if (::nativeSensors.isInitialized) {
+            nativeSensors.setExternalObdOverride(t.connected)
+        }
+        if (t.connected && ::tripAndMaint.isInitialized) {
+            val snap = tripAndMaint.onTelemetrySample(
+                speedKmh = t.speedKmh?.toFloat(),
+                engineRunning = (t.rpm ?: 0) > 200 || (t.speedKmh ?: 0) > 3,
+                odometerKm = if (::nativeSensors.isInitialized) nativeSensors.latestSnapshot().odometerKm else null,
+                fuelLevelPct = t.fuelLevelPct?.toFloat(),
+                lat = lastLocation?.latitude,
+                lon = lastLocation?.longitude
+            )
+            updateTripAndMaintViews(snap, allowMaintOverwrite = t.dtcCount == null)
         }
         ObdTelemetryBus.post(t)
         feedEngine()
