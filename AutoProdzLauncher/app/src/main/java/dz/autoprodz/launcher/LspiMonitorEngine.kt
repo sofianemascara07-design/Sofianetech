@@ -92,6 +92,8 @@ data class LspiFreezeFrame(
 data class LspiUiSnapshot(
     val connected: Boolean = false,
     val simulatorActive: Boolean = false,
+    val nativeModeActive: Boolean = false,
+    val loadAvailable: Boolean = true,
     val simScenario: LspiSimScenario = LspiSimScenario.AUTO_CYCLE,
     val rpm: Int = 0,
     val loadPct: Int = 0,
@@ -771,8 +773,26 @@ object LspiMonitorController {
         simRunning.set(false)
         try { simThread?.interrupt() } catch (_: Exception) {}
         simThread = null
-        latestSnapshot = latestSnapshot.copy(simulatorActive = false, connected = realObdMonitoringActive)
+        latestSnapshot = latestSnapshot.copy(
+            simulatorActive = false,
+            connected = false,
+            nativeModeActive = true,
+            loadAvailable = false
+        )
         notifyAllListeners(latestSnapshot)
+    }
+
+    fun onObdDisconnected() {
+        if (simRunning.get()) return
+        val cur = latestSnapshot
+        if (cur.connected && !cur.simulatorActive) {
+            latestSnapshot = cur.copy(
+                connected = false,
+                nativeModeActive = true,
+                loadAvailable = false
+            )
+            notifyAllListeners(latestSnapshot)
+        }
     }
 
     fun feedRealMode01(rpm: Int, loadPct: Int, mapKpa: Int, iatC: Int, speedKmh: Int): Boolean {
@@ -784,10 +804,37 @@ object LspiMonitorController {
             connected = true,
             simulatorActive = false,
             simScenario = simulator.getScenario()
-        )
+        ).copy(nativeModeActive = false, loadAvailable = true)
         latestSnapshot = snap
         notifyAllListeners(snap)
         return triggerM6
+    }
+
+    /**
+     * Alimente le widget LSPI avec la vitesse / RPM natifs (sans OBD2) pour un affichage live
+     * honnête, sans déclencher de fausse alerte LSPI tant que Mode $01/$06 ELM327 n'est pas connecté.
+     */
+    fun feedNativeSensors(rpm: Int?, speedKmh: Int?, loadPct: Int? = null) {
+        if (simRunning.get()) return
+        val cur = latestSnapshot
+        if (cur.connected && !cur.nativeModeActive) return
+        val safeSpeed = (speedKmh ?: 0).coerceIn(0, 360)
+        val safeRpm = (rpm ?: 0).coerceIn(0, 12_000)
+        val hasLoad = loadPct != null
+        val safeLoad = (loadPct ?: 0).coerceIn(0, 100)
+        val updated = cur.copy(
+            connected = false,
+            simulatorActive = false,
+            nativeModeActive = true,
+            loadAvailable = hasLoad,
+            speedKmh = safeSpeed,
+            rpm = safeRpm,
+            loadPct = safeLoad,
+            riskState = LspiRiskState.NORMAL,
+            advice = if (hasLoad) "" else "OBD2 ELM327 requis pour la charge moteur, MAP, IAT et le Mode \$06."
+        )
+        latestSnapshot = updated
+        notifyAllListeners(updated)
     }
 
     fun feedRealMode06(records: List<Mode06Record>) {

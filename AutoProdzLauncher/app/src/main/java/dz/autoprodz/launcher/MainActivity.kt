@@ -413,7 +413,10 @@ class MainActivity : Activity(), SensorEventListener {
         lspiOverlay = LspiFloatingOverlay(
             context = this,
             hostRoot = rootCockpit,
-            speedProvider = { SpeedSafetyGuard.currentSpeedKmh(latestObd.speedKmh, gpsSpeedKmh) },
+            speedProvider = {
+                val nativeSpd = if (::nativeSensors.isInitialized) nativeSensors.latestSnapshot().speedKmh?.roundToInt() else null
+                SpeedSafetyGuard.currentSpeedKmh(latestObd.speedKmh ?: nativeSpd, gpsSpeedKmh)
+            },
             onSpeakAlert = { msg -> speakLspiOrVoiceAlert(msg) },
             onConnectRealObd = { showObdProConnectorDialog() }
         )
@@ -1020,6 +1023,15 @@ class MainActivity : Activity(), SensorEventListener {
 
         // Priorité stricte à l'OBD2/ELM327 lorsqu'il est connecté (surveillance LSPI 1.5T intacte)
         if (latestObd.connected) return
+
+        // Alimente le widget LSPI avec la vitesse & RPM natifs (Charge/MAP/Mode $06 restent marqués OBD2 requis)
+        if (!LspiMonitorController.isSimulatorRunning()) {
+            LspiMonitorController.feedNativeSensors(
+                rpm = v.rpm,
+                speedKmh = (v.speedKmh?.roundToInt() ?: gpsSpeedKmh),
+                loadPct = null
+            )
+        }
 
         if (v.speedFromVehicleBus && v.speedKmh != null) {
             val spd = v.speedKmh.roundToInt()
@@ -2916,6 +2928,9 @@ class MainActivity : Activity(), SensorEventListener {
         }
         if (::nativeSensors.isInitialized) {
             nativeSensors.setExternalObdOverride(t.connected)
+        }
+        if (!t.connected) {
+            LspiMonitorController.onObdDisconnected()
         }
         if (t.connected && ::tripAndMaint.isInitialized) {
             val snap = tripAndMaint.onTelemetrySample(

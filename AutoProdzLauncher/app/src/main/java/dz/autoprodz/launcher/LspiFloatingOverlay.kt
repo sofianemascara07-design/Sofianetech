@@ -72,6 +72,8 @@ class LspiFloatingOverlay(
     private lateinit var rawBody: LinearLayout
 
     // Surveillance gauges
+    private lateinit var valSpeed: TextView
+    private lateinit var barSpeed: ProgressBar
     private lateinit var valRpm: TextView
     private lateinit var barRpm: ProgressBar
     private lateinit var valLoad: TextView
@@ -352,17 +354,21 @@ class LspiFloatingOverlay(
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = (8 * d).roundToInt() }
         }
 
+        val (cSpeed, tSpeed, pSpeed) = gaugeCell("Vitesse (Bus/GPS)", 240)
         val (cRpm, tRpm, pRpm) = gaugeCell("Régime (010C1)", 7000)
         val (cLoad, tLoad, pLoad) = gaugeCell("Charge (01041)", 100)
         val (cMap, tMap, pMap) = gaugeCell("MAP (010B1)", 255)
         val (cIat, tIat, pIat) = gaugeCell("IAT (010F1)", 100)
+        valSpeed = tSpeed; barSpeed = pSpeed
         valRpm = tRpm; barRpm = pRpm
         valLoad = tLoad; barLoad = pLoad
         valMap = tMap; barMap = pMap
         valIat = tIat; barIat = pIat
 
+        (cSpeed.layoutParams as LinearLayout.LayoutParams).marginEnd = (6 * d).roundToInt()
         (cRpm.layoutParams as LinearLayout.LayoutParams).marginEnd = (6 * d).roundToInt()
         (cMap.layoutParams as LinearLayout.LayoutParams).marginEnd = (6 * d).roundToInt()
+        row1.addView(cSpeed)
         row1.addView(cRpm)
         row1.addView(cLoad)
         row2.addView(cMap)
@@ -503,16 +509,25 @@ class LspiFloatingOverlay(
     private fun render(snap: LspiUiSnapshot) {
         if (mode == LspiOverlayMode.HIDDEN || rootContainer == null) return
 
+        val isNativeOnly = snap.nativeModeActive && !snap.connected && !snap.simulatorActive
+
         // Pill updates
-        pillMetrics.text = "${snap.rpm} rpm · ${snap.loadPct}% · ${snap.mapKpa} kPa"
-        val dotColor = when (snap.riskState) {
-            LspiRiskState.NORMAL -> "#10B981"
-            LspiRiskState.WARNING_CRITICAL_ZONE -> "#F59E0B"
-            LspiRiskState.ALERT_LSPI_EVENT -> "#EF4444"
+        pillMetrics.text = if (isNativeOnly) {
+            val rpmLabel = if (snap.rpm > 0) "${snap.rpm} rpm" else "— rpm"
+            val loadLabel = if (snap.loadAvailable) "${snap.loadPct}%" else "Charge: OBD2"
+            "${snap.speedKmh} km/h · $rpmLabel · $loadLabel"
+        } else {
+            "${snap.speedKmh} km/h · ${snap.rpm} rpm · ${snap.loadPct}%"
+        }
+        val dotColor = when {
+            isNativeOnly -> "#38BDF8"
+            snap.riskState == LspiRiskState.NORMAL -> "#10B981"
+            snap.riskState == LspiRiskState.WARNING_CRITICAL_ZONE -> "#F59E0B"
+            else -> "#EF4444"
         }
         pillDot.background = circleDrawable(dotColor)
 
-        if (snap.riskState == LspiRiskState.ALERT_LSPI_EVENT) {
+        if (!isNativeOnly && snap.riskState == LspiRiskState.ALERT_LSPI_EVENT) {
             startFlash(pillDot)
             if (snap.alertPulseTimestampMs > lastAlertPulseSeen) {
                 lastAlertPulseSeen = snap.alertPulseTimestampMs
@@ -523,21 +538,28 @@ class LspiFloatingOverlay(
         }
 
         // Banner updates
-        when (snap.riskState) {
-            LspiRiskState.NORMAL -> {
+        when {
+            isNativeOnly -> {
+                val loadInfo = if (snap.loadAvailable) "Charge ${snap.loadPct}%" else "Charge/MAP/Mode \$06 → OBD2 requis"
+                tvStatusBanner.text = "Bus natif / GPS · ${snap.speedKmh} km/h · $loadInfo"
+                tvStatusBanner.setTextColor(Color.parseColor("#BAE6FD"))
+                tvStatusBanner.background = roundRect("#260C4A6E", "#38BDF8", 10f, 1.2f)
+                expandedCard?.background = roundRect("#F4070B13", "#38BDF8", 16f, 1.5f)
+            }
+            snap.riskState == LspiRiskState.NORMAL -> {
                 tvStatusBanner.text = context.getString(R.string.lspi_state_normal)
                 tvStatusBanner.setTextColor(Color.parseColor("#A7F3D0"))
                 tvStatusBanner.background = roundRect("#1D064E3B", "#10B981", 10f, 1.2f)
                 expandedCard?.background = roundRect("#F4070B13", "#22D3EE", 16f, 1.5f)
             }
-            LspiRiskState.WARNING_CRITICAL_ZONE -> {
+            snap.riskState == LspiRiskState.WARNING_CRITICAL_ZONE -> {
                 val extra = if (snap.heatAggravated) " · IAT ${snap.iatC}°C !" else ""
                 tvStatusBanner.text = context.getString(R.string.lspi_state_warning) + extra
                 tvStatusBanner.setTextColor(Color.parseColor("#FDE68A"))
                 tvStatusBanner.background = roundRect("#3B78350F", "#F59E0B", 10f, 1.5f)
                 expandedCard?.background = roundRect("#F4070B13", "#F59E0B", 16f, 1.8f)
             }
-            LspiRiskState.ALERT_LSPI_EVENT -> {
+            else -> {
                 tvStatusBanner.text = context.getString(R.string.lspi_state_alert)
                 tvStatusBanner.setTextColor(Color.WHITE)
                 tvStatusBanner.background = roundRect("#557F1D1D", "#EF4444", 10f, 1.8f)
@@ -551,21 +573,46 @@ class LspiFloatingOverlay(
         btnSimScenario.text = snap.simScenario.label.substringBefore(" (")
 
         // Gauges
-        valRpm.text = "${snap.rpm} tr/min"
-        valRpm.setTextColor(if (snap.rpm in 1500..2500 && snap.loadPct > 75) Color.parseColor("#F59E0B") else Color.WHITE)
-        barRpm.progress = snap.rpm.coerceIn(0, 7000)
+        valSpeed.text = "${snap.speedKmh} km/h"
+        valSpeed.setTextColor(if (snap.speedKmh >= 120) Color.parseColor("#F59E0B") else Color.WHITE)
+        barSpeed.progress = snap.speedKmh.coerceIn(0, 240)
 
-        valLoad.text = "${snap.loadPct} %"
-        valLoad.setTextColor(if (snap.loadPct > 75) Color.parseColor("#F59E0B") else Color.WHITE)
-        barLoad.progress = snap.loadPct.coerceIn(0, 100)
+        if (isNativeOnly && snap.rpm <= 0) {
+            valRpm.text = "— (OBD2)"
+            valRpm.setTextColor(Color.parseColor("#94A3B8"))
+            barRpm.progress = 0
+        } else {
+            valRpm.text = "${snap.rpm} tr/min"
+            valRpm.setTextColor(if (snap.rpm in 1500..2500 && snap.loadAvailable && snap.loadPct > 75) Color.parseColor("#F59E0B") else Color.WHITE)
+            barRpm.progress = snap.rpm.coerceIn(0, 7000)
+        }
 
-        valMap.text = "${snap.mapKpa} kPa"
-        valMap.setTextColor(if (snap.mapKpa > 165) Color.parseColor("#F59E0B") else Color.WHITE)
-        barMap.progress = snap.mapKpa.coerceIn(0, 255)
+        if (snap.loadAvailable || snap.connected || snap.simulatorActive) {
+            valLoad.text = "${snap.loadPct} %"
+            valLoad.setTextColor(if (snap.loadPct > 75) Color.parseColor("#F59E0B") else Color.WHITE)
+            barLoad.progress = snap.loadPct.coerceIn(0, 100)
+        } else {
+            valLoad.text = "— (OBD2)"
+            valLoad.setTextColor(Color.parseColor("#94A3B8"))
+            barLoad.progress = 0
+        }
 
-        valIat.text = "${snap.iatC} °C"
-        valIat.setTextColor(if (snap.iatC > 45) Color.parseColor("#FB7185") else Color.WHITE)
-        barIat.progress = (snap.iatC + 20).coerceIn(0, 100)
+        if (isNativeOnly) {
+            valMap.text = "— (OBD2)"
+            valMap.setTextColor(Color.parseColor("#94A3B8"))
+            barMap.progress = 0
+            valIat.text = "— (OBD2)"
+            valIat.setTextColor(Color.parseColor("#94A3B8"))
+            barIat.progress = 0
+        } else {
+            valMap.text = "${snap.mapKpa} kPa"
+            valMap.setTextColor(if (snap.mapKpa > 165) Color.parseColor("#F59E0B") else Color.WHITE)
+            barMap.progress = snap.mapKpa.coerceIn(0, 255)
+
+            valIat.text = "${snap.iatC} °C"
+            valIat.setTextColor(if (snap.iatC > 45) Color.parseColor("#FB7185") else Color.WHITE)
+            barIat.progress = (snap.iatC + 20).coerceIn(0, 100)
+        }
 
         // Cylinders
         snap.cylinders.forEachIndexed { idx, c ->
