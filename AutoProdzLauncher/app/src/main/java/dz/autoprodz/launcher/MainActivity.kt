@@ -3298,12 +3298,15 @@ class MainActivity : Activity(), SensorEventListener {
         val sb = StringBuilder()
         sb.append("Témoin moteur (MIL) : ").append(if (latestObd.milOn) "ALLUMÉ" else "ÉTEINT").append("\n\n")
 
+        val dtcLang = CockpitLocaleHelper.getSavedLanguage(prefs).let {
+            if (it in listOf("fr", "ar", "en")) it else Locale.getDefault().language.lowercase(Locale.US).take(2)
+        }
         sb.append("▶ Défauts Confirmés (Mode 03) : ").append(confirmed.size).append("\n")
         if (confirmed.isEmpty()) {
             sb.append("   Aucun défaut confirmé.\n")
         } else {
             confirmed.forEach { code ->
-                sb.append("• ").append(code).append(" — ").append(DtcDictionary.describe(code)).append("\n")
+                sb.append("• ").append(code).append(" — ").append(DtcDictionary.describeWithSeverity(code, dtcLang)).append("\n")
             }
         }
 
@@ -3312,7 +3315,7 @@ class MainActivity : Activity(), SensorEventListener {
             sb.append("   Aucun défaut en attente.\n")
         } else {
             pending.forEach { code ->
-                sb.append("• ").append(code).append(" — ").append(DtcDictionary.describe(code)).append("\n")
+                sb.append("• ").append(code).append(" — ").append(DtcDictionary.describeWithSeverity(code, dtcLang)).append("\n")
             }
         }
         sb.append("\n").append(getString(R.string.obd_readonly_notice))
