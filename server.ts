@@ -1176,6 +1176,210 @@ app.post('/api/downloads/coolray/:file', openAccessOrAuth, (req: AuthenticatedRe
   return res.sendFile(targetPath);
 });
 
+const COOLRAY_IPC_EXPECTED_SW = '0007211C20';
+const COOLRAY_IPC_EXPECTED_MODEL = 'GEELY_SX11_A5';
+const COOLRAY_IPC_EXPECTED_SIZE = 0x3c0000;
+const COOLRAY_IPC_EXPECTED_SBL_CRC32 = 0xa26a7cb3;
+const COOLRAY_IPC_CATALOG = [
+  { id: 'SPORT-RU', prefix: 'SPORT', title: 'SPORT-RU', themes: ['GT', 'Trek', 'Turbo'], themesRu: ['GT', 'Трек', 'Турбо'], featured: false, accent: '#EF4444' },
+  { id: 'LUXE-RU', prefix: 'LUXE', title: 'LUXE-RU', themes: ['Roy', 'Almaz', 'Saphir'], themesRu: ['Роял', 'Алмаз', 'Сапфир'], featured: false, accent: '#D4AF37' },
+  { id: 'NEON-RU', prefix: 'NEON', title: 'NEON-RU', themes: ['Cyber', 'Laser', 'Tokyo'], themesRu: ['Кибер', 'Лазер', 'Токио'], featured: false, accent: '#A855F7' },
+  { id: 'DZAIR-RU', prefix: 'DZAIR', title: 'DZAIR-RU', themes: ['Sahara', 'Djurdjura', 'Kasba'], themesRu: ['Сахара', 'Джурджура', 'Касба'], featured: true, accent: '#F59E0B' },
+] as const;
+const COOLRAY_IPC_ALLOWED_IDS = new Set<string>(COOLRAY_IPC_CATALOG.map((p) => p.id));
+
+const COOLRAY_CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+const computeBufferCrc32 = (buf: Buffer): number => {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    crc = COOLRAY_CRC32_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+};
+
+const readHeaderCStr = (buf: Buffer, offset: number, maxLen: number): string => {
+  const slice = buf.subarray(offset, Math.min(buf.length, offset + maxLen));
+  const zeroIdx = slice.indexOf(0);
+  const clean = zeroIdx >= 0 ? slice.subarray(0, zeroIdx) : slice;
+  return clean.toString('latin1').trim();
+};
+
+app.get('/api/coolray-ipc/packs', openAccessOrAuth, (_req: AuthenticatedRequest, res) => {
+  const protectedDir = path.resolve(__dirname, 'protected_downloads', 'cockpit-coolray');
+  const rootDir = path.resolve(__dirname);
+  const dirEntries = fs.existsSync(protectedDir) ? fs.readdirSync(protectedDir) : [];
+
+  let sblPresent = false;
+  let sblError: string | null = 'driver.bin manquant dans protected_downloads/cockpit-coolray/.';
+  for (const base of [protectedDir, rootDir]) {
+    const sblCandidate = path.resolve(base, 'driver.bin');
+    if (sblCandidate.startsWith(base + path.sep) && fs.existsSync(sblCandidate)) {
+      try {
+        const crc = computeBufferCrc32(fs.readFileSync(sblCandidate));
+        if (crc === COOLRAY_IPC_EXPECTED_SBL_CRC32) {
+          sblPresent = true;
+          sblError = null;
+        } else {
+          sblError = `driver.bin invalide (CRC32 0x${crc.toString(16).toUpperCase().padStart(8, '0')})`;
+        }
+      } catch {
+        sblError = 'Lecture de driver.bin impossible.';
+      }
+      break;
+    }
+  }
+
+  const packs = COOLRAY_IPC_CATALOG.map((spec) => {
+    const filePrefix = `ipk_SX11A5_${spec.prefix}-RU_`;
+    const matchName = dirEntries
+      .filter((name) => name.startsWith(filePrefix) && name.endsWith('.bin'))
+      .sort()[0];
+
+    if (!matchName) {
+      return {
+        id: spec.id,
+        title: spec.title,
+        themes: [...spec.themes],
+        themesRu: [...spec.themesRu],
+        featured: spec.featured,
+        accent: spec.accent,
+        present: false,
+        valid: false,
+        error: 'Fichier .bin absent du dossier sécurisé',
+      };
+    }
+
+    const targetPath = path.resolve(protectedDir, path.basename(matchName));
+    if (!targetPath.startsWith(protectedDir + path.sep) || !fs.existsSync(targetPath)) {
+      return {
+        id: spec.id,
+        title: spec.title,
+        themes: [...spec.themes],
+        themesRu: [...spec.themesRu],
+        featured: spec.featured,
+        accent: spec.accent,
+        present: false,
+        valid: false,
+        error: 'Chemin non autorisé',
+      };
+    }
+
+    try {
+      const stat = fs.statSync(targetPath);
+      if (stat.size !== COOLRAY_IPC_EXPECTED_SIZE) {
+        return {
+          id: spec.id,
+          title: spec.title,
+          themes: [...spec.themes],
+          themesRu: [...spec.themesRu],
+          featured: spec.featured,
+          accent: spec.accent,
+          present: true,
+          valid: false,
+          fileName: path.basename(targetPath),
+          sizeBytes: stat.size,
+          error: `Taille invalide (${stat.size} o, attendu ${COOLRAY_IPC_EXPECTED_SIZE} o)`,
+        };
+      }
+      const fd = fs.openSync(targetPath, 'r');
+      const header = Buffer.alloc(0x100);
+      fs.readSync(fd, header, 0, 0x100, 0);
+      fs.closeSync(fd);
+
+      const magic = header.readUInt32BE(0);
+      const swVersion = readHeaderCStr(header, 0x20, 0x10);
+      const drawingNo = readHeaderCStr(header, 0x40, 0x20);
+      const model = readHeaderCStr(header, 0x90, 0x20);
+      const valid = magic === 0x55555555 && model === COOLRAY_IPC_EXPECTED_MODEL;
+
+      return {
+        id: spec.id,
+        title: spec.title,
+        themes: [...spec.themes],
+        themesRu: [...spec.themesRu],
+        featured: spec.featured,
+        accent: spec.accent,
+        present: true,
+        valid,
+        fileName: path.basename(targetPath),
+        sizeBytes: stat.size,
+        model,
+        swVersion,
+        drawingNo,
+        error: valid ? null : `En-tête invalide (magic=0x${magic.toString(16).toUpperCase()}, modèle=${model || 'inconnu'})`,
+      };
+    } catch {
+      return {
+        id: spec.id,
+        title: spec.title,
+        themes: [...spec.themes],
+        themesRu: [...spec.themesRu],
+        featured: spec.featured,
+        accent: spec.accent,
+        present: true,
+        valid: false,
+        fileName: path.basename(targetPath),
+        error: 'Lecture du fichier .bin impossible',
+      };
+    }
+  });
+
+  return res.json({
+    ok: true,
+    knownClusterSw: COOLRAY_IPC_EXPECTED_SW,
+    expectedModel: COOLRAY_IPC_EXPECTED_MODEL,
+    sblPresent,
+    sblError,
+    packs,
+  });
+});
+
+app.post('/api/coolray-ipc/authorize-flash', requireAuth, (req: AuthenticatedRequest, res) => {
+  if (isTranslatorVaultBlocked(req)) {
+    return res.status(403).json({
+      authorized: false,
+      error: 'Module Traduction / IPC fermé dans le Coffre Payant.',
+    });
+  }
+  const session = req.authSession;
+  if (!session || session.tier === 'open_source') {
+    return res.status(403).json({
+      authorized: false,
+      error: 'Licence active ou compte administrateur requis pour autoriser un flashage IPC.',
+    });
+  }
+  const packId = String(req.body?.pack || '').trim().toUpperCase();
+  if (!COOLRAY_IPC_ALLOWED_IDS.has(packId)) {
+    return res.status(400).json({
+      authorized: false,
+      error: 'Pack Coolray non autorisé.',
+    });
+  }
+  if (!(req.body?.chkIgn === true && req.body?.chkCharger === true && req.body?.chkAppsClosed === true)) {
+    return res.status(400).json({
+      authorized: false,
+      error: 'Checklist pré-flash incomplète (3 confirmations obligatoires).',
+    });
+  }
+  return res.json({
+    authorized: true,
+    packId,
+    expectedSw: COOLRAY_IPC_EXPECTED_SW,
+    authorizedAt: new Date().toISOString(),
+  });
+});
+
 const termuxXmlHandoffStore = new Map<
   string,
   { xmlContent: string; fileName: string; packageName: string; expiresAt: number; usesLeft: number }

@@ -67,7 +67,8 @@ export function generatePcAgentMjsSource(
  */
 import http from 'node:http';
 import os from 'node:os';
-import { exec } from 'node:child_process';
+import path from 'node:path';
+import { exec, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs';
 
@@ -105,13 +106,11 @@ function setCorsHeaders(req, res) {
   const origin = req.headers.origin;
   if (origin && isAllowedOrigin(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
-  } else {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-agent-token, Access-Control-Request-Private-Network');
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    res.setHeader('Vary', 'Origin');
   }
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-agent-token, Access-Control-Request-Private-Network');
-  res.setHeader('Access-Control-Allow-Private-Network', 'true');
-  res.setHeader('Vary', 'Origin');
 }
 
 function sendJson(res, statusCode, payload) {
@@ -280,6 +279,153 @@ function executeWriteItem(item) {
   return item;
 }
 
+const ALLOWED_COOLRAY_PACKS = new Set(['SPORT-RU', 'LUXE-RU', 'NEON-RU', 'DZAIR-RU']);
+const COOLRAY_CATALOG_META = [
+  { id: 'SPORT-RU', title: 'SPORT-RU', themes: ['GT', 'Trek', 'Turbo'], themesRu: ['GT', 'Трек', 'Турбо'], featured: false, accent: '#EF4444' },
+  { id: 'LUXE-RU', title: 'LUXE-RU', themes: ['Roy', 'Almaz', 'Saphir'], themesRu: ['Роял', 'Алмаз', 'Сапфир'], featured: false, accent: '#D4AF37' },
+  { id: 'NEON-RU', title: 'NEON-RU', themes: ['Cyber', 'Laser', 'Tokyo'], themesRu: ['Кибер', 'Лазер', 'Токио'], featured: false, accent: '#A855F7' },
+  { id: 'DZAIR-RU', title: 'DZAIR-RU', themes: ['Sahara', 'Djurdjura', 'Kasba'], themesRu: ['Сахара', 'Джурджура', 'Касба'], featured: true, accent: '#F59E0B' },
+];
+
+function isPathInside(baseDir, candidatePath) {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(candidatePath);
+  return resolvedTarget === resolvedBase || resolvedTarget.startsWith(resolvedBase + path.sep);
+}
+
+function resolveCoolrayPaths() {
+  const scriptsDir = path.resolve(process.env.AUTOPRO_SCRIPTS_DIR || process.cwd());
+  const wrapperPath = path.resolve(scriptsDir, 'AutoProCockpitStudio', 'core', 'ipc_coolray.py');
+  const packsDir = path.resolve(
+    process.env.AUTOPRO_COOLRAY_DIR || path.join(scriptsDir, 'protected_downloads', 'cockpit-coolray')
+  );
+  const wrapperSafe = isPathInside(scriptsDir, wrapperPath) && fs.existsSync(wrapperPath);
+  return { scriptsDir, wrapperPath, packsDir, wrapperSafe };
+}
+
+function findPythonBin() {
+  return process.env.AUTOPRO_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+}
+
+function runCoolrayWrapperJson(args) {
+  return new Promise((resolve) => {
+    const { scriptsDir, wrapperPath, wrapperSafe } = resolveCoolrayPaths();
+    if (!wrapperSafe) {
+      return resolve({ ok: false, error: 'Script ipc_coolray.py introuvable. Définissez AUTOPRO_SCRIPTS_DIR vers le dossier du dépôt AutoPro.' });
+    }
+    const child = spawn(findPythonBin(), ['-u', wrapperPath, '--scripts-dir', scriptsDir, ...args], {
+      cwd: scriptsDir,
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let lastResult = null;
+    let stderrBuf = '';
+    let lineBuf = '';
+    child.stdout.on('data', (chunk) => {
+      lineBuf += chunk.toString('utf8');
+      const lines = lineBuf.split(/\\r?\\n/);
+      lineBuf = lines.pop() || '';
+      for (const ln of lines) {
+        if (!ln.trim()) continue;
+        try {
+          const obj = JSON.parse(ln);
+          if (obj.event === 'result') lastResult = obj;
+        } catch {
+          // ignore non-JSON stdout line
+        }
+      }
+    });
+    child.stderr.on('data', (chunk) => {
+      stderrBuf += chunk.toString('utf8');
+    });
+    child.on('error', (err) => {
+      resolve({ ok: false, error: \`Erreur exécution Python : \${err.message}\` });
+    });
+    child.on('close', (code) => {
+      if (lineBuf.trim()) {
+        try {
+          const obj = JSON.parse(lineBuf);
+          if (obj.event === 'result') lastResult = obj;
+        } catch {
+          // ignore trailing non-JSON
+        }
+      }
+      if (lastResult) return resolve(lastResult);
+      resolve({
+        ok: code === 0,
+        error: stderrBuf.trim() || \`Sortie Python inattendue (code \${code})\`,
+      });
+    });
+  });
+}
+
+function streamCoolrayWrapper(req, res, args) {
+  const { scriptsDir, wrapperPath, wrapperSafe } = resolveCoolrayPaths();
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Accel-Buffering', 'no');
+  const writeEvt = (obj) => {
+    if (!res.writableEnded) {
+      res.write(JSON.stringify(obj) + '\\n');
+    }
+  };
+  if (!wrapperSafe) {
+    writeEvt({ event: 'result', ok: false, error: 'Script ipc_coolray.py introuvable. Définissez AUTOPRO_SCRIPTS_DIR vers le dossier du dépôt AutoPro.' });
+    return res.end();
+  }
+  const child = spawn(findPythonBin(), ['-u', wrapperPath, '--scripts-dir', scriptsDir, ...args], {
+    cwd: scriptsDir,
+    shell: false,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let lineBuf = '';
+  let sawResult = false;
+  req.on('close', () => {
+    if (!child.killed && child.exitCode === null) {
+      child.kill();
+    }
+  });
+  child.stdout.on('data', (chunk) => {
+    lineBuf += chunk.toString('utf8');
+    const lines = lineBuf.split(/\\r?\\n/);
+    lineBuf = lines.pop() || '';
+    for (const ln of lines) {
+      if (!ln.trim()) continue;
+      try {
+        const obj = JSON.parse(ln);
+        if (obj.event === 'result') sawResult = true;
+        writeEvt(obj);
+      } catch {
+        writeEvt({ event: 'log', level: 'info', message: ln });
+      }
+    }
+  });
+  child.stderr.on('data', (chunk) => {
+    const txt = chunk.toString('utf8').trim();
+    if (txt) writeEvt({ event: 'log', level: 'error', message: txt });
+  });
+  child.on('error', (err) => {
+    writeEvt({ event: 'result', ok: false, error: \`Erreur exécution Python : \${err.message}\` });
+    res.end();
+  });
+  child.on('close', (code) => {
+    if (lineBuf.trim()) {
+      try {
+        const obj = JSON.parse(lineBuf);
+        if (obj.event === 'result') sawResult = true;
+        writeEvt(obj);
+      } catch {
+        writeEvt({ event: 'log', level: 'info', message: lineBuf });
+      }
+    }
+    if (!sawResult) {
+      writeEvt({ event: 'result', ok: code === 0, error: code === 0 ? undefined : \`Processus terminé (code \${code})\` });
+    }
+    res.end();
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   setCorsHeaders(req, res);
 
@@ -413,6 +559,128 @@ const server = http.createServer(async (req, res) => {
     found.resultMessage = 'Écriture annulée par le technicien sur le poste client.';
     found.executedAt = new Date().toLocaleTimeString('fr-FR');
     return sendJson(res, 200, { success: true, request: found });
+  }
+
+  // ---- GEELY COOLRAY SX11 IPC (wrapper non-interactif ipc_coolray.py) ----
+  if (req.method === 'GET' && url.pathname === '/api/ipc/coolray/j2534') {
+    const wrapped = await runCoolrayWrapperJson(['--action', 'list-j2534']);
+    if (wrapped && wrapped.ok && Array.isArray(wrapped.adapters) && wrapped.adapters.length > 0) {
+      return sendJson(res, 200, wrapped);
+    }
+    const drivers = await scanHardwareDrivers();
+    const j2534Only = drivers
+      .filter((d) => d.kind === 'J2534_DLL')
+      .map((d) => ({ name: d.name, dllPath: d.dllPath || '' }));
+    return sendJson(res, 200, {
+      ok: true,
+      supported: process.platform === 'win32',
+      platform: process.platform,
+      adapters: j2534Only,
+      message: j2534Only.length === 0
+        ? (wrapped.message || wrapped.error || 'Aucune interface J2534 détectée (OpenPort 2.0 / Scanmatik SM2 Pro).')
+        : undefined,
+    });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/ipc/coolray/packs') {
+    const { packsDir, wrapperSafe } = resolveCoolrayPaths();
+    if (!wrapperSafe) {
+      return sendJson(res, 200, {
+        ok: true,
+        packsDir,
+        knownClusterSw: '0007211C20',
+        expectedModel: 'GEELY_SX11_A5',
+        sblPresent: false,
+        sblError: 'Script ipc_coolray.py non trouvé sur ce PC (définissez AUTOPRO_SCRIPTS_DIR).',
+        packs: COOLRAY_CATALOG_META.map((m) => ({
+          ...m,
+          present: false,
+          valid: false,
+          error: 'Agent PC sans accès au dossier des scripts Python',
+        })),
+      });
+    }
+    const info = await runCoolrayWrapperJson(['--action', 'list-packs', '--packs-dir', packsDir]);
+    return sendJson(res, 200, info);
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/ipc/coolray/probe') {
+    let body = {};
+    try {
+      body = await parseJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+    const adapter = String(body.adapter || '').trim();
+    if (!adapter || adapter.length > 120) {
+      return sendJson(res, 400, { ok: false, error: 'Interface J2534 invalide ou manquante.' });
+    }
+    return streamCoolrayWrapper(req, res, ['--action', 'probe', '--adapter', adapter]);
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/ipc/coolray/flash') {
+    let body = {};
+    try {
+      body = await parseJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+    const packId = String(body.pack || '').trim().toUpperCase();
+    const adapter = String(body.adapter || '').trim();
+    if (!ALLOWED_COOLRAY_PACKS.has(packId)) {
+      return sendJson(res, 400, { ok: false, error: 'Pack Coolray non autorisé.' });
+    }
+    if (!adapter || adapter.length > 120) {
+      return sendJson(res, 400, { ok: false, error: 'Interface J2534 invalide ou manquante.' });
+    }
+    if (!(body.chkIgn === true && body.chkCharger === true && body.chkAppsClosed === true)) {
+      return sendJson(res, 400, { ok: false, error: 'Checklist pré-flash incomplète (3 confirmations obligatoires).' });
+    }
+    const { packsDir } = resolveCoolrayPaths();
+    return streamCoolrayWrapper(req, res, [
+      '--action', 'flash',
+      '--pack', packId,
+      '--adapter', adapter,
+      '--packs-dir', packsDir,
+      '--chk-ign',
+      '--chk-charger',
+      '--chk-apps-closed',
+    ]);
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/ipc/coolray/recover-black') {
+    let body = {};
+    try {
+      body = await parseJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+    const packId = String(body.pack || '').trim().toUpperCase();
+    const adapter = String(body.adapter || '').trim();
+    const confirmBlack = String(body.confirmBlack || '').trim().toUpperCase();
+    if (!ALLOWED_COOLRAY_PACKS.has(packId)) {
+      return sendJson(res, 400, { ok: false, error: 'Pack Coolray non autorisé.' });
+    }
+    if (!adapter || adapter.length > 120) {
+      return sendJson(res, 400, { ok: false, error: 'Interface J2534 invalide ou manquante.' });
+    }
+    if (confirmBlack !== 'BLACK') {
+      return sendJson(res, 400, { ok: false, error: 'Confirmation explicite BLACK requise.' });
+    }
+    if (!(body.chkIgn === true && body.chkCharger === true && body.chkAppsClosed === true)) {
+      return sendJson(res, 400, { ok: false, error: 'Checklist pré-flash incomplète (3 confirmations obligatoires).' });
+    }
+    const { packsDir } = resolveCoolrayPaths();
+    return streamCoolrayWrapper(req, res, [
+      '--action', 'recover-black',
+      '--pack', packId,
+      '--adapter', adapter,
+      '--packs-dir', packsDir,
+      '--chk-ign',
+      '--chk-charger',
+      '--chk-apps-closed',
+      '--confirm-black', 'BLACK',
+    ]);
   }
 
   return sendJson(res, 404, { success: false, error: 'Endpoint agent introuvable.' });
@@ -979,4 +1247,217 @@ export async function testCloudSeedKey(params: {
   });
   return res.json();
 }
+
+// ============================================================================
+// GEELY COOLRAY SX11 IPC — CLIENTS AGENT PC LOCAL (NDJSON STREAMING)
+// ============================================================================
+
+export type CoolrayPackId = 'SPORT-RU' | 'LUXE-RU' | 'NEON-RU' | 'DZAIR-RU';
+
+export interface CoolrayJ2534Adapter {
+  name: string;
+  dllPath?: string;
+}
+
+export interface CoolrayPackStatus {
+  id: CoolrayPackId;
+  title: string;
+  themes: string[];
+  themesRu: string[];
+  featured: boolean;
+  accent: string;
+  present: boolean;
+  valid: boolean;
+  fileName?: string | null;
+  sizeBytes?: number | null;
+  model?: string | null;
+  swVersion?: string | null;
+  drawingNo?: string | null;
+  error?: string | null;
+}
+
+export interface CoolrayPacksResponse {
+  ok: boolean;
+  packsDir?: string;
+  knownClusterSw?: string;
+  expectedModel?: string;
+  sblPresent: boolean;
+  sblError?: string | null;
+  packs: CoolrayPackStatus[];
+}
+
+export type CoolrayStreamEvent =
+  | { event: 'log'; level: 'info' | 'warn' | 'error' | 'ok'; message: string }
+  | { event: 'progress'; percent: number; stage: string }
+  | {
+      event: 'result';
+      ok: boolean;
+      status?: 'compatible' | 'incompatible' | 'not_connected';
+      softwareId?: string;
+      expectedId?: string;
+      pack?: string;
+      fileName?: string;
+      mode?: string;
+      message?: string;
+      error?: string;
+    };
+
+export async function fetchCoolrayJ2534FromAgent(token: string): Promise<{
+  ok: boolean;
+  supported: boolean;
+  adapters: CoolrayJ2534Adapter[];
+  message?: string;
+}> {
+  const res = await fetchLocalAgent('/api/ipc/coolray/j2534', token, { method: 'GET' }, 8000);
+  const data = await res.json();
+  return {
+    ok: res.ok && Boolean(data.ok),
+    supported: Boolean(data.supported),
+    adapters: Array.isArray(data.adapters) ? data.adapters : [],
+    message: data.message ? String(data.message) : undefined,
+  };
+}
+
+export async function fetchCoolrayPacksFromAgent(token: string): Promise<CoolrayPacksResponse> {
+  const res = await fetchLocalAgent('/api/ipc/coolray/packs', token, { method: 'GET' }, 8000);
+  const data = await res.json();
+  return {
+    ok: res.ok && Boolean(data.ok),
+    packsDir: data.packsDir ? String(data.packsDir) : undefined,
+    knownClusterSw: data.knownClusterSw ? String(data.knownClusterSw) : '0007211C20',
+    expectedModel: data.expectedModel ? String(data.expectedModel) : 'GEELY_SX11_A5',
+    sblPresent: Boolean(data.sblPresent),
+    sblError: data.sblError ? String(data.sblError) : null,
+    packs: Array.isArray(data.packs) ? data.packs : [],
+  };
+}
+
+async function consumeNdjsonStream(
+  path: string,
+  token: string,
+  body: Record<string, unknown>,
+  onEvent: (evt: CoolrayStreamEvent) => void,
+  signal?: AbortSignal
+): Promise<Extract<CoolrayStreamEvent, { event: 'result' }>> {
+  const res = await fetch(`${LOCAL_PC_AGENT_URL}${path}`, {
+    method: 'POST',
+    signal,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-agent-token': token,
+      'X-AutoPro-Token': token,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    let errMsg = `Erreur Agent PC (${res.status})`;
+    try {
+      const errData = await res.json();
+      if (errData?.error) errMsg = String(errData.error);
+    } catch {
+      // keep default error message
+    }
+    const failEvt: Extract<CoolrayStreamEvent, { event: 'result' }> = {
+      event: 'result',
+      ok: false,
+      error: errMsg,
+    };
+    onEvent(failEvt);
+    return failEvt;
+  }
+
+  const reader = res.body?.getReader();
+  if (!reader) {
+    const failEvt: Extract<CoolrayStreamEvent, { event: 'result' }> = {
+      event: 'result',
+      ok: false,
+      error: 'Flux temps réel indisponible sur ce navigateur.',
+    };
+    onEvent(failEvt);
+    return failEvt;
+  }
+
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let finalResult: Extract<CoolrayStreamEvent, { event: 'result' }> | null = null;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() || '';
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      try {
+        const evt = JSON.parse(line) as CoolrayStreamEvent;
+        if (evt.event === 'result') finalResult = evt;
+        onEvent(evt);
+      } catch {
+        onEvent({ event: 'log', level: 'info', message: line });
+      }
+    }
+  }
+
+  if (buffer.trim()) {
+    try {
+      const evt = JSON.parse(buffer.trim()) as CoolrayStreamEvent;
+      if (evt.event === 'result') finalResult = evt;
+      onEvent(evt);
+    } catch {
+      onEvent({ event: 'log', level: 'info', message: buffer.trim() });
+    }
+  }
+
+  return (
+    finalResult || {
+      event: 'result',
+      ok: false,
+      error: 'Connexion interrompue avec l’agent PC local.',
+    }
+  );
+}
+
+export async function probeCoolrayClusterViaAgent(
+  token: string,
+  adapter: string,
+  onEvent: (evt: CoolrayStreamEvent) => void,
+  signal?: AbortSignal
+): Promise<Extract<CoolrayStreamEvent, { event: 'result' }>> {
+  return consumeNdjsonStream('/api/ipc/coolray/probe', token, { adapter }, onEvent, signal);
+}
+
+export async function streamCoolrayFlashViaAgent(
+  token: string,
+  params: {
+    pack: CoolrayPackId;
+    adapter: string;
+    chkIgn: boolean;
+    chkCharger: boolean;
+    chkAppsClosed: boolean;
+  },
+  onEvent: (evt: CoolrayStreamEvent) => void,
+  signal?: AbortSignal
+): Promise<Extract<CoolrayStreamEvent, { event: 'result' }>> {
+  return consumeNdjsonStream('/api/ipc/coolray/flash', token, params, onEvent, signal);
+}
+
+export async function streamCoolrayRecoverBlackViaAgent(
+  token: string,
+  params: {
+    pack: CoolrayPackId;
+    adapter: string;
+    chkIgn: boolean;
+    chkCharger: boolean;
+    chkAppsClosed: boolean;
+    confirmBlack: string;
+  },
+  onEvent: (evt: CoolrayStreamEvent) => void,
+  signal?: AbortSignal
+): Promise<Extract<CoolrayStreamEvent, { event: 'result' }>> {
+  return consumeNdjsonStream('/api/ipc/coolray/recover-black', token, params, onEvent, signal);
+}
+
 

@@ -25,6 +25,16 @@ from core.adb_guard import (
     safe_install_apk,
 )
 from core.apk_pipeline import ApkPipelineResult, export_usb_commercial_kit, run_apk_pipeline
+from core.ipc_coolray import (
+    KNOWN_CLUSTER_SW,
+    PACK_CATALOG,
+    execute_flash,
+    find_repo_root,
+    list_j2534_adapters,
+    probe_cluster,
+    resolve_default_packs_dir,
+    scan_packs,
+)
 from core.license_client import CONFIG_DIR, LicenseClient
 from core.toolchain import discover_toolchain, ensure_jars_installed
 
@@ -52,6 +62,23 @@ class AutoProStudioApp:
         self.current_profile: Optional[DeviceProfile] = None
         self.last_pipeline: Optional[ApkPipelineResult] = None
         self.last_backup_apk: Optional[Path] = None
+
+        # État module Coolray SX11 IPC
+        self.ipc_scripts_dir: Path = find_repo_root()
+        self.ipc_packs_dir: Path = resolve_default_packs_dir()
+        self.ipc_packs_state: dict = {}
+        self.ipc_selected_pack = tk.StringVar(value="DZAIR-RU")
+        self.ipc_adapter = tk.StringVar(value="")
+        self.ipc_sw_status: str = "not_connected"  # compatible | incompatible | not_connected
+        self.ipc_sw_id: str = ""
+        self.ipc_busy: bool = False
+        self.ipc_chk_ign = tk.BooleanVar(value=False)
+        self.ipc_chk_charger = tk.BooleanVar(value=False)
+        self.ipc_chk_apps = tk.BooleanVar(value=False)
+        self.ipc_confirm_black = tk.StringVar(value="")
+        self.ipc_black_open = tk.BooleanVar(value=False)
+        self.ipc_pack_frames: dict[str, tk.Frame] = {}
+        self.ipc_pack_status_labels: dict[str, tk.Label] = {}
 
         self._setup_styles()
         self._build_header()
@@ -265,16 +292,19 @@ class AutoProStudioApp:
         self.tab_studio = tk.Frame(self.nb, bg=BG_CARD)
         self.tab_usb = tk.Frame(self.nb, bg=BG_CARD)
         self.tab_tools = tk.Frame(self.nb, bg=BG_CARD)
+        self.tab_coolray_ipc = tk.Frame(self.nb, bg=BG_CARD)
 
         self.nb.add(self.tab_diag, text="1. Diagnostic & Anti-Brick")
         self.nb.add(self.tab_studio, text="2. Traduction & APK Studio")
         self.nb.add(self.tab_usb, text="3. Injection & Kit Clé USB")
         self.nb.add(self.tab_tools, text="4. Outils & Conformité")
+        self.nb.add(self.tab_coolray_ipc, text="5. Coolray SX11 IPC")
 
         self._build_tab_diag()
         self._build_tab_studio()
         self._build_tab_usb()
         self._build_tab_tools()
+        self._build_tab_coolray_ipc()
 
         # Bottom persistent console log
         log_wrap = tk.Frame(self.body_frame, bg=BG_CARD, highlightbackground="#1F2937", highlightthickness=1)
@@ -695,6 +725,439 @@ class AutoProStudioApp:
                 self.root.after(0, lambda e=str(exc): messagebox.showerror("Erreur outils", e))
 
         threading.Thread(target=worker, daemon=True).start()
+
+    # ---------------- TAB 5: COOLRAY SX11 IPC ----------------
+    def _build_tab_coolray_ipc(self) -> None:
+        canvas = tk.Canvas(self.tab_coolray_ipc, bg=BG_CARD, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(self.tab_coolray_ipc, orient="vertical", command=canvas.yview)
+        frm = tk.Frame(canvas, bg=BG_CARD)
+
+        frm.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        win_id = canvas.create_window((0, 0), window=frm, anchor="nw")
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win_id, width=e.width))
+        canvas.configure(yscrollcommand=scrollbar.set)
+
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        pad = tk.Frame(frm, bg=BG_CARD, padx=14, pady=10)
+        pad.pack(fill="both", expand=True)
+
+        # Header
+        hdr = tk.Frame(pad, bg=BG_CARD)
+        hdr.pack(fill="x", pady=(0, 8))
+        tk.Label(
+            hdr,
+            text=f"Geely Coolray SX11 — Thèmes Compteur Numérique (GEELY_SX11_A5 · {KNOWN_CLUSTER_SW})",
+            bg=BG_CARD,
+            fg=FG_TEXT,
+            font=("Segoe UI", 12, "bold"),
+        ).pack(side="left")
+        self.lbl_ipc_sw_badge = tk.Label(
+            hdr,
+            text="Non connecté",
+            bg="#451A03",
+            fg=ACCENT_AMBER,
+            font=("Segoe UI", 9, "bold"),
+            padx=10,
+            pady=4,
+        )
+        self.lbl_ipc_sw_badge.pack(side="right")
+
+        # Folder row
+        dir_row = tk.Frame(pad, bg=BG_INPUT, padx=10, pady=7)
+        dir_row.pack(fill="x", pady=(0, 6))
+        tk.Label(dir_row, text="Dossier packs (.bin + driver.bin) :", bg=BG_INPUT, fg=FG_MUTED, font=("Segoe UI", 9, "bold")).pack(side="left")
+        self.var_ipc_dir = tk.StringVar(value=str(self.ipc_packs_dir))
+        tk.Entry(dir_row, textvariable=self.var_ipc_dir, bg=BG_CARD, fg=FG_TEXT, relief="flat", font=("Consolas", 9)).pack(side="left", fill="x", expand=True, padx=8, ipady=3)
+        tk.Button(dir_row, text="Parcourir...", command=self._ipc_pick_dir, bg="#334155", fg=FG_TEXT, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2").pack(side="left", padx=(0, 6))
+        tk.Button(dir_row, text="Actualiser", command=self._ipc_refresh_packs, bg=ACCENT_CYAN, fg="#081018", relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2").pack(side="left")
+
+        # J2534 row
+        j_row = tk.Frame(pad, bg=BG_INPUT, padx=10, pady=7)
+        j_row.pack(fill="x", pady=(0, 8))
+        tk.Label(j_row, text="Interface J2534 :", bg=BG_INPUT, fg=FG_MUTED, font=("Segoe UI", 9, "bold")).pack(side="left")
+        self.cmb_ipc_j2534 = ttk.Combobox(j_row, textvariable=self.ipc_adapter, width=36, state="normal")
+        self.cmb_ipc_j2534.pack(side="left", padx=8)
+        self.cmb_ipc_j2534.bind("<<ComboboxSelected>>", lambda _e: self._ipc_update_buttons())
+        self.ipc_adapter.trace_add("write", lambda *_a: self._ipc_update_buttons())
+        tk.Button(j_row, text="Détecter J2534", command=self._ipc_scan_j2534, bg="#334155", fg=FG_TEXT, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2").pack(side="left", padx=(0, 6))
+        self.btn_ipc_probe = tk.Button(
+            j_row,
+            text=f"Identifier ({KNOWN_CLUSTER_SW})",
+            command=self._ipc_probe_cluster,
+            bg=ACCENT_CYAN,
+            fg="#081018",
+            relief="flat",
+            font=("Segoe UI", 9, "bold"),
+            padx=12,
+            pady=4,
+            cursor="hand2",
+        )
+        self.btn_ipc_probe.pack(side="left")
+
+        # 4 Pack cards
+        tk.Label(
+            pad,
+            text="Catalogue des 4 packs (Classique + 3 thèmes · Jour/Nuit · couleur véhicule dans Paramètres du compteur) :",
+            bg=BG_CARD,
+            fg=FG_MUTED,
+            font=("Segoe UI", 9, "bold"),
+        ).pack(anchor="w", pady=(2, 4))
+
+        cards_grid = tk.Frame(pad, bg=BG_CARD)
+        cards_grid.pack(fill="x", pady=(0, 4))
+        for col_idx, pack in enumerate(PACK_CATALOG):
+            cards_grid.columnconfigure(col_idx, weight=1, uniform="ipc_pack")
+            pid = pack["id"]
+            selected = pid == self.ipc_selected_pack.get()
+            card = tk.Frame(
+                cards_grid,
+                bg="#0F172A",
+                highlightbackground=pack["accent"] if selected else "#334155",
+                highlightthickness=2 if selected else 1,
+                padx=10,
+                pady=8,
+                cursor="hand2",
+            )
+            card.grid(row=0, column=col_idx, sticky="nsew", padx=(0 if col_idx == 0 else 6, 0))
+            self.ipc_pack_frames[pid] = card
+
+            accent_bar = tk.Frame(card, bg=pack["accent"], height=3)
+            accent_bar.pack(fill="x", pady=(0, 6))
+
+            title_text = f"{pid} ★" if pack.get("featured") else pid
+            lbl_t = tk.Label(card, text=title_text, bg="#0F172A", fg=FG_TEXT, font=("Segoe UI", 10, "bold"), anchor="w")
+            lbl_t.pack(fill="x")
+
+            themes_txt = " · ".join(f"{fr} ({ru})" if fr != ru else fr for fr, ru in zip(pack["themes"], pack["themesRu"]))
+            lbl_sub = tk.Label(card, text=f"Classique + {themes_txt}", bg="#0F172A", fg=FG_MUTED, font=("Segoe UI", 8), wraplength=210, justify="left", anchor="w")
+            lbl_sub.pack(fill="x", pady=(3, 6))
+
+            lbl_st = tk.Label(card, text="Analyse...", bg="#1E293B", fg=ACCENT_AMBER, font=("Segoe UI", 8, "bold"), padx=6, pady=2, anchor="w")
+            lbl_st.pack(fill="x")
+            self.ipc_pack_status_labels[pid] = lbl_st
+
+            for widget in (card, accent_bar, lbl_t, lbl_sub, lbl_st):
+                widget.bind("<Button-1>", lambda _e, p=pid: self._ipc_select_pack(p))
+
+        self.lbl_ipc_sbl = tk.Label(pad, text="Driver SBL (driver.bin) : vérification...", bg=BG_CARD, fg=FG_MUTED, font=("Consolas", 8), anchor="w")
+        self.lbl_ipc_sbl.pack(fill="x", pady=(2, 8))
+
+        # Permanent warnings
+        warn_box = tk.Frame(pad, bg="#2A1215", highlightbackground="#7F1D1D", highlightthickness=1, padx=10, pady=8)
+        warn_box.pack(fill="x", pady=(0, 8))
+        tk.Label(
+            warn_box,
+            text=(
+                "AVERTISSEMENTS PERMANENTS :\n"
+                "• Aucun firmware d'origine (stock) n'est inclus : retour arrière impossible sans fichier d'usine.\n"
+                "• Langues après flash : Français, Anglais, Russe uniquement (PAS d'Arabe).\n"
+                "• L'affichage d'ouverture de porte conserve l'image d'usine.\n"
+                "• Pack Souqbiza × VCS gratuit (non commercial) — vérifié sur ordinateur, non encore testé sur véhicule réel."
+            ),
+            bg="#2A1215",
+            fg="#FCA5A5",
+            justify="left",
+            anchor="w",
+            font=("Segoe UI", 8, "bold"),
+        ).pack(fill="x")
+
+        # Mandatory checklist + Flash action
+        chk_box = tk.Frame(pad, bg=BG_INPUT, padx=10, pady=8)
+        chk_box.pack(fill="x", pady=(0, 8))
+        tk.Label(chk_box, text="Checklist pré-flash obligatoire (3/3 requises) :", bg=BG_INPUT, fg=ACCENT_CYAN, font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(0, 4))
+
+        for var, txt in (
+            (self.ipc_chk_ign, "1. Moteur éteint, contact mis (IGN ON)."),
+            (self.ipc_chk_charger, "2. Chargeur de maintien 12 V branché sur la batterie."),
+            (self.ipc_chk_apps, "3. Tous les autres logiciels de diagnostic Windows fermés."),
+        ):
+            tk.Checkbutton(
+                chk_box,
+                text=txt,
+                variable=var,
+                command=self._ipc_update_buttons,
+                bg=BG_INPUT,
+                fg=FG_TEXT,
+                selectcolor=BG_CARD,
+                activebackground=BG_INPUT,
+                activeforeground=FG_TEXT,
+                font=("Segoe UI", 9),
+            ).pack(anchor="w")
+
+        act_row = tk.Frame(pad, bg=BG_CARD)
+        act_row.pack(fill="x", pady=(2, 6))
+        self.btn_ipc_flash = tk.Button(
+            act_row,
+            text="Lancer le flashage du compteur",
+            command=lambda: self._ipc_start_flash(recover_black=False),
+            bg="#334155",
+            fg=FG_MUTED,
+            relief="flat",
+            font=("Segoe UI", 10, "bold"),
+            padx=16,
+            pady=9,
+            state="disabled",
+            cursor="hand2",
+        )
+        self.btn_ipc_flash.pack(side="left", fill="x", expand=True)
+
+        # Progress & active flash warning
+        self.lbl_ipc_danger = tk.Label(
+            pad,
+            text="",
+            bg=BG_CARD,
+            fg=ACCENT_RED,
+            font=("Segoe UI", 9, "bold"),
+            anchor="center",
+            pady=2,
+        )
+        self.lbl_ipc_danger.pack(fill="x")
+
+        prog_row = tk.Frame(pad, bg=BG_CARD)
+        prog_row.pack(fill="x", pady=(0, 6))
+        self.ipc_progress = ttk.Progressbar(prog_row, mode="determinate", maximum=100)
+        self.ipc_progress.pack(fill="x")
+        self.lbl_ipc_stage = tk.Label(prog_row, text="En attente — aucune écriture lancée.", bg=BG_CARD, fg=FG_MUTED, font=("Consolas", 8), anchor="w")
+        self.lbl_ipc_stage.pack(fill="x", pady=(2, 0))
+
+        # Collapsible Emergency BLACK Mode
+        tk.Checkbutton(
+            pad,
+            text="Afficher la procédure d'urgence : Récupération Écran Noir (Mode BLACK)",
+            variable=self.ipc_black_open,
+            command=self._ipc_toggle_black_section,
+            bg=BG_CARD,
+            fg=ACCENT_AMBER,
+            selectcolor=BG_INPUT,
+            activebackground=BG_CARD,
+            activeforeground=ACCENT_AMBER,
+            font=("Segoe UI", 9, "bold"),
+        ).pack(anchor="w", pady=(4, 2))
+
+        self.ipc_black_frame = tk.Frame(pad, bg="#2B1406", highlightbackground=ACCENT_AMBER, highlightthickness=1, padx=10, pady=8)
+        tk.Label(
+            self.ipc_black_frame,
+            text="Uniquement si le flash a été interrompu et que l'écran reste noir. Ne coupez PAS le contact 12 V et utilisez le même pack.",
+            bg="#2B1406",
+            fg="#FDE68A",
+            font=("Segoe UI", 8, "bold"),
+            wraplength=920,
+            justify="left",
+            anchor="w",
+        ).pack(fill="x", pady=(0, 6))
+        brow = tk.Frame(self.ipc_black_frame, bg="#2B1406")
+        brow.pack(fill="x")
+        tk.Label(brow, text="Tapez exactement BLACK :", bg="#2B1406", fg=FG_TEXT, font=("Segoe UI", 9, "bold")).pack(side="left")
+        tk.Entry(brow, textvariable=self.ipc_confirm_black, bg=BG_CARD, fg=ACCENT_AMBER, insertbackground=FG_TEXT, relief="flat", width=16, font=("Consolas", 10, "bold")).pack(side="left", padx=8, ipady=3)
+        self.ipc_confirm_black.trace_add("write", lambda *_a: self._ipc_update_buttons())
+        self.btn_ipc_black = tk.Button(
+            brow,
+            text="Lancer récupération Mode BLACK",
+            command=lambda: self._ipc_start_flash(recover_black=True),
+            bg="#78350F",
+            fg="#FDE68A",
+            relief="flat",
+            font=("Segoe UI", 9, "bold"),
+            padx=12,
+            pady=5,
+            state="disabled",
+            cursor="hand2",
+        )
+        self.btn_ipc_black.pack(side="left")
+
+        self._ipc_refresh_packs()
+        self._ipc_update_buttons()
+
+    def _ipc_toggle_black_section(self) -> None:
+        if self.ipc_black_open.get():
+            self.ipc_black_frame.pack(fill="x", pady=(2, 6))
+        else:
+            self.ipc_black_frame.pack_forget()
+
+    def _ipc_select_pack(self, pack_id: str) -> None:
+        self.ipc_selected_pack.set(pack_id)
+        for pack in PACK_CATALOG:
+            pid = pack["id"]
+            frame = self.ipc_pack_frames.get(pid)
+            if frame:
+                selected = pid == pack_id
+                frame.configure(
+                    highlightbackground=pack["accent"] if selected else "#334155",
+                    highlightthickness=2 if selected else 1,
+                )
+        self._ipc_update_buttons()
+
+    def _ipc_pick_dir(self) -> None:
+        chosen = filedialog.askdirectory(title="Choisir le dossier des packs Coolray SX11", initialdir=str(self.ipc_packs_dir))
+        if chosen:
+            self.var_ipc_dir.set(chosen)
+            self.ipc_packs_dir = Path(chosen).resolve()
+            self._ipc_refresh_packs()
+
+    def _ipc_refresh_packs(self) -> None:
+        raw_dir = self.var_ipc_dir.get().strip()
+        if raw_dir:
+            self.ipc_packs_dir = Path(raw_dir).resolve()
+        info = scan_packs(self.ipc_packs_dir, self.ipc_scripts_dir)
+        self.ipc_packs_state = info
+        for p in info.get("packs", []):
+            pid = p["id"]
+            lbl = self.ipc_pack_status_labels.get(pid)
+            if not lbl:
+                continue
+            if p.get("valid"):
+                lbl.config(text=f"Valide · {p.get('fileName')}", fg=ACCENT_GREEN, bg="#052E16")
+            elif p.get("present"):
+                lbl.config(text=f"Invalide : {p.get('error') or 'erreur'}", fg=ACCENT_RED, bg="#450A0A")
+            else:
+                lbl.config(text="Fichier .bin absent", fg=ACCENT_AMBER, bg="#451A03")
+        if info.get("sblPresent"):
+            self.lbl_ipc_sbl.config(text="Driver SBL (driver.bin) : présent & CRC32 valide (0xA26A7CB3)", fg=ACCENT_GREEN)
+        else:
+            self.lbl_ipc_sbl.config(text=f"Driver SBL : {info.get('sblError') or 'driver.bin manquant'}", fg=ACCENT_AMBER)
+        self._ipc_update_buttons()
+
+    def _ipc_scan_j2534(self) -> None:
+        self._log("Recherche des interfaces J2534 (Tactrix OpenPort 2.0 / Scanmatik SM2 Pro)...")
+
+        def worker() -> None:
+            res = list_j2534_adapters(self.ipc_scripts_dir)
+            self.root.after(0, lambda: self._on_ipc_j2534_done(res))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_ipc_j2534_done(self, res: dict) -> None:
+        adapters = [a.get("name", "") for a in res.get("adapters", []) if a.get("name")]
+        self.cmb_ipc_j2534["values"] = adapters
+        if adapters:
+            if not self.ipc_adapter.get().strip():
+                self.ipc_adapter.set(adapters[0])
+            self._log(f"[OK] Interfaces J2534 détectées : {adapters}")
+        else:
+            msg = res.get("message") or res.get("error") or "Aucune interface J2534 détectée."
+            self._log(f"[INFO] {msg}")
+            messagebox.showinfo("Détection J2534", msg)
+        self._ipc_update_buttons()
+
+    def _ipc_probe_cluster(self) -> None:
+        adapter = self.ipc_adapter.get().strip()
+        if not adapter:
+            messagebox.showwarning("Interface requise", "Sélectionnez ou saisissez une interface J2534.")
+            return
+        self.ipc_busy = True
+        self._ipc_update_buttons()
+        self.lbl_ipc_stage.config(text=f"Sonde lecture seule (0x22 F189) via {adapter}...", fg=ACCENT_CYAN)
+
+        def worker() -> None:
+            res = probe_cluster(adapter, self.ipc_scripts_dir, on_log=lambda lvl, msg: self._log(f"[IPC/{lvl.upper()}] {msg}"))
+            self.root.after(0, lambda: self._on_ipc_probe_done(res))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_ipc_probe_done(self, res: dict) -> None:
+        self.ipc_busy = False
+        self.ipc_sw_status = str(res.get("status") or "not_connected")
+        self.ipc_sw_id = str(res.get("softwareId") or "")
+        if self.ipc_sw_status == "compatible":
+            self.lbl_ipc_sw_badge.config(text=f"Compatible · {self.ipc_sw_id}", bg="#052E16", fg=ACCENT_GREEN)
+            self.lbl_ipc_stage.config(text=res.get("message", "Compteur compatible."), fg=ACCENT_GREEN)
+        elif self.ipc_sw_status == "incompatible":
+            self.lbl_ipc_sw_badge.config(text=f"Incompatible · {self.ipc_sw_id or 'INCONNU'}", bg="#450A0A", fg=ACCENT_RED)
+            self.lbl_ipc_stage.config(text=res.get("message", "Compteur incompatible."), fg=ACCENT_RED)
+        else:
+            self.lbl_ipc_sw_badge.config(text="Non connecté", bg="#451A03", fg=ACCENT_AMBER)
+            self.lbl_ipc_stage.config(text=res.get("message", "Aucune réponse du compteur."), fg=ACCENT_AMBER)
+        self._ipc_update_buttons()
+
+    def _ipc_selected_pack_valid(self) -> bool:
+        sel = self.ipc_selected_pack.get()
+        for p in self.ipc_packs_state.get("packs", []):
+            if p.get("id") == sel:
+                return bool(p.get("valid"))
+        return False
+
+    def _ipc_update_buttons(self) -> None:
+        if not hasattr(self, "btn_ipc_flash"):
+            return
+        checklist_ok = bool(self.ipc_chk_ign.get() and self.ipc_chk_charger.get() and self.ipc_chk_apps.get())
+        adapter_ok = bool(self.ipc_adapter.get().strip())
+        files_ok = bool(self._ipc_selected_pack_valid() and self.ipc_packs_state.get("sblPresent"))
+
+        can_flash = (not self.ipc_busy) and adapter_ok and checklist_ok and files_ok and (self.ipc_sw_status == "compatible")
+        self.btn_ipc_flash.config(
+            state="normal" if can_flash else "disabled",
+            bg=ACCENT_GREEN if can_flash else "#334155",
+            fg="#051B11" if can_flash else FG_MUTED,
+        )
+        self.btn_ipc_probe.config(state="disabled" if self.ipc_busy else "normal")
+
+        can_black = (
+            (not self.ipc_busy)
+            and adapter_ok
+            and checklist_ok
+            and files_ok
+            and self.ipc_confirm_black.get().strip().upper() == "BLACK"
+        )
+        self.btn_ipc_black.config(
+            state="normal" if can_black else "disabled",
+            bg=ACCENT_AMBER if can_black else "#78350F",
+            fg="#081018" if can_black else "#FDE68A",
+        )
+
+    def _ipc_start_flash(self, recover_black: bool) -> None:
+        pack_id = self.ipc_selected_pack.get()
+        adapter = self.ipc_adapter.get().strip()
+        mode_lbl = "RÉCUPÉRATION MODE BLACK" if recover_black else "FLASHAGE COMPTEUR"
+        if not messagebox.askyesno(
+            f"Confirmation {mode_lbl}",
+            f"Pack : {pack_id}\nInterface : {adapter}\n\n"
+            "Aucun firmware stock n'est inclus. Langues FR/EN/RU uniquement (pas d'Arabe).\n"
+            "Confirmez-vous le lancement ?",
+        ):
+            return
+
+        self.ipc_busy = True
+        self.ipc_progress["value"] = 0
+        self.lbl_ipc_danger.config(text="⚠ NE PAS DÉBRANCHER LE CÂBLE NI COUPER LE CONTACT ⚠")
+        self._ipc_update_buttons()
+
+        confirm_txt = self.ipc_confirm_black.get().strip()
+        chk_ok = bool(self.ipc_chk_ign.get() and self.ipc_chk_charger.get() and self.ipc_chk_apps.get())
+
+        def worker() -> None:
+            res = execute_flash(
+                pack_id=pack_id,
+                adapter_name=adapter,
+                packs_dir=self.ipc_packs_dir,
+                scripts_dir=self.ipc_scripts_dir,
+                checklist_ok=chk_ok,
+                recover_black=recover_black,
+                confirm_black=confirm_txt,
+                on_log=lambda lvl, msg: self._log(f"[IPC/{lvl.upper()}] {msg}"),
+                on_progress=lambda pct, stage: self.root.after(0, lambda p=pct, s=stage: self._on_ipc_progress(p, s)),
+            )
+            self.root.after(0, lambda: self._on_ipc_flash_done(res))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_ipc_progress(self, percent: int, stage: str) -> None:
+        self.ipc_progress["value"] = max(0, min(100, percent))
+        self.lbl_ipc_stage.config(text=f"[{percent}%] {stage}", fg=ACCENT_CYAN)
+
+    def _on_ipc_flash_done(self, res: dict) -> None:
+        self.ipc_busy = False
+        self.lbl_ipc_danger.config(text="")
+        if res.get("ok"):
+            self.ipc_progress["value"] = 100
+            self.lbl_ipc_stage.config(text=res.get("message", "Flashage terminé."), fg=ACCENT_GREEN)
+            messagebox.showinfo("Flashage terminé", res.get("message", "Le compteur redémarre automatiquement."))
+        else:
+            err = res.get("error", "Écriture interrompue.")
+            self.lbl_ipc_stage.config(text=err, fg=ACCENT_RED)
+            messagebox.showerror("Opération IPC interrompue", err)
+        self._ipc_update_buttons()
 
 
 def main() -> None:

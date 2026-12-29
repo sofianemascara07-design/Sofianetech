@@ -10,6 +10,7 @@ import {
 } from '../utils/cockpitTranslationPdf';
 import { CoolrayCockpitDictionary } from './CoolrayCockpitDictionary';
 import { TermuxAdbTranslatorAgent } from './TermuxAdbTranslatorAgent';
+import { CoolrayIpcFlasher } from './CoolrayIpcFlasher';
 import {
   assertAppDownloadPermission,
   hasAppDownloadPermission,
@@ -145,7 +146,7 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
   const isLockedInPaidVault = Boolean(translatorVaultLocked) && !isAdmin && !isPaidSubscriber;
   const canDownload = hasAppDownloadPermission(licenseSession, downloadsRequirePermission);
 
-  const [translatorSubTab, setTranslatorSubTab] = useState<'ai_classic' | 'coolray_photo' | 'termux_adb'>('ai_classic');
+  const [translatorSubTab, setTranslatorSubTab] = useState<'ai_classic' | 'coolray_photo' | 'termux_adb' | 'coolray_ipc'>('ai_classic');
   const [selectedPresetId, setSelectedPresetId] = useState<string>(HEADUNIT_TRANSLATION_PRESETS[0].id);
   const [stringsList, setStringsList] = useState<TranslationItem[]>(HEADUNIT_TRANSLATION_PRESETS[0].items);
   const [targetLang, setTargetLang] = useState<string>('Français (France)');
@@ -387,6 +388,19 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
           <Terminal className="w-3.5 h-3.5 shrink-0" />
           <span>Agent Termux ADB</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setTranslatorSubTab('coolray_ipc')}
+          className={`flex-1 sm:flex-none px-3.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            translatorSubTab === 'coolray_ipc'
+              ? 'bg-amber-500 text-slate-950 shadow-sm'
+              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+          }`}
+        >
+          <Gauge className="w-3.5 h-3.5 shrink-0" />
+          <span>Coolray SX11 IPC</span>
+        </button>
       </div>
 
       {translatorSubTab === 'coolray_photo' && (
@@ -402,6 +416,13 @@ export const AppTranslator: React.FC<AppTranslatorProps> = ({
           targetLang={targetLang}
           licenseSession={licenseSession}
           downloadsRequirePermission={downloadsRequirePermission}
+          onOpenLicenseModal={onOpenLicenseModal}
+        />
+      )}
+
+      {translatorSubTab === 'coolray_ipc' && (
+        <CoolrayIpcFlasher
+          licenseSession={licenseSession}
           onOpenLicenseModal={onOpenLicenseModal}
         />
       )}
